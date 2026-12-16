@@ -1,0 +1,93 @@
+import type {
+  CollectionRequest,
+  CollectionStatus,
+  RequestPaymentStatus,
+} from "./customer-api";
+
+const COLLECTION_STATUS_LABELS: Record<CollectionStatus, string> = {
+  PENDING: "Pending",
+  ASSIGNED: "Assigned",
+  IN_PROGRESS: "In progress",
+  COLLECTED: "Collected",
+  COMPLETED: "Completed",
+  CANCELLED: "Cancelled",
+};
+
+const COLLECTION_STATUS_TONES: Record<CollectionStatus, string> = {
+  PENDING: "bg-amber-50 text-amber-700",
+  ASSIGNED: "bg-blue-50 text-blue-700",
+  IN_PROGRESS: "bg-indigo-50 text-indigo-700",
+  COLLECTED: "bg-green-50 text-green-700",
+  COMPLETED: "bg-emerald-50 text-emerald-700",
+  CANCELLED: "bg-gray-100 text-gray-600",
+};
+
+const PAYMENT_STATUS_LABELS: Record<RequestPaymentStatus, string> = {
+  UNPAID: "Unpaid",
+  PENDING: "Pending",
+  PAID: "Paid",
+  FAILED: "Failed",
+  CANCELLED: "Cancelled",
+};
+
+const PAYMENT_STATUS_TONES: Record<RequestPaymentStatus, string> = {
+  UNPAID: "bg-gray-100 text-gray-600",
+  PENDING: "bg-amber-50 text-amber-700",
+  PAID: "bg-green-50 text-green-700",
+  FAILED: "bg-red-50 text-red-700",
+  CANCELLED: "bg-gray-100 text-gray-600",
+};
+
+export const formatCollectionStatus = (status: CollectionStatus): string =>
+  COLLECTION_STATUS_LABELS[status];
+
+export const collectionStatusTone = (status: CollectionStatus): string =>
+  COLLECTION_STATUS_TONES[status];
+
+export const formatPaymentStatus = (
+  status: RequestPaymentStatus | undefined,
+): string => (status ? PAYMENT_STATUS_LABELS[status] : "Not available");
+
+export const paymentStatusTone = (
+  status: RequestPaymentStatus | undefined,
+): string =>
+  status ? PAYMENT_STATUS_TONES[status] : "bg-gray-100 text-gray-600";
+
+export const formatDate = (value: string): string => {
+  const date = new Date(value);
+
+  if (Number.isNaN(date.getTime())) {
+    return "—";
+  }
+
+  return new Intl.DateTimeFormat("en-US", {
+    dateStyle: "medium",
+    timeZone: "UTC",
+  }).format(date);
+};
+
+export const formatAmount = (amount: number | null | undefined): string => {
+  if (typeof amount !== "number" || !Number.isFinite(amount)) {
+    return "—";
+  }
+
+  return new Intl.NumberFormat("en-US", {
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 2,
+  }).format(amount);
+};
+
+// Client-side visibility only. The backend always re-checks these rules.
+export const canCancelRequest = (request: CollectionRequest): boolean =>
+  request.collectionStatus === "PENDING";
+
+export const canPayRequest = (request: CollectionRequest): boolean =>
+  request.collectionStatus === "COLLECTED" &&
+  typeof request.finalAmount === "number" &&
+  Number.isFinite(request.finalAmount) &&
+  request.finalAmount > 0 &&
+  request.paymentStatus !== "PAID" &&
+  request.paymentStatus !== "PENDING";
+
+export const isPaymentSuccessful = (request: CollectionRequest): boolean =>
+  request.paymentStatus === "PAID";

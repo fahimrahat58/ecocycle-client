@@ -1,0 +1,225 @@
+import type { ApiRequestOptions } from "./api";
+
+export const COLLECTION_STATUSES = [
+  "PENDING",
+  "ASSIGNED",
+  "IN_PROGRESS",
+  "COLLECTED",
+  "COMPLETED",
+  "CANCELLED",
+] as const;
+
+export type CollectionStatus = (typeof COLLECTION_STATUSES)[number];
+
+export const REQUEST_PAYMENT_STATUSES = [
+  "UNPAID",
+  "PENDING",
+  "PAID",
+  "FAILED",
+  "CANCELLED",
+] as const;
+
+export type RequestPaymentStatus = (typeof REQUEST_PAYMENT_STATUSES)[number];
+
+export const QUANTITY_UNITS = ["kg", "lb", "tons", "liters", "pieces"] as const;
+
+export type QuantityUnit = (typeof QUANTITY_UNITS)[number];
+
+export interface CategorySummary {
+  id: string;
+  name: string;
+  slug: string;
+  imageUrl: string;
+  isActive: boolean;
+}
+
+export interface ActiveCategory {
+  id: string;
+  name: string;
+  slug: string;
+  description: string;
+  acceptedWaste: string[];
+  imageUrl: string;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CollectionRequest {
+  id: string;
+  wasteCategory: CategorySummary | null;
+  wasteDetails: string;
+  quantity: number;
+  unit: QuantityUnit;
+  pickupAddress: string;
+  preferredPickupDate: string;
+  preferredPickupTime: string;
+  additionalNotes?: string;
+  collectionStatus: CollectionStatus;
+  estimatedAmount: number | null;
+  finalAmount: number | null;
+  paymentStatus?: RequestPaymentStatus;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface Pagination {
+  page: number;
+  limit: number;
+  total: number;
+  totalPages: number;
+  hasNext: boolean;
+  hasPrevious: boolean;
+}
+
+export interface ApiEnvelope<T> {
+  success: boolean;
+  message: string;
+  data: T;
+}
+
+export interface CollectionRequestListData {
+  collectionRequests: CollectionRequest[];
+  pagination: Pagination;
+}
+
+export interface CategoryListData {
+  categories: ActiveCategory[];
+  pagination: Pagination;
+}
+
+export interface CheckoutData {
+  collectionRequestId: string;
+  paymentId: string;
+  checkoutUrl: string;
+  amount: number;
+  currency: string;
+  paymentStatus: string;
+}
+
+export interface CreateCollectionRequestPayload {
+  wasteCategory: string;
+  wasteDetails: string;
+  quantity: number;
+  unit: QuantityUnit;
+  pickupAddress: string;
+  preferredPickupDate: string;
+  preferredPickupTime: string;
+  additionalNotes?: string;
+}
+
+export type CustomerApiCall = <T>(
+  endpoint: string,
+  options?: ApiRequestOptions,
+) => Promise<T>;
+
+interface ListRequestParams {
+  page: number;
+  limit: number;
+  status?: CollectionStatus;
+}
+
+const buildQuery = (params: Record<string, string | number | undefined>) => {
+  const query = new URLSearchParams();
+
+  for (const [key, value] of Object.entries(params)) {
+    if (value !== undefined) {
+      query.set(key, String(value));
+    }
+  }
+
+  const encoded = query.toString();
+  return encoded ? `?${encoded}` : "";
+};
+
+export const listActiveCategories = async (
+  call: CustomerApiCall,
+): Promise<ActiveCategory[]> => {
+  const firstPage = await call<
+    ApiEnvelope<CategoryListData>
+  >("/categories/active?page=1&limit=100");
+  const categories = [...firstPage.data.categories];
+  const totalPages = firstPage.data.pagination.totalPages;
+
+  for (let page = 2; page <= totalPages; page += 1) {
+    const nextPage = await call<ApiEnvelope<CategoryListData>>(
+      `/categories/active?page=${page}&limit=100`,
+    );
+    categories.push(...nextPage.data.categories);
+  }
+
+  return categories;
+};
+
+export const listCustomerRequests = async (
+  call: CustomerApiCall,
+  params: ListRequestParams,
+): Promise<CollectionRequestListData> => {
+  const query = buildQuery({
+    page: params.page,
+    limit: params.limit,
+    status: params.status,
+  });
+
+  const response = await call<ApiEnvelope<CollectionRequestListData>>(
+    `/customer/collection-requests${query}`,
+  );
+
+  return response.data;
+};
+
+export const getCustomerRequest = async (
+  call: CustomerApiCall,
+  id: string,
+): Promise<CollectionRequest> => {
+  const response = await call<ApiEnvelope<CollectionRequest>>(
+    `/customer/collection-requests/${encodeURIComponent(id)}`,
+  );
+
+  return response.data;
+};
+
+export const createCustomerRequest = async (
+  call: CustomerApiCall,
+  payload: CreateCollectionRequestPayload,
+): Promise<CollectionRequest> => {
+  const response = await call<ApiEnvelope<CollectionRequest>>(
+    "/customer/collection-requests",
+    {
+      method: "POST",
+      body: JSON.stringify(payload),
+    },
+  );
+
+  return response.data;
+};
+
+export const cancelCustomerRequest = async (
+  call: CustomerApiCall,
+  id: string,
+): Promise<CollectionRequest> => {
+  const response = await call<ApiEnvelope<CollectionRequest>>(
+    `/customer/collection-requests/${encodeURIComponent(id)}/cancel`,
+    {
+      method: "POST",
+      body: JSON.stringify({}),
+    },
+  );
+
+  return response.data;
+};
+
+export const startCustomerCheckout = async (
+  call: CustomerApiCall,
+  id: string,
+): Promise<CheckoutData> => {
+  const response = await call<ApiEnvelope<CheckoutData>>(
+    `/customer/collection-requests/${encodeURIComponent(id)}/pay`,
+    {
+      method: "POST",
+      body: JSON.stringify({}),
+    },
+  );
+
+  return response.data;
+};
