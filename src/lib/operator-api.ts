@@ -1,0 +1,104 @@
+import type { ApiRequestOptions } from "./api";
+import type {
+  CollectionRequest,
+  CollectionStatus,
+  Pagination,
+} from "./customer-api";
+
+export type OperatorUpdatableStatus = "IN_PROGRESS" | "COLLECTED";
+
+export interface OperatorCustomerSummary {
+  id: string;
+  name: string;
+}
+
+export interface OperatorSummary {
+  id: string;
+  name: string;
+  email: string;
+  role: "OPERATOR";
+}
+
+export interface OperatorAssignment extends CollectionRequest {
+  customer: OperatorCustomerSummary | null;
+  assignedOperator: OperatorSummary | null;
+}
+
+interface ApiEnvelope<T> {
+  success: boolean;
+  message: string;
+  data: T;
+}
+
+export interface OperatorAssignmentListData {
+  assignments: OperatorAssignment[];
+  pagination: Pagination;
+}
+
+export type OperatorApiCall = <T>(
+  endpoint: string,
+  options?: ApiRequestOptions,
+) => Promise<T>;
+
+interface ListAssignmentsParams {
+  page: number;
+  limit: number;
+  status?: CollectionStatus;
+}
+
+const buildQuery = (params: Record<string, string | number | undefined>) => {
+  const query = new URLSearchParams();
+
+  for (const [key, value] of Object.entries(params)) {
+    if (value !== undefined) {
+      query.set(key, String(value));
+    }
+  }
+
+  const encoded = query.toString();
+  return encoded ? `?${encoded}` : "";
+};
+
+export const listOperatorAssignments = async (
+  call: OperatorApiCall,
+  params: ListAssignmentsParams,
+): Promise<OperatorAssignmentListData> => {
+  const query = buildQuery({
+    page: params.page,
+    limit: params.limit,
+    status: params.status,
+  });
+
+  const response = await call<ApiEnvelope<OperatorAssignmentListData>>(
+    `/operator/collection-requests${query}`,
+  );
+
+  return response.data;
+};
+
+export const getOperatorAssignment = async (
+  call: OperatorApiCall,
+  id: string,
+): Promise<OperatorAssignment> => {
+  const response = await call<ApiEnvelope<OperatorAssignment>>(
+    `/operator/collection-requests/${encodeURIComponent(id)}`,
+  );
+
+  return response.data;
+};
+
+export const updateOperatorAssignmentStatus = async (
+  call: OperatorApiCall,
+  id: string,
+  collectionStatus: OperatorUpdatableStatus,
+): Promise<OperatorAssignment> => {
+  const response = await call<ApiEnvelope<OperatorAssignment>>(
+    `/operator/collection-requests/${encodeURIComponent(id)}/status`,
+    {
+      method: "PATCH",
+      body: JSON.stringify({ collectionStatus }),
+    },
+  );
+
+  return response.data;
+};

@@ -1,27 +1,22 @@
-import { auth } from "@/lib/auth";
-import { headers } from "next/headers";
-import { redirect } from "next/navigation";
+import { Suspense } from "react";
+import OperatorDashboardContent from "./operator-dashboard-content";
 
-export default async function OperatorDashboardLayout({
+export default function OperatorDashboardLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
-  const session = await auth.api.getSession({
-    headers: await headers(),
-  });
-
-  if (!session) {
-    redirect("/login");
-  }
-
-  if (session.user.role !== "OPERATOR") {
-    if (session.user.role === "ADMIN") {
-      redirect("/admin/dashboard");
-    }
-
-    redirect("/dashboard");
-  }
-
-  return <>{children}</>;
+  return (
+    <Suspense
+      fallback={
+        <div className="flex min-h-screen items-center justify-center bg-gray-50">
+          <p className="text-gray-600" role="status">
+            Loading dashboard...
+          </p>
+        </div>
+      }
+    >
+      <OperatorDashboardContent>{children}</OperatorDashboardContent>
+    </Suspense>
+  );
 }
