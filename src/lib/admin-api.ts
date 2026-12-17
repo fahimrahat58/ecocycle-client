@@ -36,6 +36,10 @@ export interface AdminOperator {
   name: string;
   email: string;
   role: "OPERATOR";
+  isActive: boolean;
+  phoneNumber?: string;
+  createdAt?: string;
+  updatedAt?: string;
 }
 
 export interface OperatorListData {
@@ -69,6 +73,7 @@ export interface AdminOperatorSummary {
   name: string;
   email: string;
   role: "OPERATOR";
+  isActive?: boolean;
 }
 
 export interface AdminCategorySummary {
@@ -89,10 +94,13 @@ export interface AdminCollectionRequest {
   estimatedAmount: number | null;
   finalAmount: number | null;
   quantity: number;
-  unit: "KG" | "TON";
+  unit: "kg" | "lb" | "tons" | "liters" | "pieces";
   pickupAddress: string;
   preferredPickupDate: string;
   preferredPickupTime: string;
+  rejectionReason?: string | null;
+  reviewedAt?: string | null;
+  reviewedBy?: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -136,9 +144,14 @@ export interface AdminPaymentListData {
 export interface AdminDashboardStats {
   totalCollectionRequests: number;
   pendingRequests: number;
+  requestedRequests?: number;
+  approvedRequests?: number;
   assignedRequests: number;
   inProgressRequests: number;
   collectedRequests: number;
+  completedRequests?: number;
+  cancelledRequests?: number;
+  rejectedRequests?: number;
   paidRequests: number;
   paidPayments: number;
   totalOperators: number;
@@ -229,12 +242,85 @@ export const deleteAdminCategory = async (
   return response.data;
 };
 
+export interface AdminOperatorListParams {
+  page: number;
+  limit: number;
+  search?: string;
+  active?: "true" | "false";
+  activeOnly?: "true" | "false";
+}
+
+export interface AdminOperatorDetail {
+  operator: AdminOperator;
+  stats: {
+    totalAssigned: number;
+    activeAssignments: number;
+    collectedAssignments: number;
+    completedAssignments: number;
+  };
+}
+
+export interface CreateOperatorPayload {
+  name: string;
+  email: string;
+  password: string;
+  phoneNumber?: string;
+}
+
+export interface UpdateOperatorPayload {
+  name?: string;
+  email?: string;
+  phoneNumber?: string | null;
+}
+
 export const listAdminOperators = async (
   call: AdminApiCall,
-  params: { page: number; limit: number; search?: string },
+  params: AdminOperatorListParams,
 ): Promise<OperatorListData> => {
   const response = await call<ApiEnvelope<OperatorListData>>(
     `/admin/operators${buildQuery(params)}`,
+  );
+  return response.data;
+};
+
+export const getAdminOperator = async (call: AdminApiCall, id: string): Promise<AdminOperatorDetail> => {
+  const response = await call<ApiEnvelope<AdminOperatorDetail>>(
+    `/admin/operators/${encodeURIComponent(id)}`,
+  );
+  return response.data;
+};
+
+export const createAdminOperator = async (call: AdminApiCall, payload: CreateOperatorPayload): Promise<AdminOperator> => {
+  const response = await call<ApiEnvelope<AdminOperator>>("/admin/operators", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+  return response.data;
+};
+
+export const updateAdminOperator = async (call: AdminApiCall, id: string, payload: UpdateOperatorPayload): Promise<AdminOperator> => {
+  const response = await call<ApiEnvelope<AdminOperator>>(
+    `/admin/operators/${encodeURIComponent(id)}`,
+    { method: "PATCH", body: JSON.stringify(payload) },
+  );
+  return response.data;
+};
+
+export const setAdminOperatorActive = async (call: AdminApiCall, id: string, isActive: boolean): Promise<AdminOperator> => {
+  const response = await call<ApiEnvelope<AdminOperator>>(
+    `/admin/operators/${encodeURIComponent(id)}/active`,
+    { method: "PATCH", body: JSON.stringify({ isActive }) },
+  );
+  return response.data;
+};
+
+export const listAdminOperatorAssignments = async (
+  call: AdminApiCall,
+  operatorId: string,
+  params: { page: number; limit: number; status?: CollectionStatus },
+) => {
+  const response = await call<ApiEnvelope<{ assignments: AdminCollectionRequest[]; pagination: Pagination }>>(
+    `/admin/operators/${encodeURIComponent(operatorId)}/assignments${buildQuery(params)}`,
   );
   return response.data;
 };
@@ -343,3 +429,133 @@ export const setRequestFinalAmount = async (
   );
   return response.data;
 };
+
+export const approveAdminCollectionRequest = async (
+  call: AdminApiCall,
+  requestId: string,
+  payload: { operatorId?: string } = {},
+): Promise<AdminCollectionRequestDetail> => {
+  const response = await call<ApiEnvelope<AdminCollectionRequestDetail>>(
+    `/admin/collection-requests/${encodeURIComponent(requestId)}/approve`,
+    { method: "POST", body: JSON.stringify(payload) },
+  );
+  return response.data;
+};
+
+export const rejectAdminCollectionRequest = async (
+  call: AdminApiCall,
+  requestId: string,
+  reason: string,
+): Promise<AdminCollectionRequestDetail> => {
+  const response = await call<ApiEnvelope<AdminCollectionRequestDetail>>(
+    `/admin/collection-requests/${encodeURIComponent(requestId)}/reject`,
+    { method: "POST", body: JSON.stringify({ reason }) },
+  );
+  return response.data;
+};
+
+export interface AdminServiceArea {
+  id: string;
+  name: string;
+  description?: string;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ServiceAreaListData {
+  serviceAreas: AdminServiceArea[];
+  pagination: Pagination;
+}
+
+export interface ServiceAreaPayload {
+  name: string;
+  description?: string;
+  isActive?: boolean;
+}
+
+export const listAdminServiceAreas = async (
+  call: AdminApiCall,
+  params: { page: number; limit: number; search?: string; status?: "active" | "inactive" },
+): Promise<ServiceAreaListData> => {
+  const response = await call<ApiEnvelope<ServiceAreaListData>>(
+    `/admin/service-areas${buildQuery(params)}`,
+  );
+  return response.data;
+};
+
+export const createAdminServiceArea = async (call: AdminApiCall, payload: ServiceAreaPayload): Promise<AdminServiceArea> => {
+  const response = await call<ApiEnvelope<AdminServiceArea>>("/admin/service-areas", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+  return response.data;
+};
+
+export const updateAdminServiceArea = async (call: AdminApiCall, id: string, payload: Partial<ServiceAreaPayload>): Promise<AdminServiceArea> => {
+  const response = await call<ApiEnvelope<AdminServiceArea>>(
+    `/admin/service-areas/${encodeURIComponent(id)}`,
+    { method: "PATCH", body: JSON.stringify(payload) },
+  );
+  return response.data;
+};
+
+export const setAdminServiceAreaStatus = async (call: AdminApiCall, id: string, isActive: boolean): Promise<AdminServiceArea> => {
+  const response = await call<ApiEnvelope<AdminServiceArea>>(
+    `/admin/service-areas/${encodeURIComponent(id)}/status`,
+    { method: "PATCH", body: JSON.stringify({ isActive }) },
+  );
+  return response.data;
+};
+
+export const deleteAdminServiceArea = async (call: AdminApiCall, id: string): Promise<{ action: string; serviceAreaId: string }> => {
+  const response = await call<ApiEnvelope<{ action: string; serviceAreaId: string }>>(
+    `/admin/service-areas/${encodeURIComponent(id)}`,
+    { method: "DELETE" },
+  );
+  return response.data;
+};
+
+export interface AppNotification {
+  id: string;
+  title: string;
+  message: string;
+  type: string;
+  relatedRequest: string | null;
+  isRead: boolean;
+  readAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface NotificationListData {
+  notifications: AppNotification[];
+  unreadCount: number;
+  pagination: Pagination;
+}
+
+export const listMyNotifications = async (
+  call: AdminApiCall,
+  params: { page: number; limit: number; unreadOnly?: "true" | "false" },
+): Promise<NotificationListData> => {
+  const response = await call<ApiEnvelope<NotificationListData>>(
+    `/notifications${buildQuery(params)}`,
+  );
+  return response.data;
+};
+
+export const markNotificationRead = async (call: AdminApiCall, id: string): Promise<AppNotification> => {
+  const response = await call<ApiEnvelope<AppNotification>>(
+    `/notifications/${encodeURIComponent(id)}/read`,
+    { method: "PATCH" },
+  );
+  return response.data;
+};
+
+export const markAllNotificationsRead = async (call: AdminApiCall): Promise<{ updatedCount: number }> => {
+  const response = await call<ApiEnvelope<{ updatedCount: number }>>("/notifications/read-all", { method: "PATCH" });
+  return response.data;
+};
+
+
+

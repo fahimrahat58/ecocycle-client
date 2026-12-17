@@ -1,12 +1,15 @@
-import type { ApiRequestOptions } from "./api";
+﻿import type { ApiRequestOptions } from "./api";
 
 export const COLLECTION_STATUSES = [
   "PENDING",
+  "REQUESTED",
+  "APPROVED",
   "ASSIGNED",
   "IN_PROGRESS",
   "COLLECTED",
   "COMPLETED",
   "CANCELLED",
+  "REJECTED",
 ] as const;
 
 export type CollectionStatus = (typeof COLLECTION_STATUSES)[number];
@@ -59,6 +62,9 @@ export interface CollectionRequest {
   estimatedAmount: number | null;
   finalAmount: number | null;
   paymentStatus?: RequestPaymentStatus;
+  rejectionReason?: string | null;
+  reviewedAt?: string | null;
+  reviewedBy?: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -223,3 +229,4 @@ export const startCustomerCheckout = async (
 
   return response.data;
 };
+

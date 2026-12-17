@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { useCallback, useState } from "react";
 import AdminShell from "@/components/admin/admin-shell";
@@ -44,7 +44,7 @@ export default function AdminOperatorsPage() {
           </div>
           <button type="submit" className="rounded-lg border border-gray-300 bg-white px-4 py-2.5 text-sm font-semibold text-gray-700 hover:bg-gray-50">Search</button>
         </form>
-        {data && !loading && !error && <p className="text-sm text-gray-500">{data.pagination.total} operator{data.pagination.total === 1 ? "" : "s"} · Page {data.pagination.page} of {data.pagination.totalPages}</p>}
+        {data && !loading && !error && <p className="text-sm text-gray-500">{data.pagination.total} operator{data.pagination.total === 1 ? "" : "s"} Â· Page {data.pagination.page} of {data.pagination.totalPages}</p>}
       </div>
 
       <div className="mb-6 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
@@ -96,3 +96,4 @@ export default function AdminOperatorsPage() {
     </AdminShell>
   );
 }
+

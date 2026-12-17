@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { useEffect } from "react";
 import type { ReactNode } from "react";
@@ -16,9 +16,11 @@ interface AdminShellProps {
 const NAV_ITEMS = [
   { href: "/admin/dashboard", label: "Overview" },
   { href: "/admin/dashboard/categories", label: "Categories" },
+  { href: "/admin/dashboard/service-areas", label: "Service Areas" },
   { href: "/admin/dashboard/operators", label: "Operators" },
   { href: "/admin/dashboard/requests", label: "Requests" },
   { href: "/admin/dashboard/payments", label: "Payments" },
+  { href: "/admin/dashboard/notifications", label: "Notifications" },
 ] as const;
 
 export default function AdminShell({
@@ -115,3 +117,4 @@ export default function AdminShell({
     </div>
   );
 }
+

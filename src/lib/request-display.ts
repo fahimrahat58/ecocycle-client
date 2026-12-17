@@ -1,4 +1,4 @@
-import type {
+﻿import type {
   CollectionRequest,
   CollectionStatus,
   RequestPaymentStatus,
@@ -6,20 +6,26 @@ import type {
 
 const COLLECTION_STATUS_LABELS: Record<CollectionStatus, string> = {
   PENDING: "Pending",
+  REQUESTED: "Requested",
+  APPROVED: "Approved",
   ASSIGNED: "Assigned",
   IN_PROGRESS: "In progress",
   COLLECTED: "Collected",
   COMPLETED: "Completed",
   CANCELLED: "Cancelled",
+  REJECTED: "Rejected",
 };
 
 const COLLECTION_STATUS_TONES: Record<CollectionStatus, string> = {
   PENDING: "bg-amber-50 text-amber-700",
+  REQUESTED: "bg-sky-50 text-sky-700",
+  APPROVED: "bg-teal-50 text-teal-700",
   ASSIGNED: "bg-blue-50 text-blue-700",
   IN_PROGRESS: "bg-indigo-50 text-indigo-700",
   COLLECTED: "bg-green-50 text-green-700",
   COMPLETED: "bg-emerald-50 text-emerald-700",
   CANCELLED: "bg-gray-100 text-gray-600",
+  REJECTED: "bg-red-50 text-red-700",
 };
 
 const PAYMENT_STATUS_LABELS: Record<RequestPaymentStatus, string> = {
@@ -57,7 +63,7 @@ export const formatDate = (value: string): string => {
   const date = new Date(value);
 
   if (Number.isNaN(date.getTime())) {
-    return "—";
+    return "â€”";
   }
 
   return new Intl.DateTimeFormat("en-US", {
@@ -68,7 +74,7 @@ export const formatDate = (value: string): string => {
 
 export const formatAmount = (amount: number | null | undefined): string => {
   if (typeof amount !== "number" || !Number.isFinite(amount)) {
-    return "—";
+    return "â€”";
   }
 
   return new Intl.NumberFormat("en-US", {
@@ -91,3 +97,4 @@ export const canPayRequest = (request: CollectionRequest): boolean =>
 
 export const isPaymentSuccessful = (request: CollectionRequest): boolean =>
   request.paymentStatus === "PAID";
+
