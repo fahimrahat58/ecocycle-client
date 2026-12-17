@@ -1,0 +1,132 @@
+"use client";
+
+import { useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import AdminShell from "@/components/admin/admin-shell";
+import { FieldError } from "@/components/customer/feedback";
+import { useAdminApi } from "@/hooks/use-admin-api";
+import { createAdminCategory, type CategoryPayload } from "@/lib/admin-api";
+import { getApiFieldErrors, getApiMessage } from "@/lib/api";
+
+const FIELDS = ["name", "slug", "description", "acceptedWaste", "imageUrl", "isActive"] as const;
+type Field = (typeof FIELDS)[number];
+
+function parseAcceptedWaste(value: string): string[] {
+  return value.split(/\n|,/).map((s) => s.trim()).filter(Boolean);
+}
+
+function validate(values: { name: string; slug: string; description: string; acceptedWaste: string; imageUrl: string }): Partial<Record<Field, string>> {
+  const errors: Partial<Record<Field, string>> = {};
+  const name = values.name.trim();
+  const slug = values.slug.trim();
+  const description = values.description.trim();
+  const acceptedWaste = parseAcceptedWaste(values.acceptedWaste);
+  const imageUrl = values.imageUrl.trim();
+  if (name.length < 2 || name.length > 100) errors.name = "Name must be between 2 and 100 characters.";
+  if (!/^[a-zA-Z0-9]+(?:-[a-zA-Z0-9]+)*$/.test(slug) || slug.length < 2 || slug.length > 120) errors.slug = "Slug must be 2-120 chars and contain only letters, numbers, and single hyphens.";
+  if (description.length < 10 || description.length > 1000) errors.description = "Description must be between 10 and 1000 characters.";
+  if (acceptedWaste.length < 1) errors.acceptedWaste = "Add at least one accepted waste item.";
+  if (acceptedWaste.length > 50) errors.acceptedWaste = "Accepted waste cannot exceed 50 items.";
+  if (acceptedWaste.some((i) => i.length > 200)) errors.acceptedWaste = "Each accepted waste item must be 200 characters or fewer.";
+  if (!/^https?:\/\/\S+$/i.test(imageUrl) || imageUrl.length > 500) errors.imageUrl = "Enter a valid http(s) image URL (max 500 chars).";
+  return errors;
+}
+
+export default function NewCategoryPage() {
+  const router = useRouter();
+  const { call, isAdmin } = useAdminApi();
+  const [values, setValues] = useState({ name: "", slug: "", description: "", acceptedWaste: "", imageUrl: "", isActive: true });
+  const [errors, setErrors] = useState<Partial<Record<Field, string>>>({});
+  const [submitError, setSubmitError] = useState("");
+  const [saving, setSaving] = useState(false);
+
+  const onChange = (field: keyof typeof values, value: string | boolean) => {
+    setValues((v) => ({ ...v, [field]: value }));
+    setErrors((e) => ({ ...e, [field]: undefined }));
+  };
+
+  const onSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (saving || !isAdmin) return;
+    setSubmitError("");
+    const nextErrors = validate(values);
+    if (Object.keys(nextErrors).length > 0) { setErrors(nextErrors); return; }
+    const payload: CategoryPayload = {
+      name: values.name.trim(),
+      slug: values.slug.trim().toLowerCase(),
+      description: values.description.trim(),
+      acceptedWaste: parseAcceptedWaste(values.acceptedWaste),
+      imageUrl: values.imageUrl.trim(),
+      isActive: values.isActive,
+    };
+    setSaving(true);
+    try {
+      const created = await createAdminCategory(call, payload);
+      router.push(`/admin/dashboard/categories/${created.id}`);
+      router.refresh();
+    } catch (err) {
+      const fieldErrors = getApiFieldErrors(err);
+      const mapped: Partial<Record<Field, string>> = {};
+      for (const f of FIELDS) { if (fieldErrors[f]) mapped[f] = fieldErrors[f]; }
+      if (Object.keys(mapped).length > 0) setErrors(mapped);
+      setSubmitError(getApiMessage(err));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <AdminShell title="Create category" description="Add a new waste category. Fields follow the backend validation rules." actions={<Link href="/admin/dashboard/categories" className="rounded-lg border border-gray-300 bg-white px-5 py-2.5 text-sm font-semibold text-gray-700 hover:bg-gray-50">Back to categories</Link>}>
+      <form onSubmit={onSubmit} className="max-w-3xl rounded-2xl border border-gray-200 bg-white p-6 shadow-sm">
+        <div className="grid gap-5">
+          <div>
+            <label htmlFor="name" className="mb-1 block text-sm font-medium text-gray-700">Name</label>
+            <input id="name" value={values.name} onChange={(e) => onChange("name", e.target.value)} maxLength={100} required
+              className="w-full rounded-lg border border-gray-300 px-4 py-2.5 text-sm outline-none focus:border-green-600 focus:ring-2 focus:ring-green-100" />
+            <FieldError id="name-error" message={errors.name} />
+          </div>
+          <div>
+            <label htmlFor="slug" className="mb-1 block text-sm font-medium text-gray-700">Slug</label>
+            <input id="slug" value={values.slug} onChange={(e) => onChange("slug", e.target.value)} maxLength={120} required placeholder="e.g. plastic-waste"
+              className="w-full rounded-lg border border-gray-300 px-4 py-2.5 text-sm outline-none focus:border-green-600 focus:ring-2 focus:ring-green-100" />
+            <p className="mt-1 text-xs text-gray-500">Letters, numbers, and single hyphens only.</p>
+            <FieldError id="slug-error" message={errors.slug} />
+          </div>
+          <div>
+            <label htmlFor="description" className="mb-1 block text-sm font-medium text-gray-700">Description</label>
+            <textarea id="description" value={values.description} onChange={(e) => onChange("description", e.target.value)} minLength={10} maxLength={1000} required rows={4}
+              className="w-full rounded-lg border border-gray-300 px-4 py-2.5 text-sm outline-none focus:border-green-600 focus:ring-2 focus:ring-green-100" />
+            <FieldError id="description-error" message={errors.description} />
+          </div>
+          <div>
+            <label htmlFor="acceptedWaste" className="mb-1 block text-sm font-medium text-gray-700">Accepted waste items</label>
+            <textarea id="acceptedWaste" value={values.acceptedWaste} onChange={(e) => onChange("acceptedWaste", e.target.value)} required rows={4} placeholder="One item per line or comma-separated"
+              className="w-full rounded-lg border border-gray-300 px-4 py-2.5 text-sm outline-none focus:border-green-600 focus:ring-2 focus:ring-green-100" />
+            <p className="mt-1 text-xs text-gray-500">At least 1 item, max 50 items, each max 200 characters.</p>
+            <FieldError id="acceptedWaste-error" message={errors.acceptedWaste} />
+          </div>
+          <div>
+            <label htmlFor="imageUrl" className="mb-1 block text-sm font-medium text-gray-700">Image URL</label>
+            <input id="imageUrl" value={values.imageUrl} onChange={(e) => onChange("imageUrl", e.target.value)} maxLength={500} required placeholder="https://..."
+              className="w-full rounded-lg border border-gray-300 px-4 py-2.5 text-sm outline-none focus:border-green-600 focus:ring-2 focus:ring-green-100" />
+            <FieldError id="imageUrl-error" message={errors.imageUrl} />
+          </div>
+          <label className="flex items-center gap-3 text-sm text-gray-700">
+            <input type="checkbox" checked={values.isActive} onChange={(e) => onChange("isActive", e.target.checked)} className="h-4 w-4 rounded border-gray-300" />
+            Active (visible as selectable category)
+          </label>
+        </div>
+
+        {submitError && <p role="alert" className="mt-4 rounded-lg bg-red-50 p-3 text-sm text-red-700">{submitError}</p>}
+
+        <div className="mt-6 flex flex-wrap gap-3">
+          <button type="submit" disabled={saving} className="rounded-lg bg-green-700 px-5 py-2.5 text-sm font-semibold text-white hover:bg-green-800 disabled:cursor-not-allowed disabled:opacity-60">
+            {saving ? "Creating..." : "Create category"}
+          </button>
+          <Link href="/admin/dashboard/categories" className="rounded-lg border border-gray-300 px-5 py-2.5 text-sm font-semibold text-gray-700 hover:bg-gray-50">Cancel</Link>
+        </div>
+      </form>
+    </AdminShell>
+  );
+}

@@ -1,27 +1,22 @@
-import { auth } from "@/lib/auth";
-import { headers } from "next/headers";
-import { redirect } from "next/navigation";
+import { Suspense } from "react";
+import AdminDashboardContent from "./admin-dashboard-content";
 
-export default async function AdminDashboardLayout({
+export default function AdminDashboardLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
-  const session = await auth.api.getSession({
-    headers: await headers(),
-  });
-
-  if (!session) {
-    redirect("/login");
-  }
-
-  if (session.user.role !== "ADMIN") {
-    if (session.user.role === "OPERATOR") {
-      redirect("/operator/dashboard");
-    }
-
-    redirect("/dashboard");
-  }
-
-  return <>{children}</>;
+  return (
+    <Suspense
+      fallback={
+        <div className="flex min-h-screen items-center justify-center bg-gray-50">
+          <p className="text-gray-600" role="status">
+            Loading dashboard...
+          </p>
+        </div>
+      }
+    >
+      <AdminDashboardContent>{children}</AdminDashboardContent>
+    </Suspense>
+  );
 }

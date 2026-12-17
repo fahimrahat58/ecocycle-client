@@ -1,0 +1,222 @@
+﻿"use client";
+
+import { useCallback, useState } from "react";
+import Link from "next/link";
+import { useParams, useRouter } from "next/navigation";
+import AdminShell from "@/components/admin/admin-shell";
+import { ErrorState, FieldError, LoadingState, StatusBadge } from "@/components/customer/feedback";
+import { useAdminApi } from "@/hooks/use-admin-api";
+import { useCustomerResource } from "@/hooks/use-customer-resource";
+import { getAdminCategory, updateAdminCategory, setAdminCategoryStatus, deleteAdminCategory, type AdminCategory } from "@/lib/admin-api";
+import { getApiFieldErrors, getApiMessage } from "@/lib/api";
+import { formatDate } from "@/lib/request-display";
+
+const FIELDS = ["name", "slug", "description", "acceptedWaste", "imageUrl", "isActive"] as const;
+type Field = (typeof FIELDS)[number];
+
+function parseAcceptedWaste(value: string): string[] {
+  return value.split(/\n|,/).map((s) => s.trim()).filter(Boolean);
+}
+
+function CategoryEditor({ category, onChanged }: { category: AdminCategory; onChanged: () => Promise<void> }) {
+  const router = useRouter();
+  const { call } = useAdminApi();
+  const [values, setValues] = useState({
+    name: category.name,
+    slug: category.slug,
+    description: category.description,
+    acceptedWaste: category.acceptedWaste.join("\n"),
+    imageUrl: category.imageUrl,
+    isActive: category.isActive,
+  });
+  const [errors, setErrors] = useState<Partial<Record<Field, string>>>({});
+  const [busy, setBusy] = useState<"save" | "toggle" | "delete" | null>(null);
+  const [actionError, setActionError] = useState("");
+  const [actionSuccess, setActionSuccess] = useState("");
+
+  const onChange = (field: keyof typeof values, value: string | boolean) => {
+    setValues((v) => ({ ...v, [field]: value }));
+    setErrors((e) => ({ ...e, [field]: undefined }));
+  };
+
+  const validate = () => {
+    const next: Partial<Record<Field, string>> = {};
+    const name = values.name.trim();
+    const slug = values.slug.trim();
+    const description = values.description.trim();
+    const acceptedWaste = parseAcceptedWaste(values.acceptedWaste);
+    const imageUrl = values.imageUrl.trim();
+    if (name.length < 2 || name.length > 100) next.name = "Name must be between 2 and 100 characters.";
+    if (!/^[a-zA-Z0-9]+(?:-[a-zA-Z0-9]+)*$/.test(slug) || slug.length < 2 || slug.length > 120) next.slug = "Slug must be 2-120 chars and contain only letters, numbers, and single hyphens.";
+    if (description.length < 10 || description.length > 1000) next.description = "Description must be between 10 and 1000 characters.";
+    if (acceptedWaste.length < 1 || acceptedWaste.length > 50 || acceptedWaste.some((i) => i.length < 1 || i.length > 200)) next.acceptedWaste = "Provide 1-50 items; each item must be 1-200 characters.";
+    if (!/^https?:\/\/\S+$/i.test(imageUrl) || imageUrl.length > 500) next.imageUrl = "Enter a valid http(s) image URL (max 500 chars).";
+    return next;
+  };
+
+  const onSave = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (busy) return;
+    setActionError("");
+    setActionSuccess("");
+    const next = validate();
+    if (Object.keys(next).length > 0) {
+      setErrors(next);
+      return;
+    }
+    if (!window.confirm("Save changes to this category?")) return;
+    setBusy("save");
+    try {
+      await updateAdminCategory(call, category.id, {
+        name: values.name.trim(),
+        slug: values.slug.trim().toLowerCase(),
+        description: values.description.trim(),
+        acceptedWaste: parseAcceptedWaste(values.acceptedWaste),
+        imageUrl: values.imageUrl.trim(),
+        isActive: values.isActive,
+      });
+      await onChanged();
+      setActionSuccess("Category updated successfully.");
+    } catch (err) {
+      const fieldErrors = getApiFieldErrors(err);
+      const mapped: Partial<Record<Field, string>> = {};
+      for (const f of FIELDS) {
+        if (fieldErrors[f]) mapped[f] = fieldErrors[f];
+      }
+      if (Object.keys(mapped).length > 0) setErrors(mapped);
+      setActionError(getApiMessage(err));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const onToggle = async () => {
+    if (busy) return;
+    const nextActive = !category.isActive;
+    const label = nextActive ? "activate" : "deactivate";
+    if (!window.confirm(`Are you sure you want to ${label} this category?`)) return;
+    setBusy("toggle");
+    setActionError("");
+    setActionSuccess("");
+    try {
+      await setAdminCategoryStatus(call, category.id, nextActive);
+      await onChanged();
+      setActionSuccess(`Category ${nextActive ? "activated" : "deactivated"} successfully.`);
+    } catch (err) {
+      setActionError(getApiMessage(err));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const onDelete = async () => {
+    if (busy) return;
+    if (!window.confirm(`Delete "${category.name}"? If referenced by collection requests, the backend will deactivate it instead.`)) return;
+    setBusy("delete");
+    setActionError("");
+    setActionSuccess("");
+    try {
+      const result = await deleteAdminCategory(call, category.id);
+      if (result.action === "deleted") {
+        router.push("/admin/dashboard/categories");
+        router.refresh();
+        return;
+      }
+      await onChanged();
+      setActionSuccess(`Category was referenced by ${result.referenceCount} collection request(s) and was deactivated instead of deleted.`);
+    } catch (err) {
+      setActionError(getApiMessage(err));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  return (
+    <div className="grid gap-6 lg:grid-cols-[1.1fr_0.9fr]">
+      <form onSubmit={onSave} className="rounded-2xl border border-gray-200 bg-white p-6 shadow-sm">
+        <div className="mb-5 flex items-center justify-between gap-4">
+          <div>
+            <p className="text-xs text-gray-500">Category ID</p>
+            <p className="break-all font-mono text-sm font-semibold text-gray-800">{category.id}</p>
+          </div>
+          <StatusBadge label={category.isActive ? "Active" : "Inactive"} tone={category.isActive ? "bg-green-50 text-green-700" : "bg-gray-100 text-gray-600"} />
+        </div>
+
+        {actionSuccess && <div role="status" className="mb-4 rounded-lg border border-green-200 bg-green-50 p-3 text-sm text-green-800">{actionSuccess}</div>}
+        {actionError && <div role="alert" className="mb-4 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">{actionError}</div>}
+
+        <div className="grid gap-5">
+          <div>
+            <label htmlFor="name" className="mb-1 block text-sm font-medium text-gray-700">Name</label>
+            <input id="name" value={values.name} onChange={(e) => onChange("name", e.target.value)} maxLength={100} required className="w-full rounded-lg border border-gray-300 px-4 py-2.5 text-sm outline-none focus:border-green-600 focus:ring-2 focus:ring-green-100" />
+            <FieldError id="name-error" message={errors.name} />
+          </div>
+          <div>
+            <label htmlFor="slug" className="mb-1 block text-sm font-medium text-gray-700">Slug</label>
+            <input id="slug" value={values.slug} onChange={(e) => onChange("slug", e.target.value)} maxLength={120} required className="w-full rounded-lg border border-gray-300 px-4 py-2.5 text-sm outline-none focus:border-green-600 focus:ring-2 focus:ring-green-100" />
+            <FieldError id="slug-error" message={errors.slug} />
+          </div>
+          <div>
+            <label htmlFor="description" className="mb-1 block text-sm font-medium text-gray-700">Description</label>
+            <textarea id="description" value={values.description} onChange={(e) => onChange("description", e.target.value)} minLength={10} maxLength={1000} required rows={4} className="w-full rounded-lg border border-gray-300 px-4 py-2.5 text-sm outline-none focus:border-green-600 focus:ring-2 focus:ring-green-100" />
+            <FieldError id="description-error" message={errors.description} />
+          </div>
+          <div>
+            <label htmlFor="acceptedWaste" className="mb-1 block text-sm font-medium text-gray-700">Accepted waste items (one per line or comma-separated)</label>
+            <textarea id="acceptedWaste" value={values.acceptedWaste} onChange={(e) => onChange("acceptedWaste", e.target.value)} required rows={5} className="w-full rounded-lg border border-gray-300 px-4 py-2.5 text-sm outline-none focus:border-green-600 focus:ring-2 focus:ring-green-100" />
+            <FieldError id="acceptedWaste-error" message={errors.acceptedWaste} />
+          </div>
+          <div>
+            <label htmlFor="imageUrl" className="mb-1 block text-sm font-medium text-gray-700">Image URL</label>
+            <input id="imageUrl" value={values.imageUrl} onChange={(e) => onChange("imageUrl", e.target.value)} maxLength={500} required className="w-full rounded-lg border border-gray-300 px-4 py-2.5 text-sm outline-none focus:border-green-600 focus:ring-2 focus:ring-green-100" />
+            <FieldError id="imageUrl-error" message={errors.imageUrl} />
+          </div>
+          <label className="flex items-center gap-3 text-sm text-gray-700">
+            <input type="checkbox" checked={values.isActive} onChange={(e) => onChange("isActive", e.target.checked)} className="h-4 w-4 rounded border-gray-300" />
+            Active
+          </label>
+        </div>
+
+        <div className="mt-6 flex flex-wrap gap-3">
+          <button type="submit" disabled={busy !== null} className="rounded-lg bg-green-700 px-5 py-2.5 text-sm font-semibold text-white hover:bg-green-800 disabled:cursor-not-allowed disabled:opacity-60">{busy === "save" ? "Saving..." : "Save changes"}</button>
+          <button type="button" disabled={busy !== null} onClick={() => void onToggle()} className="rounded-lg border border-gray-300 bg-white px-5 py-2.5 text-sm font-semibold text-gray-700 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-60">{busy === "toggle" ? "Updating..." : (category.isActive ? "Deactivate" : "Activate")}</button>
+          <button type="button" disabled={busy !== null} onClick={() => void onDelete()} className="rounded-lg bg-red-50 px-5 py-2.5 text-sm font-semibold text-red-700 hover:bg-red-100 disabled:cursor-not-allowed disabled:opacity-60">{busy === "delete" ? "Deleting..." : "Delete"}</button>
+        </div>
+      </form>
+
+      <div className="space-y-6">
+        <section className="rounded-2xl border border-gray-200 bg-white p-6 shadow-sm">
+          <h2 className="text-lg font-semibold text-gray-900">Category info</h2>
+          <dl className="mt-4 space-y-4 text-sm">
+            <div><dt className="text-gray-500">Created</dt><dd className="mt-1 font-medium text-gray-800">{formatDate(category.createdAt)}</dd></div>
+            <div><dt className="text-gray-500">Last updated</dt><dd className="mt-1 font-medium text-gray-800">{formatDate(category.updatedAt)}</dd></div>
+            <div><dt className="text-gray-500">Accepted waste</dt><dd className="mt-2 flex flex-wrap gap-2">{category.acceptedWaste.map((item) => <span key={item} className="rounded-full bg-gray-100 px-3 py-1 text-xs text-gray-700">{item}</span>)}</dd></div>
+          </dl>
+        </section>
+        <section className="rounded-2xl border border-gray-200 bg-white p-6 shadow-sm">
+          <h2 className="text-lg font-semibold text-gray-900">Image preview</h2>
+          <p className="mt-1 text-sm text-gray-500">Preview uses the current image URL; broken URLs may not display.</p>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={values.imageUrl || category.imageUrl} alt={category.name} className="mt-4 max-h-64 w-full rounded-lg border border-gray-200 bg-gray-50 object-contain" onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = "none"; }} />
+        </section>
+      </div>
+    </div>
+  );
+}
+
+export default function AdminCategoryDetailPage() {
+  const params = useParams<{ id: string }>();
+  const id = typeof params?.id === "string" ? params.id : "";
+  const { call, session, isAdmin } = useAdminApi();
+  const load = useCallback(async () => getAdminCategory(call, id), [call, id]);
+  const { state, refetch } = useCustomerResource<AdminCategory>(`admin-category:${session?.user?.id ?? "anon"}:${id}`, load, isAdmin && !!id);
+  const category = state.status === "success" ? state.data ?? null : null;
+  const loading = state.status === "loading";
+  const error = state.status === "error" ? state.error ?? "" : "";
+
+  return (
+    <AdminShell title="Category details" description="View and edit a waste category." actions={<Link href="/admin/dashboard/categories" className="rounded-lg border border-gray-300 bg-white px-5 py-2.5 text-sm font-semibold text-gray-700 hover:bg-gray-50">Back to categories</Link>}>
+      {error ? <ErrorState message={error} onRetry={() => void refetch()} /> : loading || !category ? <LoadingState label="Loading category..." /> : <CategoryEditor key={category.updatedAt} category={category} onChanged={async () => { await refetch(); }} />}
+    </AdminShell>
+  );
+}
