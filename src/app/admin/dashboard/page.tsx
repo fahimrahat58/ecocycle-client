@@ -41,7 +41,7 @@ export default function AdminDashboardPage() {
 
   const availableCards = [
     { title: "Total operators", value: String(stats.totalOperators), color: "bg-blue-50 text-blue-700", icon: "👷" },
-    { title: "Total active waste categories", value: String(stats.totalActiveCategories), color: "bg-green-50 text-green-700", icon: "🗂️" },
+    { title: "Total active waste categories", value: String(stats.totalActiveCategories), color: "bg-green-50 text-green-700", icon: "♻️" },
   ];
 
   const blockedCards = [
@@ -107,7 +107,7 @@ export default function AdminDashboardPage() {
               <div key={title} className="rounded-2xl border border-amber-200 bg-amber-50 p-6 shadow-sm">
                 <div className="flex items-center justify-between">
                   <p className="text-sm text-amber-800">{title}</p>
-                  <span className="rounded-xl bg-white p-3 text-amber-700">⚠️</span>
+                  <span className="rounded-xl bg-white p-3 text-amber-700">⛔</span>
                 </div>
                 <p className="mt-4 text-sm font-semibold text-amber-900">Unavailable</p>
                 <p className="mt-2 text-xs text-amber-800">No admin collection-request list/detail endpoint exists to compute this safely.</p>
