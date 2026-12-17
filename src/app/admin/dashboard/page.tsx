@@ -6,31 +6,29 @@ import AdminShell from "@/components/admin/admin-shell";
 import { ErrorState } from "@/components/customer/feedback";
 import { useAdminApi } from "@/hooks/use-admin-api";
 import { useCustomerResource } from "@/hooks/use-customer-resource";
-import { listAdminCategories, listAdminOperators } from "@/lib/admin-api";
+import { getAdminDashboardStats, type AdminDashboardStats } from "@/lib/admin-api";
 
-interface AdminStats {
-  totalOperators: number;
-  totalActiveCategories: number;
-}
-
-const EMPTY: AdminStats = { totalOperators: 0, totalActiveCategories: 0 };
+const EMPTY: AdminDashboardStats = {
+  totalCollectionRequests: 0,
+  pendingRequests: 0,
+  assignedRequests: 0,
+  inProgressRequests: 0,
+  collectedRequests: 0,
+  paidRequests: 0,
+  paidPayments: 0,
+  totalOperators: 0,
+  activeWasteCategories: 0,
+};
 
 export default function AdminDashboardPage() {
   const { call, session, isAdmin } = useAdminApi();
   const userId = session?.user?.id ?? "anonymous";
 
-  const load = useCallback(async (): Promise<AdminStats> => {
-    const [operators, categories] = await Promise.all([
-      listAdminOperators(call, { page: 1, limit: 1 }),
-      listAdminCategories(call, { page: 1, limit: 1, status: "active" }),
-    ]);
-    return {
-      totalOperators: operators.pagination.total,
-      totalActiveCategories: categories.pagination.total,
-    };
+  const load = useCallback(async (): Promise<AdminDashboardStats> => {
+    return getAdminDashboardStats(call);
   }, [call]);
 
-  const { state, refetch } = useCustomerResource<AdminStats>(
+  const { state, refetch } = useCustomerResource<AdminDashboardStats>(
     `admin-overview:${userId}`,
     load,
     isAdmin,
@@ -39,28 +37,26 @@ export default function AdminDashboardPage() {
   const loading = state.status === "loading";
   const error = state.status === "error" ? state.error ?? "" : "";
 
-  const availableCards = [
-    { title: "Total operators", value: String(stats.totalOperators), color: "bg-blue-50 text-blue-700", icon: "👷" },
-    { title: "Total active waste categories", value: String(stats.totalActiveCategories), color: "bg-green-50 text-green-700", icon: "♻️" },
-  ];
-
-  const blockedCards = [
-    "Total collection requests",
-    "Pending requests",
-    "Assigned requests",
-    "In-progress requests",
-    "Collected requests",
-    "Paid requests",
+  const cards = [
+    { title: "Total collection requests", value: stats.totalCollectionRequests, color: "bg-gray-100 text-gray-700", icon: "📦" },
+    { title: "Pending requests", value: stats.pendingRequests, color: "bg-amber-50 text-amber-700", icon: "⏳" },
+    { title: "Assigned requests", value: stats.assignedRequests, color: "bg-blue-50 text-blue-700", icon: "🧭" },
+    { title: "In-progress requests", value: stats.inProgressRequests, color: "bg-indigo-50 text-indigo-700", icon: "🚚" },
+    { title: "Collected requests", value: stats.collectedRequests, color: "bg-green-50 text-green-700", icon: "✅" },
+    { title: "Paid requests", value: stats.paidRequests, color: "bg-emerald-50 text-emerald-700", icon: "💳" },
+    { title: "Paid payments (records)", value: stats.paidPayments, color: "bg-teal-50 text-teal-700", icon: "🧾" },
+    { title: "Total operators", value: stats.totalOperators, color: "bg-violet-50 text-violet-700", icon: "👷" },
+    { title: "Active waste categories", value: stats.activeWasteCategories, color: "bg-lime-50 text-lime-700", icon: "♻️" },
   ];
 
   return (
     <AdminShell
       title={`Welcome, ${session?.user?.name || "there"}!`}
-      description="Manage categories, operators, and operational workflows."
+      description="Manage categories, operators, requests, and payment monitoring."
       actions={
         <>
-          <Link href="/admin/dashboard/categories/new" className="rounded-lg bg-green-700 px-5 py-2.5 text-sm font-semibold text-white hover:bg-green-800">New category</Link>
-          <Link href="/admin/dashboard/operators" className="rounded-lg border border-gray-300 bg-white px-5 py-2.5 text-sm font-semibold text-gray-700 hover:bg-gray-50">View operators</Link>
+          <Link href="/admin/dashboard/requests" className="rounded-lg bg-green-700 px-5 py-2.5 text-sm font-semibold text-white hover:bg-green-800">View requests</Link>
+          <Link href="/admin/dashboard/payments" className="rounded-lg border border-gray-300 bg-white px-5 py-2.5 text-sm font-semibold text-gray-700 hover:bg-gray-50">View payments</Link>
         </>
       }
     >
@@ -75,7 +71,10 @@ export default function AdminDashboardPage() {
 
       <section>
         <div className="mb-5 flex items-center justify-between gap-4">
-          <h2 className="text-xl font-bold text-gray-900">Overview</h2>
+          <div>
+            <h2 className="text-xl font-bold text-gray-900">Overview</h2>
+            <p className="mt-1 text-sm text-gray-500">Real-time counts from the admin stats API.</p>
+          </div>
           {!loading && !error && (
             <button type="button" onClick={() => void refetch()} className="rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-50">Refresh</button>
           )}
@@ -85,7 +84,7 @@ export default function AdminDashboardPage() {
           <ErrorState message={error} onRetry={() => void refetch()} />
         ) : loading ? (
           <div role="status" className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
-            {[...availableCards, ...blockedCards.map((title) => ({ title }))].map((card) => (
+            {cards.map((card) => (
               <div key={card.title} className="animate-pulse rounded-2xl border border-gray-200 bg-white p-6 shadow-sm">
                 <div className="h-4 w-2/3 rounded bg-gray-200" />
                 <div className="mt-6 h-8 w-1/2 rounded bg-gray-100" />
@@ -94,23 +93,13 @@ export default function AdminDashboardPage() {
           </div>
         ) : (
           <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
-            {availableCards.map((stat) => (
+            {cards.map((stat) => (
               <div key={stat.title} className="rounded-2xl border border-gray-200 bg-white p-6 shadow-sm">
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between gap-3">
                   <p className="text-sm text-gray-500">{stat.title}</p>
                   <span className={`rounded-xl p-3 ${stat.color}`}>{stat.icon}</span>
                 </div>
                 <h3 className="mt-4 text-3xl font-bold text-gray-900">{stat.value}</h3>
-              </div>
-            ))}
-            {blockedCards.map((title) => (
-              <div key={title} className="rounded-2xl border border-amber-200 bg-amber-50 p-6 shadow-sm">
-                <div className="flex items-center justify-between">
-                  <p className="text-sm text-amber-800">{title}</p>
-                  <span className="rounded-xl bg-white p-3 text-amber-700">⛔</span>
-                </div>
-                <p className="mt-4 text-sm font-semibold text-amber-900">Unavailable</p>
-                <p className="mt-2 text-xs text-amber-800">No admin collection-request list/detail endpoint exists to compute this safely.</p>
               </div>
             ))}
           </div>
@@ -118,8 +107,8 @@ export default function AdminDashboardPage() {
       </section>
 
       <section className="mt-8 rounded-2xl border border-blue-200 bg-blue-50 p-6 text-sm text-blue-900">
-        <h2 className="font-semibold">Backend capability note</h2>
-        <p className="mt-2">This admin UI uses only existing backend endpoints. Request/payment overview counts, admin request listing/details, and payment monitoring are blocked because there is no admin collection-request list/detail endpoint and no admin payment list endpoint. Existing admin endpoints used here: <code>GET /api/admin/operators</code> and <code>GET /api/admin/categories</code>.</p>
+        <h2 className="font-semibold">Data source</h2>
+        <p className="mt-2">Overview counts are loaded from <code>GET /api/admin/dashboard/stats</code>. Request and payment pages use admin read endpoints and existing admin action endpoints only. No Stripe secrets or payment IDs are displayed.</p>
       </section>
     </AdminShell>
   );
