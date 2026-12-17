@@ -102,3 +102,18 @@ export const updateOperatorAssignmentStatus = async (
 
   return response.data;
 };
+
+export const recordOperatorCollectedWeights = async (
+  call: OperatorApiCall,
+  id: string,
+  items: Array<{ wasteCategory: string; actualCollectedWeight: number; collectionNotes?: string }>,
+): Promise<OperatorAssignment> => {
+  const response = await call<ApiEnvelope<OperatorAssignment>>(
+    `/operator/collection-requests/${encodeURIComponent(id)}/collected-weights`,
+    {
+      method: "POST",
+      body: JSON.stringify({ items }),
+    },
+  );
+  return response.data;
+};

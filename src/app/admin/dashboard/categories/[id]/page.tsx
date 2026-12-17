@@ -11,7 +11,7 @@ import { getAdminCategory, updateAdminCategory, setAdminCategoryStatus, deleteAd
 import { getApiFieldErrors, getApiMessage } from "@/lib/api";
 import { formatDate } from "@/lib/request-display";
 
-const FIELDS = ["name", "slug", "description", "acceptedWaste", "imageUrl", "isActive"] as const;
+const FIELDS = ["name", "slug", "description", "acceptedWaste", "imageUrl", "pricePerUnit", "isActive"] as const;
 type Field = (typeof FIELDS)[number];
 
 function parseAcceptedWaste(value: string): string[] {
@@ -27,6 +27,7 @@ function CategoryEditor({ category, onChanged }: { category: AdminCategory; onCh
     description: category.description,
     acceptedWaste: category.acceptedWaste.join("\n"),
     imageUrl: category.imageUrl,
+    pricePerUnit: category.pricePerUnit == null ? '' : String(category.pricePerUnit),
     isActive: category.isActive,
   });
   const [errors, setErrors] = useState<Partial<Record<Field, string>>>({});
@@ -46,11 +47,13 @@ function CategoryEditor({ category, onChanged }: { category: AdminCategory; onCh
     const description = values.description.trim();
     const acceptedWaste = parseAcceptedWaste(values.acceptedWaste);
     const imageUrl = values.imageUrl.trim();
+    const price = values.pricePerUnit.trim();
     if (name.length < 2 || name.length > 100) next.name = "Name must be between 2 and 100 characters.";
     if (!/^[a-zA-Z0-9]+(?:-[a-zA-Z0-9]+)*$/.test(slug) || slug.length < 2 || slug.length > 120) next.slug = "Slug must be 2-120 chars and contain only letters, numbers, and single hyphens.";
     if (description.length < 10 || description.length > 1000) next.description = "Description must be between 10 and 1000 characters.";
     if (acceptedWaste.length < 1 || acceptedWaste.length > 50 || acceptedWaste.some((i) => i.length < 1 || i.length > 200)) next.acceptedWaste = "Provide 1-50 items; each item must be 1-200 characters.";
     if (!/^https?:\/\/\S+$/i.test(imageUrl) || imageUrl.length > 500) next.imageUrl = "Enter a valid http(s) image URL (max 500 chars).";
+    if (price) { const n = Number(price); if (!Number.isFinite(n) || n < 0 || n > 1000000) next.pricePerUnit = "Price per unit must be a number between 0 and 1000000."; }
     return next;
   };
 
@@ -73,6 +76,7 @@ function CategoryEditor({ category, onChanged }: { category: AdminCategory; onCh
         description: values.description.trim(),
         acceptedWaste: parseAcceptedWaste(values.acceptedWaste),
         imageUrl: values.imageUrl.trim(),
+        pricePerUnit: values.pricePerUnit.trim() === '' ? null : Number(values.pricePerUnit),
         isActive: values.isActive,
       });
       await onChanged();
@@ -170,6 +174,12 @@ function CategoryEditor({ category, onChanged }: { category: AdminCategory; onCh
             <label htmlFor="imageUrl" className="mb-1 block text-sm font-medium text-gray-700">Image URL</label>
             <input id="imageUrl" value={values.imageUrl} onChange={(e) => onChange("imageUrl", e.target.value)} maxLength={500} required className="w-full rounded-lg border border-gray-300 px-4 py-2.5 text-sm outline-none focus:border-green-600 focus:ring-2 focus:ring-green-100" />
             <FieldError id="imageUrl-error" message={errors.imageUrl} />
+          </div>
+          <div>
+            <label htmlFor="pricePerUnit" className="mb-1 block text-sm font-medium text-gray-700">Price per unit (optional)</label>
+            <input id="pricePerUnit" type="number" min="0" step="0.01" value={values.pricePerUnit} onChange={(e) => onChange("pricePerUnit", e.target.value)} className="w-full rounded-lg border border-gray-300 px-4 py-2.5 text-sm outline-none focus:border-green-600 focus:ring-2 focus:ring-green-100" />
+            <p className="mt-1 text-xs text-gray-500">Used for backend-calculated final fee (actual collected weight x price per unit). Leave blank if not configured.</p>
+            <FieldError id="pricePerUnit-error" message={errors.pricePerUnit} />
           </div>
           <label className="flex items-center gap-3 text-sm text-gray-700">
             <input type="checkbox" checked={values.isActive} onChange={(e) => onChange("isActive", e.target.checked)} className="h-4 w-4 rounded border-gray-300" />

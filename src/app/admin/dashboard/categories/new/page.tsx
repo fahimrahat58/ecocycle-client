@@ -9,20 +9,21 @@ import { useAdminApi } from "@/hooks/use-admin-api";
 import { createAdminCategory, type CategoryPayload } from "@/lib/admin-api";
 import { getApiFieldErrors, getApiMessage } from "@/lib/api";
 
-const FIELDS = ["name", "slug", "description", "acceptedWaste", "imageUrl", "isActive"] as const;
+const FIELDS = ["name", "slug", "description", "acceptedWaste", "imageUrl", "pricePerUnit", "isActive"] as const;
 type Field = (typeof FIELDS)[number];
 
 function parseAcceptedWaste(value: string): string[] {
   return value.split(/\n|,/).map((s) => s.trim()).filter(Boolean);
 }
 
-function validate(values: { name: string; slug: string; description: string; acceptedWaste: string; imageUrl: string }): Partial<Record<Field, string>> {
+function validate(values: { name: string; slug: string; description: string; acceptedWaste: string; imageUrl: string; pricePerUnit: string }): Partial<Record<Field, string>> {
   const errors: Partial<Record<Field, string>> = {};
   const name = values.name.trim();
   const slug = values.slug.trim();
   const description = values.description.trim();
   const acceptedWaste = parseAcceptedWaste(values.acceptedWaste);
   const imageUrl = values.imageUrl.trim();
+  const price = values.pricePerUnit.trim();
   if (name.length < 2 || name.length > 100) errors.name = "Name must be between 2 and 100 characters.";
   if (!/^[a-zA-Z0-9]+(?:-[a-zA-Z0-9]+)*$/.test(slug) || slug.length < 2 || slug.length > 120) errors.slug = "Slug must be 2-120 chars and contain only letters, numbers, and single hyphens.";
   if (description.length < 10 || description.length > 1000) errors.description = "Description must be between 10 and 1000 characters.";
@@ -36,7 +37,7 @@ function validate(values: { name: string; slug: string; description: string; acc
 export default function NewCategoryPage() {
   const router = useRouter();
   const { call, isAdmin } = useAdminApi();
-  const [values, setValues] = useState({ name: "", slug: "", description: "", acceptedWaste: "", imageUrl: "", isActive: true });
+  const [values, setValues] = useState({ name: "", slug: "", description: "", acceptedWaste: "", imageUrl: "", pricePerUnit: "", isActive: true });
   const [errors, setErrors] = useState<Partial<Record<Field, string>>>({});
   const [submitError, setSubmitError] = useState("");
   const [saving, setSaving] = useState(false);
@@ -58,6 +59,7 @@ export default function NewCategoryPage() {
       description: values.description.trim(),
       acceptedWaste: parseAcceptedWaste(values.acceptedWaste),
       imageUrl: values.imageUrl.trim(),
+      pricePerUnit: values.pricePerUnit.trim() === "" ? null : Number(values.pricePerUnit),
       isActive: values.isActive,
     };
     setSaving(true);
@@ -111,6 +113,13 @@ export default function NewCategoryPage() {
             <input id="imageUrl" value={values.imageUrl} onChange={(e) => onChange("imageUrl", e.target.value)} maxLength={500} required placeholder="https://..."
               className="w-full rounded-lg border border-gray-300 px-4 py-2.5 text-sm outline-none focus:border-green-600 focus:ring-2 focus:ring-green-100" />
             <FieldError id="imageUrl-error" message={errors.imageUrl} />
+          </div>
+          <div>
+            <label htmlFor="pricePerUnit" className="mb-1 block text-sm font-medium text-gray-700">Price per unit (optional)</label>
+            <input id="pricePerUnit" type="number" min="0" step="0.01" value={values.pricePerUnit} onChange={(e) => onChange("pricePerUnit", e.target.value)} placeholder="e.g. 25"
+              className="w-full rounded-lg border border-gray-300 px-4 py-2.5 text-sm outline-none focus:border-green-600 focus:ring-2 focus:ring-green-100" />
+            <p className="mt-1 text-xs text-gray-500">Used by backend fee calculation (actual collected weight x price per unit). Leave blank if not configured.</p>
+            <FieldError id="pricePerUnit-error" message={errors.pricePerUnit} />
           </div>
           <label className="flex items-center gap-3 text-sm text-gray-700">
             <input type="checkbox" checked={values.isActive} onChange={(e) => onChange("isActive", e.target.checked)} className="h-4 w-4 rounded border-gray-300" />

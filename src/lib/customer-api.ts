@@ -33,6 +33,7 @@ export interface CategorySummary {
   name: string;
   slug: string;
   imageUrl: string;
+  pricePerUnit?: number | null;
   isActive: boolean;
 }
 
@@ -59,14 +60,50 @@ export interface ActiveCategory {
   description: string;
   acceptedWaste: string[];
   imageUrl: string;
+  pricePerUnit?: number | null;
   isActive: boolean;
   createdAt: string;
   updatedAt: string;
 }
 
+export interface RequestItem {
+  wasteCategory: CategorySummary | null;
+  quantity: number;
+  unit: QuantityUnit;
+  actualCollectedWeight: number | null;
+  recyclableQuantity: number | null;
+  nonRecyclableQuantity: number | null;
+  processingStatus: "NOT_PROCESSED" | "PROCESSED";
+  processedAt: string | null;
+  processedBy: string | null;
+  processingNotes: string | null;
+  recyclingCenterName: string | null;
+  collectedAt: string | null;
+  collectionNotes: string | null;
+}
+
+export interface FeeLineItem {
+  wasteCategoryId: string;
+  categoryName: string;
+  unit: QuantityUnit;
+  actualCollectedWeight: number;
+  pricePerUnit: number;
+  lineTotal: number;
+}
+
+export interface FeeCalculation {
+  calculatedAt: string;
+  calculatedBy: string | null;
+  currency: string;
+  totalAmount: number;
+  basis: "ACTUAL_COLLECTED_WEIGHT" | "MANUAL";
+  lineItems: FeeLineItem[];
+}
+
 export interface CollectionRequest {
   id: string;
   wasteCategory: CategorySummary | null;
+  items?: RequestItem[];
   serviceArea?: ServiceAreaSummary | null;
   wasteDetails: string;
   quantity: number;
@@ -78,6 +115,7 @@ export interface CollectionRequest {
   collectionStatus: CollectionStatus;
   estimatedAmount: number | null;
   finalAmount: number | null;
+  feeCalculation?: FeeCalculation | null;
   paymentStatus?: RequestPaymentStatus;
   rejectionReason?: string | null;
   reviewedAt?: string | null;

@@ -141,6 +141,7 @@ export default function AdminCategoriesPage() {
                     </div>
                     <p className="mt-1 text-sm text-gray-500">Slug: <span className="font-mono">{cat.slug}</span></p>
                     <p className="mt-2 text-sm text-gray-700 line-clamp-2">{cat.description}</p>
+                    <p className="mt-1 text-xs text-gray-500">Price per unit: {typeof cat.pricePerUnit === "number" ? cat.pricePerUnit : "Not set"}</p>
                     <p className="mt-2 text-xs text-gray-500">Created {formatDate(cat.createdAt)} · Updated {formatDate(cat.updatedAt)}</p>
                   </div>
                   <div className="flex flex-wrap gap-2">

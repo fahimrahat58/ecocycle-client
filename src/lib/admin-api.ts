@@ -21,6 +21,7 @@ export interface AdminCategory {
   description: string;
   acceptedWaste: string[];
   imageUrl: string;
+  pricePerUnit?: number | null;
   isActive: boolean;
   createdAt: string;
   updatedAt: string;
@@ -59,6 +60,7 @@ export interface CategoryPayload {
   description: string;
   acceptedWaste: string[];
   imageUrl: string;
+  pricePerUnit?: number | null;
   isActive?: boolean;
 }
 
@@ -81,6 +83,7 @@ export interface AdminCategorySummary {
   name: string;
   slug: string;
   imageUrl: string;
+  pricePerUnit?: number | null;
   isActive: boolean;
 }
 
@@ -113,9 +116,45 @@ export interface AdminCollectionRequest {
   updatedAt: string;
 }
 
+export interface AdminRequestItem {
+  wasteCategory: AdminCategorySummary | null;
+  quantity: number;
+  unit: "kg" | "lb" | "tons" | "liters" | "pieces";
+  actualCollectedWeight: number | null;
+  recyclableQuantity: number | null;
+  nonRecyclableQuantity: number | null;
+  processingStatus: "NOT_PROCESSED" | "PROCESSED";
+  processedAt: string | null;
+  processedBy: string | null;
+  processingNotes: string | null;
+  recyclingCenterName: string | null;
+  collectedAt: string | null;
+  collectionNotes: string | null;
+}
+
+export interface AdminFeeLineItem {
+  wasteCategoryId: string;
+  categoryName: string;
+  unit: "kg" | "lb" | "tons" | "liters" | "pieces";
+  actualCollectedWeight: number;
+  pricePerUnit: number;
+  lineTotal: number;
+}
+
+export interface AdminFeeCalculation {
+  calculatedAt: string;
+  calculatedBy: string | null;
+  currency: string;
+  totalAmount: number;
+  basis: "ACTUAL_COLLECTED_WEIGHT" | "MANUAL";
+  lineItems: AdminFeeLineItem[];
+}
+
 export interface AdminCollectionRequestDetail extends AdminCollectionRequest {
   wasteDetails: string;
   additionalNotes?: string;
+  items?: AdminRequestItem[];
+  feeCalculation?: AdminFeeCalculation | null;
 }
 
 export interface AdminCollectionRequestListData {
@@ -434,6 +473,52 @@ export const setRequestFinalAmount = async (
   const response = await call<ApiEnvelope<unknown>>(
     `/admin/collection-requests/${encodeURIComponent(requestId)}/final-amount`,
     { method: "PATCH", body: JSON.stringify({ finalAmount }) },
+  );
+  return response.data;
+};
+
+export const recordAdminCollectedWeights = async (
+  call: AdminApiCall,
+  requestId: string,
+  items: Array<{ wasteCategory: string; actualCollectedWeight: number; collectionNotes?: string }>,
+): Promise<AdminCollectionRequestDetail> => {
+  const response = await call<ApiEnvelope<AdminCollectionRequestDetail>>(
+    `/admin/collection-requests/${encodeURIComponent(requestId)}/collected-weights`,
+    { method: "POST", body: JSON.stringify({ items }) },
+  );
+  return response.data;
+};
+
+export const processAdminCollectionItems = async (
+  call: AdminApiCall,
+  requestId: string,
+  items: Array<{ wasteCategory: string; recyclableQuantity: number; nonRecyclableQuantity: number; processingNotes?: string; recyclingCenterName?: string }>,
+): Promise<AdminCollectionRequestDetail> => {
+  const response = await call<ApiEnvelope<AdminCollectionRequestDetail>>(
+    `/admin/collection-requests/${encodeURIComponent(requestId)}/process-items`,
+    { method: "POST", body: JSON.stringify({ items }) },
+  );
+  return response.data;
+};
+
+export const calculateAdminCollectionFee = async (
+  call: AdminApiCall,
+  requestId: string,
+): Promise<AdminCollectionRequestDetail> => {
+  const response = await call<ApiEnvelope<AdminCollectionRequestDetail>>(
+    `/admin/collection-requests/${encodeURIComponent(requestId)}/calculate-fee`,
+    { method: "POST", body: JSON.stringify({}) },
+  );
+  return response.data;
+};
+
+export const completeAdminCollectionRequest = async (
+  call: AdminApiCall,
+  requestId: string,
+): Promise<AdminCollectionRequestDetail> => {
+  const response = await call<ApiEnvelope<AdminCollectionRequestDetail>>(
+    `/admin/collection-requests/${encodeURIComponent(requestId)}/complete`,
+    { method: "POST", body: JSON.stringify({}) },
   );
   return response.data;
 };
