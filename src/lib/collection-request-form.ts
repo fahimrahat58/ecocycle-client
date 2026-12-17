@@ -7,6 +7,7 @@ import {
 
 export const REQUEST_FORM_FIELDS = [
   "wasteCategory",
+  "serviceArea",
   "wasteDetails",
   "quantity",
   "unit",
@@ -20,6 +21,7 @@ export type RequestFormField = (typeof REQUEST_FORM_FIELDS)[number];
 
 export interface RequestFormValues {
   wasteCategory: string;
+  serviceArea: string;
   wasteDetails: string;
   quantity: string;
   unit: string;
@@ -33,6 +35,7 @@ export type RequestFieldErrors = Partial<Record<RequestFormField, string>>;
 
 export const EMPTY_REQUEST_FORM: RequestFormValues = {
   wasteCategory: "",
+  serviceArea: "",
   wasteDetails: "",
   quantity: "",
   unit: "kg",
@@ -55,6 +58,7 @@ export const validateRequestForm = (
   const errors: RequestFieldErrors = {};
 
   const wasteCategory = values.wasteCategory.trim();
+  const serviceArea = values.serviceArea.trim();
   const wasteDetails = values.wasteDetails.trim();
   const quantity = Number(values.quantity.trim());
   const pickupAddress = values.pickupAddress.trim();
@@ -62,6 +66,10 @@ export const validateRequestForm = (
 
   if (!OBJECT_ID_PATTERN.test(wasteCategory)) {
     errors.wasteCategory = "Select a valid waste category.";
+  }
+
+  if (!OBJECT_ID_PATTERN.test(serviceArea)) {
+    errors.serviceArea = "Select a valid service area.";
   }
 
   if (wasteDetails.length < 5 || wasteDetails.length > 2000) {
@@ -113,6 +121,7 @@ export const validateRequestForm = (
     errors,
     payload: {
       wasteCategory,
+      serviceArea,
       wasteDetails,
       quantity,
       unit: values.unit,

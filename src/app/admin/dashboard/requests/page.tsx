@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import { useCallback, useState } from "react";
 import AdminShell from "@/components/admin/admin-shell";
@@ -235,6 +235,7 @@ export default function AdminRequestsPage() {
                         </td>
                         <td className="px-4 py-3 align-top text-gray-700">
                           <p>{r.wasteCategory?.name ?? "Unknown category"}</p>
+                          <p className="mt-1 text-xs text-gray-500">Area: {r.serviceArea?.name ?? "Not specified"}{r.serviceArea?.description ? ` (${r.serviceArea.description})` : ""}</p>
                           <p className="mt-1 text-xs text-gray-500">Operator: {r.assignedOperator?.name ?? "Unassigned"}</p>
                         </td>
                         <td className="px-4 py-3 align-top text-gray-700">
@@ -286,6 +287,7 @@ export default function AdminRequestsPage() {
                 <p><span className="font-medium text-gray-900">ID:</span> <span className="font-mono text-xs">{detail.id}</span></p>
                 <p><span className="font-medium text-gray-900">Customer:</span> {detail.customer?.name ?? "Unknown"} {detail.customer?.email ? `(${detail.customer.email})` : ""}</p>
                 <p><span className="font-medium text-gray-900">Category:</span> {detail.wasteCategory?.name ?? "Unknown"}</p>
+                <p><span className="font-medium text-gray-900">Service area:</span> {detail.serviceArea?.name ?? "Not specified"}{detail.serviceArea?.description ? ` (${detail.serviceArea.description})` : ""}</p>
                 <p><span className="font-medium text-gray-900">Assigned operator:</span> {detail.assignedOperator ? `${detail.assignedOperator.name} (${detail.assignedOperator.email})` : "Unassigned"}</p>
                 <p><span className="font-medium text-gray-900">Pickup:</span> {detail.pickupAddress}</p>
                 <p><span className="font-medium text-gray-900">Preferred time:</span> {formatDate(detail.preferredPickupDate)} • {detail.preferredPickupTime}</p>

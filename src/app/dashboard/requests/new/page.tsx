@@ -10,6 +10,7 @@ import { getApiMessage } from "@/lib/api";
 import {
   createCustomerRequest,
   listActiveCategories,
+  listActiveServiceAreas,
   QUANTITY_UNITS,
   type CollectionRequest,
 } from "@/lib/customer-api";
@@ -32,15 +33,28 @@ export default function NewCollectionRequestPage() {
     async () => listActiveCategories(call),
     [call],
   );
+  const loadServiceAreas = useCallback(
+    async () => listActiveServiceAreas(call),
+    [call],
+  );
   const {
     state: categoriesState,
     refetch: refetchCategories,
   } = useCustomerResource("active-categories", loadCategories, isCustomer);
+  const {
+    state: serviceAreasState,
+    refetch: refetchServiceAreas,
+  } = useCustomerResource("active-service-areas", loadServiceAreas, isCustomer);
   const categories =
     categoriesState.status === "success" ? categoriesState.data ?? [] : [];
+  const serviceAreas =
+    serviceAreasState.status === "success" ? serviceAreasState.data ?? [] : [];
   const loadingCategories = categoriesState.status === "loading";
+  const loadingServiceAreas = serviceAreasState.status === "loading";
   const categoriesError =
     categoriesState.status === "error" ? categoriesState.error ?? "" : "";
+  const serviceAreasError =
+    serviceAreasState.status === "error" ? serviceAreasState.error ?? "" : "";
 
   const [values, setValues] = useState<RequestFormValues>(EMPTY_REQUEST_FORM);
   const [fieldErrors, setFieldErrors] = useState<RequestFieldErrors>({});
@@ -87,14 +101,16 @@ export default function NewCollectionRequestPage() {
     }
   };
 
-  if (loadingCategories) {
+  if (loadingCategories || loadingServiceAreas) {
     return (
       <DashboardShell
         title="New collection request"
         description="Tell us what needs to be collected and when."
       >
         <div role="status" className="rounded-2xl border bg-white p-6 shadow-sm">
-          <p className="text-gray-600">Loading waste categories...</p>
+          <p className="text-gray-600">
+            {loadingCategories ? "Loading waste categories..." : "Loading service areas..."}
+          </p>
         </div>
       </DashboardShell>
     );
@@ -114,6 +130,20 @@ export default function NewCollectionRequestPage() {
     );
   }
 
+  if (serviceAreasError) {
+    return (
+      <DashboardShell
+        title="New collection request"
+        description="Tell us what needs to be collected and when."
+      >
+        <ErrorState
+          message={serviceAreasError}
+          onRetry={() => void refetchServiceAreas()}
+        />
+      </DashboardShell>
+    );
+  }
+
   if (categories.length === 0) {
     return (
       <DashboardShell
@@ -127,6 +157,29 @@ export default function NewCollectionRequestPage() {
             <button
               type="button"
               onClick={() => void refetchCategories()}
+              className="rounded-lg bg-green-700 px-5 py-2.5 text-sm font-semibold text-white hover:bg-green-800"
+            >
+              Retry
+            </button>
+          }
+        />
+      </DashboardShell>
+    );
+  }
+
+  if (serviceAreas.length === 0) {
+    return (
+      <DashboardShell
+        title="New collection request"
+        description="Tell us what needs to be collected and when."
+      >
+        <EmptyState
+          title="No service areas available"
+          description="There are no active service areas right now. Please try again later."
+          action={
+            <button
+              type="button"
+              onClick={() => void refetchServiceAreas()}
               className="rounded-lg bg-green-700 px-5 py-2.5 text-sm font-semibold text-white hover:bg-green-800"
             >
               Retry
@@ -204,6 +257,39 @@ export default function NewCollectionRequestPage() {
           </select>
 
           <FieldError id="wasteCategory-error" message={fieldErrors.wasteCategory} />
+        </div>
+
+        <div>
+          <label
+            htmlFor="serviceArea"
+            className="mb-1 block text-sm font-medium text-gray-700"
+          >
+            Service area <span className="text-red-600">*</span>
+          </label>
+
+          <select
+            id="serviceArea"
+            name="serviceArea"
+            value={values.serviceArea}
+            onChange={(event) => setField("serviceArea", event.target.value)}
+            aria-invalid={Boolean(fieldErrors.serviceArea)}
+            aria-describedby={
+              fieldErrors.serviceArea ? "serviceArea-error" : undefined
+            }
+            className={INPUT_CLASSES}
+          >
+            <option value="">Select a service area</option>
+            {serviceAreas.map((area) => (
+              <option key={area.id} value={area.id}>
+                {area.name}{area.description ? ` (${area.description})` : ""}
+              </option>
+            ))}
+          </select>
+
+          <FieldError id="serviceArea-error" message={fieldErrors.serviceArea} />
+          <p className="mt-1 text-xs text-gray-500">
+            Choose the active service area/city for pickup. Only active areas are listed.
+          </p>
         </div>
 
         <div>

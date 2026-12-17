@@ -1,4 +1,4 @@
-﻿import type { ApiRequestOptions } from "./api";
+import type { ApiRequestOptions } from "./api";
 import type { CollectionStatus, Pagination, RequestPaymentStatus } from "./customer-api";
 
 interface ApiEnvelope<T> {
@@ -84,10 +84,18 @@ export interface AdminCategorySummary {
   isActive: boolean;
 }
 
+export interface AdminServiceAreaSummary {
+  id: string;
+  name: string;
+  description?: string;
+  isActive: boolean;
+}
+
 export interface AdminCollectionRequest {
   id: string;
   customer: AdminUserSummary | null;
   wasteCategory: AdminCategorySummary | null;
+  serviceArea?: AdminServiceAreaSummary | null;
   assignedOperator: AdminOperatorSummary | null;
   collectionStatus: CollectionStatus;
   paymentStatus: RequestPaymentStatus;

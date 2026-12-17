@@ -54,6 +54,16 @@ export default function RequestCard({
         </div>
 
         <div>
+          <dt className="text-gray-500">Service area</dt>
+          <dd className="mt-1 font-medium text-gray-800">
+            {request.serviceArea?.name ?? "Not specified"}
+            {request.serviceArea?.description ? (
+              <span className="text-gray-500"> ({request.serviceArea.description})</span>
+            ) : null}
+          </dd>
+        </div>
+
+        <div>
           <dt className="text-gray-500">Collection address</dt>
           <dd className="mt-1 font-medium text-gray-800">
             {request.pickupAddress}

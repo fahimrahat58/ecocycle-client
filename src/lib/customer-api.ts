@@ -1,4 +1,4 @@
-﻿import type { ApiRequestOptions } from "./api";
+import type { ApiRequestOptions } from "./api";
 
 export const COLLECTION_STATUSES = [
   "PENDING",
@@ -36,6 +36,22 @@ export interface CategorySummary {
   isActive: boolean;
 }
 
+export interface ServiceAreaSummary {
+  id: string;
+  name: string;
+  description?: string;
+  isActive: boolean;
+}
+
+export interface ActiveServiceArea {
+  id: string;
+  name: string;
+  description?: string;
+  isActive: boolean;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
 export interface ActiveCategory {
   id: string;
   name: string;
@@ -51,6 +67,7 @@ export interface ActiveCategory {
 export interface CollectionRequest {
   id: string;
   wasteCategory: CategorySummary | null;
+  serviceArea?: ServiceAreaSummary | null;
   wasteDetails: string;
   quantity: number;
   unit: QuantityUnit;
@@ -105,6 +122,7 @@ export interface CheckoutData {
 
 export interface CreateCollectionRequestPayload {
   wasteCategory: string;
+  serviceArea: string;
   wasteDetails: string;
   quantity: number;
   unit: QuantityUnit;
@@ -155,6 +173,30 @@ export const listActiveCategories = async (
   }
 
   return categories;
+};
+
+export interface ServiceAreaListData {
+  serviceAreas: ActiveServiceArea[];
+  pagination: Pagination;
+}
+
+export const listActiveServiceAreas = async (
+  call: CustomerApiCall,
+): Promise<ActiveServiceArea[]> => {
+  const firstPage = await call<ApiEnvelope<ServiceAreaListData>>(
+    "/service-areas/active?page=1&limit=100",
+  );
+  const areas = [...firstPage.data.serviceAreas];
+  const totalPages = firstPage.data.pagination.totalPages;
+
+  for (let page = 2; page <= totalPages; page += 1) {
+    const nextPage = await call<ApiEnvelope<ServiceAreaListData>>(
+      `/service-areas/active?page=${page}&limit=100`,
+    );
+    areas.push(...nextPage.data.serviceAreas);
+  }
+
+  return areas;
 };
 
 export const listCustomerRequests = async (
