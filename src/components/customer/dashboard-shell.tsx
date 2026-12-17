@@ -1,10 +1,12 @@
 "use client";
 
-import { useEffect } from "react";
+import { useCallback, useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { authClient } from "@/lib/auth-client";
+import { useCustomerApi } from "@/hooks/use-customer-api";
+import { listMyNotifications } from "@/lib/notification-api";
 
 interface DashboardShellProps {
   title: string;
@@ -17,6 +19,7 @@ const NAV_ITEMS = [
   { href: "/dashboard", label: "Overview" },
   { href: "/dashboard/requests", label: "My requests" },
   { href: "/dashboard/requests/new", label: "New request" },
+  { href: "/dashboard/notifications", label: "Notifications" },
 ] as const;
 
 export default function DashboardShell({
@@ -28,6 +31,8 @@ export default function DashboardShell({
   const router = useRouter();
   const pathname = usePathname();
   const { data: session, isPending } = authClient.useSession();
+  const { call } = useCustomerApi();
+  const [unreadCount, setUnreadCount] = useState<number>(0);
 
   const isCustomer = session?.user?.role === "CUSTOMER";
 
@@ -36,6 +41,22 @@ export default function DashboardShell({
       router.replace("/login");
     }
   }, [isCustomer, isPending, router]);
+
+  const refreshUnread = useCallback(async () => {
+    if (!isCustomer) return;
+    try {
+      const data = await listMyNotifications(call, { page: 1, limit: 1, unreadOnly: "true" });
+      setUnreadCount(data.unreadCount ?? 0);
+    } catch {
+      // best-effort badge only
+    }
+  }, [call, isCustomer]);
+
+  useEffect(() => {
+    void refreshUnread();
+    const id = window.setInterval(() => { void refreshUnread(); }, 60000);
+    return () => window.clearInterval(id);
+  }, [refreshUnread, pathname]);
 
   const handleLogout = async () => {
     await authClient.signOut();
@@ -79,7 +100,14 @@ export default function DashboardShell({
                       : "text-gray-600 hover:bg-gray-100"
                   }`}
                 >
-                  {item.label}
+                  <span className="inline-flex items-center gap-2">
+                    {item.label}
+                    {item.href === "/dashboard/notifications" && unreadCount > 0 && (
+                      <span className="inline-flex min-w-5 items-center justify-center rounded-full bg-green-600 px-1.5 py-0.5 text-[10px] font-semibold leading-none text-white">
+                        {unreadCount > 99 ? "99+" : unreadCount}
+                      </span>
+                    )}
+                  </span>
                 </Link>
               ))}
             </nav>

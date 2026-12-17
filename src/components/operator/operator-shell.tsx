@@ -1,10 +1,12 @@
 "use client";
 
-import { useEffect } from "react";
+import { useCallback, useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { authClient } from "@/lib/auth-client";
+import { useOperatorApi } from "@/hooks/use-operator-api";
+import { listMyNotifications } from "@/lib/notification-api";
 
 interface OperatorShellProps {
   title: string;
@@ -16,6 +18,7 @@ interface OperatorShellProps {
 const NAV_ITEMS = [
   { href: "/operator/dashboard", label: "Overview" },
   { href: "/operator/dashboard/requests", label: "Assigned requests" },
+  { href: "/operator/dashboard/notifications", label: "Notifications" },
 ] as const;
 
 export default function OperatorShell({
@@ -27,6 +30,8 @@ export default function OperatorShell({
   const router = useRouter();
   const pathname = usePathname();
   const { data: session, isPending } = authClient.useSession();
+  const { call } = useOperatorApi();
+  const [unreadCount, setUnreadCount] = useState<number>(0);
 
   const isOperator = session?.user?.role === "OPERATOR";
 
@@ -35,6 +40,22 @@ export default function OperatorShell({
       router.replace("/login");
     }
   }, [isOperator, isPending, router]);
+
+  const refreshUnread = useCallback(async () => {
+    if (!isOperator) return;
+    try {
+      const data = await listMyNotifications(call, { page: 1, limit: 1, unreadOnly: "true" });
+      setUnreadCount(data.unreadCount ?? 0);
+    } catch {
+      // best-effort badge only
+    }
+  }, [call, isOperator]);
+
+  useEffect(() => {
+    void refreshUnread();
+    const id = window.setInterval(() => { void refreshUnread(); }, 60000);
+    return () => window.clearInterval(id);
+  }, [refreshUnread, pathname]);
 
   const handleLogout = async () => {
     await authClient.signOut();
@@ -81,7 +102,14 @@ export default function OperatorShell({
                       : "text-gray-600 hover:bg-gray-100"
                   }`}
                 >
-                  {item.label}
+                  <span className="inline-flex items-center gap-2">
+                    {item.label}
+                    {item.href === "/operator/dashboard/notifications" && unreadCount > 0 && (
+                      <span className="inline-flex min-w-5 items-center justify-center rounded-full bg-green-600 px-1.5 py-0.5 text-[10px] font-semibold leading-none text-white">
+                        {unreadCount > 99 ? "99+" : unreadCount}
+                      </span>
+                    )}
+                  </span>
                 </Link>
               ))}
             </nav>
