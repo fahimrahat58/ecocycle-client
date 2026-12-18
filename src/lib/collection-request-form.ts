@@ -1,16 +1,16 @@
 import { getApiFieldErrors } from "./api";
 import {
   QUANTITY_UNITS,
+  type CreateCollectionRequestItem,
   type CreateCollectionRequestPayload,
   type QuantityUnit,
 } from "./customer-api";
 
+export const MAX_REQUEST_ITEMS = 20;
+
 export const REQUEST_FORM_FIELDS = [
-  "wasteCategory",
   "serviceArea",
   "wasteDetails",
-  "quantity",
-  "unit",
   "pickupAddress",
   "preferredPickupDate",
   "preferredPickupTime",
@@ -19,31 +19,50 @@ export const REQUEST_FORM_FIELDS = [
 
 export type RequestFormField = (typeof REQUEST_FORM_FIELDS)[number];
 
-export interface RequestFormValues {
+export type RequestItemField = "wasteCategory" | "quantity" | "unit";
+
+export type RequestFieldKey =
+  | RequestFormField
+  | "items"
+  | `items.${number}.${RequestItemField}`;
+
+export type RequestFieldErrors = Partial<Record<RequestFieldKey, string>>;
+
+export interface RequestItemFormValue {
   wasteCategory: string;
-  serviceArea: string;
-  wasteDetails: string;
   quantity: string;
   unit: string;
+}
+
+export interface RequestFormValues {
+  items: RequestItemFormValue[];
+  serviceArea: string;
+  wasteDetails: string;
   pickupAddress: string;
   preferredPickupDate: string;
   preferredPickupTime: string;
   additionalNotes: string;
 }
 
-export type RequestFieldErrors = Partial<Record<RequestFormField, string>>;
-
-export const EMPTY_REQUEST_FORM: RequestFormValues = {
+export const createEmptyRequestItem = (): RequestItemFormValue => ({
   wasteCategory: "",
-  serviceArea: "",
-  wasteDetails: "",
   quantity: "",
   unit: "kg",
+});
+
+export const createEmptyRequestForm = (): RequestFormValues => ({
+  items: [createEmptyRequestItem()],
+  serviceArea: "",
+  wasteDetails: "",
   pickupAddress: "",
   preferredPickupDate: "",
   preferredPickupTime: "",
   additionalNotes: "",
-};
+});
+
+// Kept for callers that only need a read-only initial reference. Prefer
+// createEmptyRequestForm() when resetting a form so each row list is fresh.
+export const EMPTY_REQUEST_FORM: RequestFormValues = createEmptyRequestForm();
 
 const OBJECT_ID_PATTERN = /^[0-9a-fA-F]{24}$/;
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
@@ -56,17 +75,54 @@ export const validateRequestForm = (
   values: RequestFormValues,
 ): { errors: RequestFieldErrors; payload?: CreateCollectionRequestPayload } => {
   const errors: RequestFieldErrors = {};
+  const items = values.items ?? [];
 
-  const wasteCategory = values.wasteCategory.trim();
+  if (items.length < 1) {
+    errors.items = "Add at least one waste category.";
+  } else if (items.length > MAX_REQUEST_ITEMS) {
+    errors.items = `You can add up to ${MAX_REQUEST_ITEMS} waste categories.`;
+  }
+
+  const categoryRows = new Map<string, number[]>();
+
+  items.forEach((item, index) => {
+    const categoryId = item.wasteCategory.trim();
+    const quantity = Number(item.quantity.trim());
+
+    if (!OBJECT_ID_PATTERN.test(categoryId)) {
+      errors[`items.${index}.wasteCategory`] = "Select a valid waste category.";
+    } else {
+      const rows = categoryRows.get(categoryId) ?? [];
+      rows.push(index);
+      categoryRows.set(categoryId, rows);
+    }
+
+    if (
+      !Number.isFinite(quantity) ||
+      quantity <= 0.01 ||
+      quantity > Number.MAX_SAFE_INTEGER
+    ) {
+      errors[`items.${index}.quantity`] = "Enter a quantity greater than 0.01.";
+    }
+
+    if (!isQuantityUnit(item.unit)) {
+      errors[`items.${index}.unit`] = "Select a supported unit.";
+    }
+  });
+
+  for (const rows of categoryRows.values()) {
+    if (rows.length > 1) {
+      for (const index of rows) {
+        errors[`items.${index}.wasteCategory`] =
+          "This category is already listed. Choose a different category.";
+      }
+    }
+  }
+
   const serviceArea = values.serviceArea.trim();
   const wasteDetails = values.wasteDetails.trim();
-  const quantity = Number(values.quantity.trim());
   const pickupAddress = values.pickupAddress.trim();
   const additionalNotes = values.additionalNotes.trim();
-
-  if (!OBJECT_ID_PATTERN.test(wasteCategory)) {
-    errors.wasteCategory = "Select a valid waste category.";
-  }
 
   if (!OBJECT_ID_PATTERN.test(serviceArea)) {
     errors.serviceArea = "Select a valid service area.";
@@ -74,18 +130,6 @@ export const validateRequestForm = (
 
   if (wasteDetails.length < 5 || wasteDetails.length > 2000) {
     errors.wasteDetails = "Enter a description between 5 and 2000 characters.";
-  }
-
-  if (
-    !Number.isFinite(quantity) ||
-    quantity <= 0.01 ||
-    quantity > Number.MAX_SAFE_INTEGER
-  ) {
-    errors.quantity = "Enter a quantity greater than 0.01.";
-  }
-
-  if (!isQuantityUnit(values.unit)) {
-    errors.unit = "Select a supported unit.";
   }
 
   if (pickupAddress.length < 5 || pickupAddress.length > 500) {
@@ -113,18 +157,24 @@ export const validateRequestForm = (
     errors.additionalNotes = "Additional notes cannot exceed 2000 characters.";
   }
 
-  if (Object.keys(errors).length > 0 || !isQuantityUnit(values.unit)) {
+  if (Object.keys(errors).length > 0) {
     return { errors };
   }
+
+  const payloadItems: CreateCollectionRequestItem[] = items.map((item) => ({
+    wasteCategory: item.wasteCategory.trim(),
+    quantity: Number(item.quantity.trim()),
+    unit: item.unit as QuantityUnit,
+  }));
 
   return {
     errors,
     payload: {
-      wasteCategory,
+      // Send only `items`; the backend derives legacy fields from the first
+      // item when they are omitted.
+      items: payloadItems,
       serviceArea,
       wasteDetails,
-      quantity,
-      unit: values.unit,
       pickupAddress,
       preferredPickupDate: `${values.preferredPickupDate}T00:00:00.000Z`,
       preferredPickupTime: values.preferredPickupTime,
@@ -141,6 +191,24 @@ export const mapApiFieldErrors = (error: unknown): RequestFieldErrors => {
     if (apiErrors[field]) {
       errors[field] = apiErrors[field];
     }
+  }
+
+  if (apiErrors.items) {
+    errors.items = apiErrors.items;
+  }
+
+  const itemPath = /^items\.(\d+)\.(wasteCategory|quantity|unit)$/;
+
+  for (const [path, message] of Object.entries(apiErrors)) {
+    const match = itemPath.exec(path);
+
+    if (!match) {
+      continue;
+    }
+
+    const index = Number(match[1]);
+    const field = match[2] as RequestItemField;
+    errors[`items.${index}.${field}`] = message;
   }
 
   return errors;

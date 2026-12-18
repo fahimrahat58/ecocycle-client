@@ -88,6 +88,9 @@ export default function RequestDetails({ requestId }: RequestDetailsProps) {
                 <dt className="text-sm text-gray-500">Waste category</dt>
                 <dd className="mt-1 font-medium text-gray-800">
                   {request.wasteCategory?.name ?? "Category unavailable"}
+                  {request.items && request.items.length > 1 ? (
+                    <span className="text-gray-500"> (+{request.items.length - 1} more)</span>
+                  ) : null}
                 </dd>
               </div>
 
@@ -157,6 +160,77 @@ export default function RequestDetails({ requestId }: RequestDetailsProps) {
                 {request.wasteDetails}
               </p>
             </div>
+
+            {request.items && request.items.length > 0 && (
+              <div className="mt-6 border-t pt-6">
+                <p className="text-sm font-medium text-gray-900">Requested categories & processing</p>
+                <div className="mt-3 overflow-x-auto">
+                  <table className="min-w-full text-sm">
+                    <thead>
+                      <tr className="border-b text-left text-gray-500">
+                        <th className="py-2 pr-3">Category</th>
+                        <th className="py-2 pr-3">Requested</th>
+                        <th className="py-2 pr-3">Actual collected</th>
+                        <th className="py-2 pr-3">Recyclable</th>
+                        <th className="py-2 pr-3">Non-recyclable</th>
+                        <th className="py-2 pr-3">Processing</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {request.items.map((item, idx) => (
+                        <tr key={`${item.wasteCategory?.id ?? "cat"}-${idx}`} className="border-b last:border-0">
+                          <td className="py-2 pr-3 text-gray-800">{item.wasteCategory?.name ?? "Category"}</td>
+                          <td className="py-2 pr-3 text-gray-700">{item.quantity} {item.unit}</td>
+                          <td className="py-2 pr-3 text-gray-700">{item.actualCollectedWeight ?? "—"} {item.actualCollectedWeight !== null ? item.unit : ""}</td>
+                          <td className="py-2 pr-3 text-gray-700">{item.recyclableQuantity ?? "—"}</td>
+                          <td className="py-2 pr-3 text-gray-700">{item.nonRecyclableQuantity ?? "—"}</td>
+                          <td className="py-2 pr-3 text-gray-700">
+                            {item.processingStatus === "PROCESSED" ? "Processed" : "Not processed"}
+                            {item.recyclingCenterName ? <span className="text-gray-500"> ({item.recyclingCenterName})</span> : null}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                {request.items.some((i) => i.processingNotes) && (
+                  <div className="mt-3 text-sm text-gray-600">
+                    {request.items.filter((i) => i.processingNotes).map((i, idx) => (
+                      <p key={idx}><span className="font-medium">{i.wasteCategory?.name ?? "Category"}:</span> {i.processingNotes}</p>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {request.feeCalculation && (
+              <div className="mt-6 border-t pt-6">
+                <p className="text-sm font-medium text-gray-900">Fee calculation (backend)</p>
+                <p className="mt-1 text-sm text-gray-600">Total: {formatAmount(request.feeCalculation.totalAmount)} {request.feeCalculation.currency} (based on actual collected weight)</p>
+                <div className="mt-3 overflow-x-auto">
+                  <table className="min-w-full text-sm">
+                    <thead>
+                      <tr className="border-b text-left text-gray-500">
+                        <th className="py-2 pr-3">Category</th>
+                        <th className="py-2 pr-3">Actual weight</th>
+                        <th className="py-2 pr-3">Price/unit</th>
+                        <th className="py-2 pr-3">Line total</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {request.feeCalculation.lineItems.map((li, idx) => (
+                        <tr key={`${li.wasteCategoryId}-${idx}`} className="border-b last:border-0">
+                          <td className="py-2 pr-3 text-gray-800">{li.categoryName}</td>
+                          <td className="py-2 pr-3 text-gray-700">{li.actualCollectedWeight} {li.unit}</td>
+                          <td className="py-2 pr-3 text-gray-700">{formatAmount(li.pricePerUnit)}</td>
+                          <td className="py-2 pr-3 text-gray-700">{formatAmount(li.lineTotal)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
 
             {request.additionalNotes && (
               <div className="mt-4">

@@ -63,7 +63,7 @@ export const formatDate = (value: string): string => {
   const date = new Date(value);
 
   if (Number.isNaN(date.getTime())) {
-    return "â€”";
+    return "—";
   }
 
   return new Intl.DateTimeFormat("en-US", {
@@ -74,7 +74,7 @@ export const formatDate = (value: string): string => {
 
 export const formatAmount = (amount: number | null | undefined): string => {
   if (typeof amount !== "number" || !Number.isFinite(amount)) {
-    return "â€”";
+    return "—";
   }
 
   return new Intl.NumberFormat("en-US", {

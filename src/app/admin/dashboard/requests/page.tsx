@@ -8,20 +8,271 @@ import { useCustomerResource } from "@/hooks/use-customer-resource";
 import { getApiMessage } from "@/lib/api";
 import {
   assignOperatorToRequest,
+  calculateAdminCollectionFee,
+  completeAdminCollectionRequest,
   getAdminCollectionRequest,
   listAdminCollectionRequests,
   listAdminOperators,
+  processAdminCollectionItems,
+  recordAdminCollectedWeights,
   reassignOperatorToRequest,
   setRequestFinalAmount,
   type AdminCollectionRequestDetail,
   type AdminCollectionRequestListData,
+  type AdminFeeCalculation,
   type AdminOperator,
+  type AdminRequestItem,
 } from "@/lib/admin-api";
 import { COLLECTION_STATUSES, REQUEST_PAYMENT_STATUSES, type CollectionStatus, type RequestPaymentStatus } from "@/lib/customer-api";
 import { collectionStatusTone, formatAmount, formatCollectionStatus, formatDate, formatPaymentStatus, paymentStatusTone } from "@/lib/request-display";
 
 type StatusFilter = CollectionStatus | "all";
 type PaymentFilter = RequestPaymentStatus | "all";
+type ActionBusy =
+  | "assign"
+  | "reassign"
+  | "amount"
+  | "recordWeights"
+  | "processItems"
+  | "calculateFee"
+  | "completeRequest"
+  | null;
+
+interface WeightDraft {
+  actualCollectedWeight: string;
+  collectionNotes: string;
+}
+
+interface ProcessDraft {
+  recyclableQuantity: string;
+  nonRecyclableQuantity: string;
+  processingNotes: string;
+  recyclingCenterName: string;
+}
+
+interface WorkflowDrafts {
+  weights: Record<string, WeightDraft>;
+  processing: Record<string, ProcessDraft>;
+}
+
+const PRIMARY_BUTTON =
+  "rounded-lg bg-green-700 px-4 py-2 text-sm font-semibold text-white hover:bg-green-800 disabled:cursor-not-allowed disabled:opacity-60";
+const SECONDARY_BUTTON =
+  "rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-60";
+
+const emptyWeightDraft = (): WeightDraft => ({
+  actualCollectedWeight: "",
+  collectionNotes: "",
+});
+
+const emptyProcessDraft = (): ProcessDraft => ({
+  recyclableQuantity: "",
+  nonRecyclableQuantity: "",
+  processingNotes: "",
+  recyclingCenterName: "",
+});
+
+const getCategoryId = (item: AdminRequestItem): string =>
+  item.wasteCategory?.id ?? "";
+
+const parseNumber = (value: string): number => Number(value.trim());
+
+const roundWeight = (value: number): number => Math.round(value * 1e6) / 1e6;
+
+const isPositiveWeight = (value: number): boolean =>
+  Number.isFinite(value) && value > 0 && value <= 1_000_000;
+
+const isNonNegativeWeight = (value: number): boolean =>
+  Number.isFinite(value) && value >= 0 && value <= 1_000_000;
+
+const buildWorkflowDrafts = (
+  detail: AdminCollectionRequestDetail | null,
+): WorkflowDrafts => {
+  const weights: Record<string, WeightDraft> = {};
+  const processing: Record<string, ProcessDraft> = {};
+
+  for (const item of detail?.items ?? []) {
+    const categoryId = getCategoryId(item);
+
+    if (!categoryId) {
+      continue;
+    }
+
+    weights[categoryId] = {
+      actualCollectedWeight:
+        item.actualCollectedWeight !== null
+          ? String(item.actualCollectedWeight)
+          : "",
+      collectionNotes: item.collectionNotes ?? "",
+    };
+
+    if (
+      item.processingStatus === "NOT_PROCESSED" &&
+      item.actualCollectedWeight !== null
+    ) {
+      const recyclable =
+        item.recyclableQuantity !== null ? item.recyclableQuantity : 0;
+      const nonRecyclable =
+        item.nonRecyclableQuantity !== null
+          ? item.nonRecyclableQuantity
+          : roundWeight(item.actualCollectedWeight - recyclable);
+
+      processing[categoryId] = {
+        recyclableQuantity: String(recyclable),
+        nonRecyclableQuantity: String(Math.max(0, nonRecyclable)),
+        processingNotes: item.processingNotes ?? "",
+        recyclingCenterName: item.recyclingCenterName ?? "",
+      };
+    }
+  }
+
+  return { weights, processing };
+};
+
+function ItemSummaryTable({ items }: { items: AdminRequestItem[] }) {
+  if (items.length === 0) {
+    return (
+      <p className="rounded-lg bg-gray-50 p-3 text-sm text-gray-600">
+        No itemized categories were recorded for this request.
+      </p>
+    );
+  }
+
+  return (
+    <div className="overflow-x-auto">
+      <table className="min-w-full text-xs">
+        <thead>
+          <tr className="border-b text-left text-gray-500">
+            <th className="py-2 pr-3 font-semibold">Category</th>
+            <th className="py-2 pr-3 font-semibold">Requested</th>
+            <th className="py-2 pr-3 font-semibold">Actual</th>
+            <th className="py-2 pr-3 font-semibold">Recyclable</th>
+            <th className="py-2 pr-3 font-semibold">Non-recyclable</th>
+            <th className="py-2 pr-3 font-semibold">Processing</th>
+            <th className="py-2 font-semibold">Notes / center</th>
+          </tr>
+        </thead>
+        <tbody>
+          {items.map((item, index) => (
+            <tr
+              key={`${getCategoryId(item) || "category"}-${index}`}
+              className="border-b align-top last:border-0"
+            >
+              <td className="py-2 pr-3 font-medium text-gray-900">
+                {item.wasteCategory?.name ?? "Unknown category"}
+              </td>
+              <td className="py-2 pr-3 text-gray-700">
+                {item.quantity} {item.unit}
+              </td>
+              <td className="py-2 pr-3 text-gray-700">
+                {item.actualCollectedWeight ?? "—"}
+                {item.actualCollectedWeight !== null ? ` ${item.unit}` : ""}
+              </td>
+              <td className="py-2 pr-3 text-gray-700">
+                {item.recyclableQuantity ?? "—"}
+              </td>
+              <td className="py-2 pr-3 text-gray-700">
+                {item.nonRecyclableQuantity ?? "—"}
+              </td>
+              <td className="py-2 pr-3 text-gray-700">
+                <span
+                  className={`inline-flex rounded-full px-2 py-0.5 text-xs font-semibold ${
+                    item.processingStatus === "PROCESSED"
+                      ? "bg-green-50 text-green-700"
+                      : "bg-amber-50 text-amber-700"
+                  }`}
+                >
+                  {item.processingStatus === "PROCESSED"
+                    ? "Processed"
+                    : "Not processed"}
+                </span>
+                {item.processedAt && (
+                  <span className="mt-1 block text-gray-500">
+                    {formatDate(item.processedAt)}
+                  </span>
+                )}
+              </td>
+              <td className="py-2 text-gray-700">
+                {item.processingNotes && (
+                  <span className="block">
+                    <span className="font-medium">Processing:</span>{" "}
+                    {item.processingNotes}
+                  </span>
+                )}
+                {item.recyclingCenterName && (
+                  <span className="block">
+                    <span className="font-medium">Center:</span>{" "}
+                    {item.recyclingCenterName}
+                  </span>
+                )}
+                {item.collectionNotes && (
+                  <span className="block">
+                    <span className="font-medium">Collection:</span>{" "}
+                    {item.collectionNotes}
+                  </span>
+                )}
+                {!item.processingNotes &&
+                  !item.recyclingCenterName &&
+                  !item.collectionNotes && <span>—</span>}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function FeeSnapshot({ fee }: { fee: AdminFeeCalculation | null | undefined }) {
+  if (!fee) {
+    return null;
+  }
+
+  return (
+    <div className="rounded-xl border border-blue-100 bg-blue-50 p-4 text-sm">
+      <p className="font-semibold text-blue-900">Backend fee snapshot</p>
+      <p className="mt-1 text-blue-800">
+        Total: <span className="font-semibold">{formatAmount(fee.totalAmount)} {fee.currency}</span>
+      </p>
+      <p className="mt-1 text-xs text-blue-700">
+        Calculated {formatDate(fee.calculatedAt)} · {fee.basis === "MANUAL" ? "manual basis" : "actual collected weight"} ·
+        This snapshot is authoritative; the manual final amount below does not rewrite it.
+      </p>
+
+      <div className="mt-3 overflow-x-auto">
+        <table className="min-w-full text-xs">
+          <thead>
+            <tr className="border-b border-blue-200 text-left text-blue-700">
+              <th className="py-2 pr-3 font-semibold">Category</th>
+              <th className="py-2 pr-3 font-semibold">Actual weight</th>
+              <th className="py-2 pr-3 font-semibold">Price / unit</th>
+              <th className="py-2 font-semibold">Line total</th>
+            </tr>
+          </thead>
+          <tbody>
+            {fee.lineItems.map((line, index) => (
+              <tr
+                key={`${line.wasteCategoryId}-${index}`}
+                className="border-b border-blue-100 last:border-0"
+              >
+                <td className="py-2 pr-3 text-gray-900">{line.categoryName}</td>
+                <td className="py-2 pr-3 text-gray-800">
+                  {line.actualCollectedWeight} {line.unit}
+                </td>
+                <td className="py-2 pr-3 text-gray-800">
+                  {formatAmount(line.pricePerUnit)}
+                </td>
+                <td className="py-2 text-gray-800">
+                  {formatAmount(line.lineTotal)}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
 
 export default function AdminRequestsPage() {
   const { call, session, isAdmin } = useAdminApi();
@@ -38,9 +289,11 @@ export default function AdminRequestsPage() {
   const [operatorsError, setOperatorsError] = useState("");
   const [operatorId, setOperatorId] = useState("");
   const [finalAmount, setFinalAmount] = useState("");
-  const [actionBusy, setActionBusy] = useState<"assign" | "reassign" | "amount" | null>(null);
+  const [actionBusy, setActionBusy] = useState<ActionBusy>(null);
   const [actionError, setActionError] = useState("");
   const [actionSuccess, setActionSuccess] = useState("");
+  const [weightDrafts, setWeightDrafts] = useState<Record<string, WeightDraft>>({});
+  const [processDrafts, setProcessDrafts] = useState<Record<string, ProcessDraft>>({});
 
   const load = useCallback(async (): Promise<AdminCollectionRequestListData> => {
     return listAdminCollectionRequests(call, {
@@ -61,21 +314,31 @@ export default function AdminRequestsPage() {
   const loading = state.status === "loading";
   const error = state.status === "error" ? state.error ?? "" : "";
 
+  const applyDetail = useCallback((next: AdminCollectionRequestDetail) => {
+    setDetail(next);
+    setOperatorId(next.assignedOperator?.id ?? "");
+    setFinalAmount(next.finalAmount !== null ? String(next.finalAmount) : "");
+
+    const drafts = buildWorkflowDrafts(next);
+    setWeightDrafts(drafts.weights);
+    setProcessDrafts(drafts.processing);
+  }, []);
+
   const loadDetail = useCallback(async (id: string) => {
     setDetailLoading(true);
     setDetailError("");
     try {
       const next = await getAdminCollectionRequest(call, id);
-      setDetail(next);
-      setOperatorId(next.assignedOperator?.id ?? "");
-      setFinalAmount(next.finalAmount !== null ? String(next.finalAmount) : "");
+      applyDetail(next);
+      return next;
     } catch (err) {
       setDetail(null);
       setDetailError(getApiMessage(err));
+      return null;
     } finally {
       setDetailLoading(false);
     }
-  }, [call]);
+  }, [call, applyDetail]);
 
   const ensureOperators = useCallback(async () => {
     if (operators || operatorsError) return;
@@ -105,16 +368,23 @@ export default function AdminRequestsPage() {
     await Promise.all([refetch(), loadDetail(id)]);
   };
 
-  const handleAssign = async () => {
-    if (!detail || !operatorId || actionBusy) return;
-    if (!window.confirm("Assign this operator to the request?")) return;
-    setActionBusy("assign");
+  const runSimpleAction = async (
+    busyAction: Exclude<ActionBusy, null>,
+    operation: () => Promise<unknown>,
+    successMessage: string,
+  ) => {
+    if (!detail || actionBusy) {
+      return;
+    }
+
+    setActionBusy(busyAction);
     setActionError("");
     setActionSuccess("");
+
     try {
-      await assignOperatorToRequest(call, detail.id, operatorId);
+      await operation();
       await refreshAll(detail.id);
-      setActionSuccess("Operator assigned successfully.");
+      setActionSuccess(successMessage);
     } catch (err) {
       setActionError(getApiMessage(err));
     } finally {
@@ -122,50 +392,238 @@ export default function AdminRequestsPage() {
     }
   };
 
+  const items = detail?.items ?? [];
+  const canAssign = detail
+    ? detail.collectionStatus === "PENDING" || detail.collectionStatus === "ASSIGNED"
+    : false;
+  const showAssign = detail?.collectionStatus === "PENDING";
+  const showReassign = detail?.collectionStatus === "ASSIGNED";
+  const canRecordWeights = detail
+    ? detail.collectionStatus === "IN_PROGRESS" ||
+      detail.collectionStatus === "COLLECTED"
+    : false;
+  const canProcessItems = detail?.collectionStatus === "COLLECTED";
+  const canCalculateFee = detail
+    ? (detail.collectionStatus === "COLLECTED" ||
+        detail.collectionStatus === "COMPLETED") &&
+      detail.paymentStatus !== "PAID" &&
+      detail.paymentStatus !== "PENDING"
+    : false;
+  const allItemsProcessed =
+    items.length > 0 && items.every((item) => item.processingStatus === "PROCESSED");
+  const canComplete = Boolean(
+    detail && detail.collectionStatus === "COLLECTED" && allItemsProcessed,
+  );
+  const canSetFinalAmount = detail
+    ? detail.collectionStatus === "COLLECTED" &&
+      detail.paymentStatus !== "PAID" &&
+      detail.paymentStatus !== "PENDING"
+    : false;
+  const recordableItems = canRecordWeights
+    ? items.filter(
+        (item) =>
+          item.processingStatus !== "PROCESSED" && Boolean(getCategoryId(item)),
+      )
+    : [];
+  const processableItems = canProcessItems
+    ? items.filter(
+        (item) =>
+          item.processingStatus === "NOT_PROCESSED" && Boolean(getCategoryId(item)),
+      )
+    : [];
+
+  const setWeightDraft = (categoryId: string, patch: Partial<WeightDraft>) => {
+    setWeightDrafts((current) => ({
+      ...current,
+      [categoryId]: { ...(current[categoryId] ?? emptyWeightDraft()), ...patch },
+    }));
+  };
+
+  const setProcessDraft = (categoryId: string, patch: Partial<ProcessDraft>) => {
+    setProcessDrafts((current) => ({
+      ...current,
+      [categoryId]: { ...(current[categoryId] ?? emptyProcessDraft()), ...patch },
+    }));
+  };
+
+  const handleAssign = async () => {
+    if (!detail || !operatorId || actionBusy) return;
+    if (!window.confirm("Assign this operator to the request?")) return;
+    await runSimpleAction(
+      "assign",
+      () => assignOperatorToRequest(call, detail.id, operatorId),
+      "Operator assigned successfully.",
+    );
+  };
+
   const handleReassign = async () => {
     if (!detail || !operatorId || actionBusy) return;
     if (!window.confirm("Reassign this request to the selected operator?")) return;
-    setActionBusy("reassign");
-    setActionError("");
-    setActionSuccess("");
-    try {
-      await reassignOperatorToRequest(call, detail.id, operatorId);
-      await refreshAll(detail.id);
-      setActionSuccess("Operator reassigned successfully.");
-    } catch (err) {
-      setActionError(getApiMessage(err));
-    } finally {
-      setActionBusy(null);
-    }
+    await runSimpleAction(
+      "reassign",
+      () => reassignOperatorToRequest(call, detail.id, operatorId),
+      "Operator reassigned successfully.",
+    );
   };
 
   const handleFinalAmount = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!detail || actionBusy) return;
     const amount = Number(finalAmount);
+
     if (!Number.isFinite(amount) || amount <= 0) {
       setActionError("Enter a valid final amount greater than 0.");
       return;
     }
-    if (!window.confirm(`Set final amount to ${amount}? This must follow backend rules.`)) return;
-    setActionBusy("amount");
-    setActionError("");
-    setActionSuccess("");
-    try {
-      await setRequestFinalAmount(call, detail.id, amount);
-      await refreshAll(detail.id);
-      setActionSuccess("Final amount updated successfully.");
-    } catch (err) {
-      setActionError(getApiMessage(err));
-    } finally {
-      setActionBusy(null);
-    }
+
+    if (!window.confirm(`Set the legacy/manual final amount to ${amount}?`)) return;
+
+    await runSimpleAction(
+      "amount",
+      () => setRequestFinalAmount(call, detail.id, amount),
+      "Legacy/manual final amount updated successfully.",
+    );
   };
 
-  const canSetFinalAmount = detail ? detail.paymentStatus !== "PAID" : false;
-  const canAssign = detail ? (detail.collectionStatus === "PENDING" || detail.collectionStatus === "ASSIGNED") : false;
-  const showAssign = detail?.collectionStatus === "PENDING";
-  const showReassign = detail?.collectionStatus === "ASSIGNED";
+  const handleRecordWeights = async () => {
+    if (!detail || actionBusy) return;
+    setActionError("");
+    setActionSuccess("");
+
+    const entries = recordableItems.map((item) => {
+      const categoryId = getCategoryId(item);
+      const draft = weightDrafts[categoryId] ?? emptyWeightDraft();
+
+      return {
+        categoryId,
+        name: item.wasteCategory?.name ?? "Unknown category",
+        weight: parseNumber(draft.actualCollectedWeight),
+        notes: draft.collectionNotes.trim(),
+      };
+    });
+
+    if (entries.length === 0) {
+      setActionError("No unprocessed items are available for recording weights.");
+      return;
+    }
+
+    for (const entry of entries) {
+      if (!isPositiveWeight(entry.weight)) {
+        setActionError(
+          `Enter a valid actual collected weight for ${entry.name} (greater than 0).`,
+        );
+        return;
+      }
+    }
+
+    await runSimpleAction(
+      "recordWeights",
+      () =>
+        recordAdminCollectedWeights(
+          call,
+          detail.id,
+          entries.map((entry) => ({
+            wasteCategory: entry.categoryId,
+            actualCollectedWeight: entry.weight,
+            ...(entry.notes ? { collectionNotes: entry.notes } : {}),
+          })),
+        ),
+      "Collected weights recorded successfully.",
+    );
+  };
+
+  const handleProcessItems = async () => {
+    if (!detail || actionBusy) return;
+    setActionError("");
+    setActionSuccess("");
+
+    const entries = processableItems.map((item) => {
+      const categoryId = getCategoryId(item);
+      const draft = processDrafts[categoryId] ?? emptyProcessDraft();
+
+      return {
+        categoryId,
+        name: item.wasteCategory?.name ?? "Unknown category",
+        actual: item.actualCollectedWeight,
+        recyclable: parseNumber(draft.recyclableQuantity),
+        nonRecyclable: parseNumber(draft.nonRecyclableQuantity),
+        notes: draft.processingNotes.trim(),
+        center: draft.recyclingCenterName.trim(),
+      };
+    });
+
+    if (entries.length === 0) {
+      setActionError("All items for this request have already been processed.");
+      return;
+    }
+
+    for (const entry of entries) {
+      if (entry.actual === null) {
+        setActionError(
+          `Record a collected weight before processing ${entry.name}.`,
+        );
+        return;
+      }
+
+      if (
+        !isNonNegativeWeight(entry.recyclable) ||
+        !isNonNegativeWeight(entry.nonRecyclable)
+      ) {
+        setActionError(
+          `Enter valid recyclable and non-recyclable quantities for ${entry.name}.`,
+        );
+        return;
+      }
+
+      const total = roundWeight(entry.recyclable + entry.nonRecyclable);
+
+      if (Math.abs(total - entry.actual) > 0.0001) {
+        setActionError(
+          `Recyclable + non-recyclable must equal the recorded weight for ${entry.name}.`,
+        );
+        return;
+      }
+    }
+
+    await runSimpleAction(
+      "processItems",
+      () =>
+        processAdminCollectionItems(
+          call,
+          detail.id,
+          entries.map((entry) => ({
+            wasteCategory: entry.categoryId,
+            recyclableQuantity: entry.recyclable,
+            nonRecyclableQuantity: entry.nonRecyclable,
+            ...(entry.notes ? { processingNotes: entry.notes } : {}),
+            ...(entry.center ? { recyclingCenterName: entry.center } : {}),
+          })),
+        ),
+      "Items processed successfully.",
+    );
+  };
+
+  const handleCalculateFee = async () => {
+    await runSimpleAction(
+      "calculateFee",
+      () => calculateAdminCollectionFee(call, detail!.id),
+      "Fee calculated from recorded weights. The backend fee snapshot is authoritative.",
+    );
+  };
+
+  const handleComplete = async () => {
+    if (!detail || !canComplete || actionBusy) return;
+    if (!window.confirm("Complete this request? All categories must be processed.")) {
+      return;
+    }
+    await runSimpleAction(
+      "completeRequest",
+      () => completeAdminCollectionRequest(call, detail.id),
+      "Request completed successfully.",
+    );
+  };
+
+  const busy = actionBusy !== null;
 
   return (
     <AdminShell title="Collection requests" description="Review requests, inspect details, and use existing admin actions where allowed.">
@@ -286,12 +744,12 @@ export default function AdminRequestsPage() {
               <div className="space-y-2 text-sm text-gray-700">
                 <p><span className="font-medium text-gray-900">ID:</span> <span className="font-mono text-xs">{detail.id}</span></p>
                 <p><span className="font-medium text-gray-900">Customer:</span> {detail.customer?.name ?? "Unknown"} {detail.customer?.email ? `(${detail.customer.email})` : ""}</p>
-                <p><span className="font-medium text-gray-900">Category:</span> {detail.wasteCategory?.name ?? "Unknown"}</p>
+                <p><span className="font-medium text-gray-900">Primary category:</span> {detail.wasteCategory?.name ?? "Unknown"}</p>
                 <p><span className="font-medium text-gray-900">Service area:</span> {detail.serviceArea?.name ?? "Not specified"}{detail.serviceArea?.description ? ` (${detail.serviceArea.description})` : ""}</p>
                 <p><span className="font-medium text-gray-900">Assigned operator:</span> {detail.assignedOperator ? `${detail.assignedOperator.name} (${detail.assignedOperator.email})` : "Unassigned"}</p>
                 <p><span className="font-medium text-gray-900">Pickup:</span> {detail.pickupAddress}</p>
                 <p><span className="font-medium text-gray-900">Preferred time:</span> {formatDate(detail.preferredPickupDate)} • {detail.preferredPickupTime}</p>
-                <p><span className="font-medium text-gray-900">Quantity:</span> {detail.quantity} {detail.unit}</p>
+                <p><span className="font-medium text-gray-900">Legacy quantity:</span> {detail.quantity} {detail.unit}</p>
                 <p><span className="font-medium text-gray-900">Estimated / Final:</span> {formatAmount(detail.estimatedAmount)} / {formatAmount(detail.finalAmount)}</p>
                 <div className="flex flex-wrap gap-2 pt-1">
                   <StatusBadge label={formatCollectionStatus(detail.collectionStatus)} tone={collectionStatusTone(detail.collectionStatus)} />
@@ -305,39 +763,322 @@ export default function AdminRequestsPage() {
                 {detail.additionalNotes && <><p className="mt-3 font-medium text-gray-900">Additional notes</p><p className="mt-2 whitespace-pre-wrap text-gray-700">{detail.additionalNotes}</p></>}
               </div>
 
+              <div>
+                <p className="text-sm font-semibold text-gray-900">Requested categories & processing</p>
+                <div className="mt-2">
+                  <ItemSummaryTable items={items} />
+                </div>
+              </div>
+
+              <FeeSnapshot fee={detail.feeCalculation} />
+
               {actionSuccess && <div role="status" className="rounded-xl border border-green-200 bg-green-50 p-3 text-sm text-green-800">{actionSuccess}</div>}
               {actionError && <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">{actionError}</div>}
+
+              <div className="space-y-4 border-t border-gray-200 pt-4">
+                <div>
+                  <p className="text-sm font-semibold text-gray-900">Collection workflow (backend-enforced)</p>
+                  <p className="mt-1 text-xs text-gray-500">
+                    The backend re-checks status and ownership for every action. These controls only show
+                    what is currently allowed; they never bypass backend rules.
+                  </p>
+                </div>
+
+                {canRecordWeights && (
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      void handleRecordWeights();
+                    }}
+                    className="rounded-xl border border-gray-200 bg-gray-50 p-4"
+                  >
+                    <p className="text-sm font-semibold text-gray-900">Record collected weights</p>
+                    <p className="mt-1 text-xs text-gray-600">
+                      Available for in-progress/collected requests. Already processed categories are excluded.
+                    </p>
+                    {recordableItems.length === 0 ? (
+                      <p className="mt-3 text-sm text-gray-600">All categories have already been processed.</p>
+                    ) : (
+                      <div className="mt-3 space-y-3">
+                        {recordableItems.map((item) => {
+                          const categoryId = getCategoryId(item);
+                          const draft = weightDrafts[categoryId] ?? emptyWeightDraft();
+
+                          return (
+                            <div key={categoryId} className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+                              <div>
+                                <label
+                                  htmlFor={`admin-weight-${detail.id}-${categoryId}`}
+                                  className="mb-1 block text-xs font-medium text-gray-700"
+                                >
+                                  {item.wasteCategory?.name ?? "Unknown category"} — actual weight
+                                </label>
+                                <input
+                                  id={`admin-weight-${detail.id}-${categoryId}`}
+                                  type="number"
+                                  min="0.01"
+                                  step="any"
+                                  value={draft.actualCollectedWeight}
+                                  onChange={(e) =>
+                                    setWeightDraft(categoryId, {
+                                      actualCollectedWeight: e.target.value,
+                                    })
+                                  }
+                                  disabled={busy}
+                                  placeholder="0"
+                                  className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 disabled:bg-gray-100"
+                                />
+                              </div>
+                              <div>
+                                <label
+                                  htmlFor={`admin-weight-notes-${detail.id}-${categoryId}`}
+                                  className="mb-1 block text-xs font-medium text-gray-700"
+                                >
+                                  Collection notes (optional)
+                                </label>
+                                <input
+                                  id={`admin-weight-notes-${detail.id}-${categoryId}`}
+                                  type="text"
+                                  maxLength={1000}
+                                  value={draft.collectionNotes}
+                                  onChange={(e) =>
+                                    setWeightDraft(categoryId, {
+                                      collectionNotes: e.target.value,
+                                    })
+                                  }
+                                  disabled={busy}
+                                  className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 disabled:bg-gray-100"
+                                />
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                    <button
+                      type="submit"
+                      disabled={busy || recordableItems.length === 0}
+                      className={`mt-4 ${PRIMARY_BUTTON}`}
+                    >
+                      {actionBusy === "recordWeights" ? "Recording weights..." : "Record collected weights"}
+                    </button>
+                  </form>
+                )}
+
+                {canProcessItems && (
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      void handleProcessItems();
+                    }}
+                    className="rounded-xl border border-gray-200 bg-gray-50 p-4"
+                  >
+                    <p className="text-sm font-semibold text-gray-900">Process items</p>
+                    <p className="mt-1 text-xs text-gray-600">
+                      Only collected requests. Recyclable + non-recyclable must equal each recorded actual
+                      weight. Defaults use the remaining recorded weight when values are missing.
+                    </p>
+                    {processableItems.length === 0 ? (
+                      <p className="mt-3 text-sm text-gray-600">All categories have already been processed.</p>
+                    ) : (
+                      <div className="mt-3 space-y-4">
+                        {processableItems.map((item) => {
+                          const categoryId = getCategoryId(item);
+                          const draft = processDrafts[categoryId] ?? emptyProcessDraft();
+                          const weightRecorded = item.actualCollectedWeight !== null;
+
+                          return (
+                            <div key={categoryId} className="rounded-lg border border-gray-200 bg-white p-3">
+                              <p className="text-xs font-semibold text-gray-900">
+                                {item.wasteCategory?.name ?? "Unknown category"}
+                                <span className="ml-2 font-normal text-gray-500">
+                                  recorded: {weightRecorded ? `${item.actualCollectedWeight} ${item.unit}` : "not recorded"}
+                                </span>
+                              </p>
+                              {!weightRecorded && (
+                                <p className="mt-1 text-xs text-amber-700">
+                                  Record a collected weight before processing this category.
+                                </p>
+                              )}
+                              <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                                <div>
+                                  <label
+                                    htmlFor={`admin-recyclable-${detail.id}-${categoryId}`}
+                                    className="mb-1 block text-xs font-medium text-gray-700"
+                                  >
+                                    Recyclable quantity
+                                  </label>
+                                  <input
+                                    id={`admin-recyclable-${detail.id}-${categoryId}`}
+                                    type="number"
+                                    min="0"
+                                    step="any"
+                                    value={draft.recyclableQuantity}
+                                    onChange={(e) =>
+                                      setProcessDraft(categoryId, {
+                                        recyclableQuantity: e.target.value,
+                                      })
+                                    }
+                                    disabled={busy || !weightRecorded}
+                                    className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 disabled:bg-gray-100"
+                                  />
+                                </div>
+                                <div>
+                                  <label
+                                    htmlFor={`admin-non-recyclable-${detail.id}-${categoryId}`}
+                                    className="mb-1 block text-xs font-medium text-gray-700"
+                                  >
+                                    Non-recyclable quantity
+                                  </label>
+                                  <input
+                                    id={`admin-non-recyclable-${detail.id}-${categoryId}`}
+                                    type="number"
+                                    min="0"
+                                    step="any"
+                                    value={draft.nonRecyclableQuantity}
+                                    onChange={(e) =>
+                                      setProcessDraft(categoryId, {
+                                        nonRecyclableQuantity: e.target.value,
+                                      })
+                                    }
+                                    disabled={busy || !weightRecorded}
+                                    className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 disabled:bg-gray-100"
+                                  />
+                                </div>
+                                <div>
+                                  <label
+                                    htmlFor={`admin-processing-notes-${detail.id}-${categoryId}`}
+                                    className="mb-1 block text-xs font-medium text-gray-700"
+                                  >
+                                    Processing notes (optional)
+                                  </label>
+                                  <input
+                                    id={`admin-processing-notes-${detail.id}-${categoryId}`}
+                                    type="text"
+                                    maxLength={1000}
+                                    value={draft.processingNotes}
+                                    onChange={(e) =>
+                                      setProcessDraft(categoryId, {
+                                        processingNotes: e.target.value,
+                                      })
+                                    }
+                                    disabled={busy || !weightRecorded}
+                                    className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 disabled:bg-gray-100"
+                                  />
+                                </div>
+                                <div>
+                                  <label
+                                    htmlFor={`admin-center-${detail.id}-${categoryId}`}
+                                    className="mb-1 block text-xs font-medium text-gray-700"
+                                  >
+                                    Recycling center (optional)
+                                  </label>
+                                  <input
+                                    id={`admin-center-${detail.id}-${categoryId}`}
+                                    type="text"
+                                    maxLength={200}
+                                    value={draft.recyclingCenterName}
+                                    onChange={(e) =>
+                                      setProcessDraft(categoryId, {
+                                        recyclingCenterName: e.target.value,
+                                      })
+                                    }
+                                    disabled={busy || !weightRecorded}
+                                    className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 disabled:bg-gray-100"
+                                  />
+                                </div>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                    <button
+                      type="submit"
+                      disabled={busy || processableItems.length === 0}
+                      className={`mt-4 ${PRIMARY_BUTTON}`}
+                    >
+                      {actionBusy === "processItems" ? "Processing items..." : "Process items"}
+                    </button>
+                  </form>
+                )}
+
+                {canCalculateFee && (
+                  <div className="rounded-xl border border-gray-200 bg-gray-50 p-4">
+                    <p className="text-sm font-semibold text-gray-900">Calculate fee</p>
+                    <p className="mt-1 text-xs text-gray-600">
+                      Available after collection and before payment starts. Requires a recorded actual
+                      weight and configured price for every category.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => void handleCalculateFee()}
+                      disabled={busy}
+                      className={`mt-3 ${SECONDARY_BUTTON}`}
+                    >
+                      {actionBusy === "calculateFee" ? "Calculating fee..." : "Calculate fee"}
+                    </button>
+                  </div>
+                )}
+
+                {canComplete && (
+                  <div className="rounded-xl border border-green-200 bg-green-50 p-4">
+                    <p className="text-sm font-semibold text-green-900">Complete request</p>
+                    <p className="mt-1 text-xs text-green-800">
+                      Available only when the status is COLLECTED and all categories are processed.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => void handleComplete()}
+                      disabled={busy}
+                      className={`mt-3 ${PRIMARY_BUTTON}`}
+                    >
+                      {actionBusy === "completeRequest" ? "Completing..." : "Complete request"}
+                    </button>
+                  </div>
+                )}
+
+                {!canRecordWeights && !canProcessItems && !canCalculateFee && !canComplete && (
+                  <p className="rounded-lg bg-gray-50 p-3 text-xs text-gray-600">
+                    No collection workflow action is available in this request state.
+                  </p>
+                )}
+              </div>
 
               <div className="space-y-4 border-t border-gray-200 pt-4">
                 <div>
                   <p className="text-sm font-semibold text-gray-900">Assignment (existing workflow)</p>
                   <p className="mt-1 text-xs text-gray-500">Backend enforces eligibility rules. Use assign for pending requests, reassign for assigned requests.</p>
                   {operatorsError ? <p className="mt-2 text-sm text-red-600">{operatorsError}</p> : (
-                    <select value={operatorId} onChange={(e) => setOperatorId(e.target.value)} disabled={!canAssign || actionBusy !== null}
+                    <select value={operatorId} onChange={(e) => setOperatorId(e.target.value)} disabled={!canAssign || busy}
                       className="mt-3 w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm text-gray-900 disabled:bg-gray-50">
                       <option value="">Select operator</option>
                       {(operators ?? []).map((op) => <option key={op.id} value={op.id}>{op.name} ({op.email})</option>)}
                     </select>
                   )}
                   <div className="mt-3 flex flex-wrap gap-2">
-                    {showAssign && <button type="button" onClick={() => void handleAssign()} disabled={!operatorId || actionBusy !== null}
-                      className="rounded-lg bg-green-700 px-4 py-2 text-sm font-semibold text-white hover:bg-green-800 disabled:cursor-not-allowed disabled:opacity-60">{actionBusy === "assign" ? "Assigning..." : "Assign operator"}</button>}
-                    {showReassign && <button type="button" onClick={() => void handleReassign()} disabled={!operatorId || actionBusy !== null}
+                    {showAssign && <button type="button" onClick={() => void handleAssign()} disabled={!operatorId || busy}
+                      className={PRIMARY_BUTTON}>{actionBusy === "assign" ? "Assigning..." : "Assign operator"}</button>}
+                    {showReassign && <button type="button" onClick={() => void handleReassign()} disabled={!operatorId || busy}
                       className="rounded-lg bg-blue-700 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-800 disabled:cursor-not-allowed disabled:opacity-60">{actionBusy === "reassign" ? "Reassigning..." : "Reassign operator"}</button>}
                     {!canAssign && <p className="text-xs text-gray-500">Assignment is only available for PENDING/ASSIGNED requests.</p>}
                   </div>
                 </div>
 
                 <form onSubmit={handleFinalAmount} className="border-t border-gray-200 pt-4">
-                  <p className="text-sm font-semibold text-gray-900">Set final amount (existing workflow)</p>
-                  <p className="mt-1 text-xs text-gray-500">Backend enforces collected/unpaid rules. No payment status is changed by this action.</p>
+                  <p className="text-sm font-semibold text-gray-900">Set final amount (legacy/manual)</p>
+                  <p className="mt-1 text-xs text-gray-500">
+                    Backend enforces collected/unpaid rules. This manual override does not update the
+                    backend fee snapshot above; use Calculate fee to keep them in sync. No payment status
+                    is changed by this action.
+                  </p>
                   <div className="mt-3 flex gap-2">
-                    <input type="number" min="0" step="0.01" value={finalAmount} onChange={(e) => setFinalAmount(e.target.value)} disabled={!canSetFinalAmount || actionBusy !== null}
+                    <input type="number" min="0" step="0.01" value={finalAmount} onChange={(e) => setFinalAmount(e.target.value)} disabled={!canSetFinalAmount || busy}
                       className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm text-gray-900 disabled:bg-gray-50" placeholder="e.g. 1500" />
-                    <button type="submit" disabled={!canSetFinalAmount || actionBusy !== null}
-                      className="rounded-lg border border-gray-300 bg-white px-4 py-2.5 text-sm font-semibold text-gray-700 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-60">{actionBusy === "amount" ? "Saving..." : "Save"}</button>
+                    <button type="submit" disabled={!canSetFinalAmount || busy}
+                      className={SECONDARY_BUTTON}>{actionBusy === "amount" ? "Saving..." : "Save"}</button>
                   </div>
-                  {!canSetFinalAmount && <p className="mt-2 text-xs text-gray-500">Final amount cannot be changed for a PAID request.</p>}
+                  {!canSetFinalAmount && <p className="mt-2 text-xs text-gray-500">A manual final amount can only be set for a collected, unpaid request.</p>}
                 </form>
               </div>
             </div>
@@ -347,4 +1088,3 @@ export default function AdminRequestsPage() {
     </AdminShell>
   );
 }
-

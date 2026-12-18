@@ -2,7 +2,9 @@ import type { ApiRequestOptions } from "./api";
 import type {
   CollectionRequest,
   CollectionStatus,
+  MonthlyCount,
   Pagination,
+  StatusCount,
 } from "./customer-api";
 
 export type OperatorUpdatableStatus = "IN_PROGRESS" | "COLLECTED";
@@ -114,6 +116,36 @@ export const recordOperatorCollectedWeights = async (
       method: "POST",
       body: JSON.stringify({ items }),
     },
+  );
+  return response.data;
+};
+
+export interface OperatorAnalyticsCategory {
+  categoryId: string | null;
+  categoryName: string;
+  assignmentCount?: number;
+  requestCount?: number;
+  collectedWeight: number;
+}
+
+export interface OperatorAnalytics {
+  summary: {
+    totalAssignments: number;
+    completedAssignments: number;
+    collectedAssignments: number;
+    inProgressAssignments: number;
+    totalCollectedWeight: number;
+  };
+  statusBreakdown: StatusCount[];
+  monthlyAssignments: MonthlyCount[];
+  categoryBreakdown: OperatorAnalyticsCategory[];
+}
+
+export const getOperatorAnalytics = async (
+  call: OperatorApiCall,
+): Promise<OperatorAnalytics> => {
+  const response = await call<ApiEnvelope<OperatorAnalytics>>(
+    "/operator/analytics",
   );
   return response.data;
 };

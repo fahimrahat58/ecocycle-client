@@ -1,5 +1,12 @@
 import type { ApiRequestOptions } from "./api";
-import type { CollectionStatus, Pagination, RequestPaymentStatus } from "./customer-api";
+import type {
+  CollectionStatus,
+  MonthlyCount,
+  Pagination,
+  PaymentStatus,
+  RequestPaymentStatus,
+  StatusCount,
+} from "./customer-api";
 
 interface ApiEnvelope<T> {
   success: boolean;
@@ -650,5 +657,39 @@ export const markAllNotificationsRead = async (call: AdminApiCall): Promise<{ up
   return response.data;
 };
 
+export interface AdminAnalyticsCategory {
+  categoryId: string | null;
+  categoryName: string;
+  requestCount: number;
+  collectedWeight: number;
+}
 
+export interface AdminAnalyticsPayment {
+  status: PaymentStatus;
+  count: number;
+  amount: number;
+}
+
+export interface AdminAnalytics {
+  summary: {
+    totalRequests: number;
+    completedRequests: number;
+    collectedRequests: number;
+    paidRequests: number;
+    totalRevenue: number;
+    totalOperators: number;
+    activeCategories: number;
+  };
+  statusBreakdown: StatusCount[];
+  monthlyRequests: MonthlyCount[];
+  categoryBreakdown: AdminAnalyticsCategory[];
+  paymentBreakdown: AdminAnalyticsPayment[];
+}
+
+export const getAdminAnalytics = async (
+  call: AdminApiCall,
+): Promise<AdminAnalytics> => {
+  const response = await call<ApiEnvelope<AdminAnalytics>>("/admin/analytics");
+  return response.data;
+};
 

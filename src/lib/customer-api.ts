@@ -319,3 +319,137 @@ export const startCustomerCheckout = async (
   return response.data;
 };
 
+export const PAYMENT_STATUSES = [
+  "PENDING",
+  "SUCCEEDED",
+  "FAILED",
+  "CANCELLED",
+] as const;
+
+export type PaymentStatus = (typeof PAYMENT_STATUSES)[number];
+
+export interface CustomerProfile {
+  id: string;
+  name: string;
+  email: string;
+  role: "CUSTOMER";
+  phoneNumber?: string | null;
+  image?: string | null;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CustomerPaymentRequestSummary {
+  id: string;
+  collectionStatus: CollectionStatus | null;
+  finalAmount: number | null;
+  wasteCategoryName: string | null;
+  pickupAddress: string | null;
+}
+
+export interface CustomerPayment {
+  id: string;
+  amount: number;
+  currency: string;
+  paymentStatus: PaymentStatus;
+  paidAt: string | null;
+  createdAt: string;
+  collectionRequest: CustomerPaymentRequestSummary | null;
+}
+
+export interface CustomerPaymentListData {
+  payments: CustomerPayment[];
+  pagination: Pagination;
+}
+
+export interface CustomerRecyclingResult {
+  requestId: string;
+  requestStatus: CollectionStatus;
+  completedAt: string | null;
+  categoryId: string | null;
+  categoryName: string | null;
+  unit: QuantityUnit;
+  requestedQuantity: number;
+  actualCollectedWeight: number | null;
+  recyclableQuantity: number | null;
+  nonRecyclableQuantity: number | null;
+  processingStatus: "NOT_PROCESSED" | "PROCESSED";
+  processedAt: string | null;
+  recyclingCenterName: string | null;
+  processingNotes: string | null;
+}
+
+export interface CustomerRecyclingResultListData {
+  results: CustomerRecyclingResult[];
+  pagination: Pagination;
+}
+
+export interface StatusCount {
+  status: CollectionStatus;
+  count: number;
+}
+
+export interface MonthlyCount {
+  month: string;
+  count: number;
+}
+
+export interface CustomerAnalyticsCategory {
+  categoryId: string | null;
+  categoryName: string;
+  requestCount: number;
+  recycledQuantity: number;
+  nonRecyclableQuantity: number;
+}
+
+export interface CustomerAnalytics {
+  summary: {
+    totalRequests: number;
+    completedRequests: number;
+    pendingRequests: number;
+    totalPaid: number;
+    totalRecycled: number;
+    totalNonRecyclable: number;
+  };
+  statusBreakdown: StatusCount[];
+  monthlyRequests: MonthlyCount[];
+  categoryBreakdown: CustomerAnalyticsCategory[];
+}
+
+export const getCustomerProfile = async (
+  call: CustomerApiCall,
+): Promise<CustomerProfile> => {
+  const response = await call<ApiEnvelope<CustomerProfile>>("/customer/profile");
+  return response.data;
+};
+
+export const listCustomerPayments = async (
+  call: CustomerApiCall,
+  params: { page: number; limit: number; status?: PaymentStatus },
+): Promise<CustomerPaymentListData> => {
+  const response = await call<ApiEnvelope<CustomerPaymentListData>>(
+    `/customer/payments${buildQuery(params)}`,
+  );
+  return response.data;
+};
+
+export const listCustomerRecyclingResults = async (
+  call: CustomerApiCall,
+  params: { page: number; limit: number },
+): Promise<CustomerRecyclingResultListData> => {
+  const response = await call<ApiEnvelope<CustomerRecyclingResultListData>>(
+    `/customer/recycling-results${buildQuery(params)}`,
+  );
+  return response.data;
+};
+
+export const getCustomerAnalytics = async (
+  call: CustomerApiCall,
+): Promise<CustomerAnalytics> => {
+  const response = await call<ApiEnvelope<CustomerAnalytics>>(
+    "/customer/analytics",
+  );
+  return response.data;
+};
+

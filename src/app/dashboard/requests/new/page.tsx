@@ -15,13 +15,17 @@ import {
   type CollectionRequest,
 } from "@/lib/customer-api";
 import {
-  EMPTY_REQUEST_FORM,
+  createEmptyRequestForm,
+  createEmptyRequestItem,
   mapApiFieldErrors,
+  MAX_REQUEST_ITEMS,
   validateRequestForm,
   type RequestFieldErrors,
   type RequestFormField,
+  type RequestItemField,
   type RequestFormValues,
 } from "@/lib/collection-request-form";
+import { formatAmount } from "@/lib/request-display";
 
 const INPUT_CLASSES =
   "w-full rounded-lg border border-gray-300 px-4 py-3 text-gray-900 outline-none focus:border-green-600 focus:ring-2 focus:ring-green-100";
@@ -56,7 +60,7 @@ export default function NewCollectionRequestPage() {
   const serviceAreasError =
     serviceAreasState.status === "error" ? serviceAreasState.error ?? "" : "";
 
-  const [values, setValues] = useState<RequestFormValues>(EMPTY_REQUEST_FORM);
+  const [values, setValues] = useState<RequestFormValues>(createEmptyRequestForm);
   const [fieldErrors, setFieldErrors] = useState<RequestFieldErrors>({});
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -67,6 +71,61 @@ export default function NewCollectionRequestPage() {
     setValues((current) => ({ ...current, [field]: value }));
     setFieldErrors((current) => ({ ...current, [field]: undefined }));
   };
+
+  const clearItemErrors = () => {
+    setFieldErrors((current) => {
+      const next: RequestFieldErrors = {};
+
+      for (const [key, message] of Object.entries(current)) {
+        if (!key.startsWith("items")) {
+          next[key as RequestFormField] = message;
+        }
+      }
+
+      return next;
+    });
+  };
+
+  const setItemField = (
+    index: number,
+    field: RequestItemField,
+    value: string,
+  ) => {
+    setValues((current) => ({
+      ...current,
+      items: current.items.map((item, itemIndex) =>
+        itemIndex === index ? { ...item, [field]: value } : item,
+      ),
+    }));
+    clearItemErrors();
+  };
+
+  const addItem = () => {
+    if (values.items.length >= MAX_REQUEST_ITEMS) {
+      return;
+    }
+
+    setValues((current) => ({
+      ...current,
+      items: [...current.items, createEmptyRequestItem()],
+    }));
+    clearItemErrors();
+  };
+
+  const removeItem = (index: number) => {
+    if (values.items.length <= 1) {
+      return;
+    }
+
+    setValues((current) => ({
+      ...current,
+      items: current.items.filter((_, itemIndex) => itemIndex !== index),
+    }));
+    clearItemErrors();
+  };
+
+  const itemError = (index: number, field: RequestItemField) =>
+    fieldErrors[`items.${index}.${field}`];
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -92,7 +151,7 @@ export default function NewCollectionRequestPage() {
     try {
       const request = await createCustomerRequest(call, validation.payload);
       setCreatedRequest(request);
-      setValues(EMPTY_REQUEST_FORM);
+      setValues(createEmptyRequestForm());
     } catch (caught) {
       setError(getApiMessage(caught));
       setFieldErrors(mapApiFieldErrors(caught));
@@ -229,35 +288,176 @@ export default function NewCollectionRequestPage() {
         noValidate
         className="max-w-3xl space-y-6 rounded-2xl border border-gray-200 bg-white p-6 shadow-sm"
       >
-        <div>
-          <label
-            htmlFor="wasteCategory"
-            className="mb-1 block text-sm font-medium text-gray-700"
-          >
-            Waste category <span className="text-red-600">*</span>
-          </label>
+        <fieldset className="rounded-xl border border-gray-200 bg-gray-50 p-4">
+          <legend className="px-1 text-sm font-semibold text-gray-900">
+            Waste categories <span className="text-red-600">*</span>
+          </legend>
+          <p className="mt-1 text-xs text-gray-600">
+            Add one row per category ({values.items.length}/{MAX_REQUEST_ITEMS}). Each
+            category can only be listed once.
+          </p>
 
-          <select
-            id="wasteCategory"
-            name="wasteCategory"
-            value={values.wasteCategory}
-            onChange={(event) => setField("wasteCategory", event.target.value)}
-            aria-invalid={Boolean(fieldErrors.wasteCategory)}
-            aria-describedby={
-              fieldErrors.wasteCategory ? "wasteCategory-error" : undefined
-            }
-            className={INPUT_CLASSES}
-          >
-            <option value="">Select a category</option>
-            {categories.map((category) => (
-              <option key={category.id} value={category.id}>
-                {category.name}
-              </option>
-            ))}
-          </select>
+          <div className="mt-4 space-y-4">
+            {values.items.map((item, index) => {
+              const selectedCategory = categories.find(
+                (category) => category.id === item.wasteCategory,
+              );
+              const configuredPrice = selectedCategory?.pricePerUnit;
+              const hasConfiguredPrice =
+                typeof configuredPrice === "number" &&
+                Number.isFinite(configuredPrice);
 
-          <FieldError id="wasteCategory-error" message={fieldErrors.wasteCategory} />
-        </div>
+              return (
+                <div
+                  key={index}
+                  className="rounded-xl border border-gray-200 bg-white p-4"
+                >
+                  <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-sm font-semibold text-gray-900">
+                      Item {index + 1}
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => removeItem(index)}
+                      disabled={values.items.length === 1}
+                      aria-label={`Remove item ${index + 1}`}
+                      className="rounded-lg border border-gray-300 px-3 py-1.5 text-xs font-semibold text-gray-700 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      Remove
+                    </button>
+                  </div>
+
+                  <div className="grid gap-4 sm:grid-cols-3">
+                    <div>
+                      <label
+                        htmlFor={`item-wasteCategory-${index}`}
+                        className="mb-1 block text-sm font-medium text-gray-700"
+                      >
+                        Category <span className="text-red-600">*</span>
+                      </label>
+
+                      <select
+                        id={`item-wasteCategory-${index}`}
+                        name={`items.${index}.wasteCategory`}
+                        value={item.wasteCategory}
+                        onChange={(event) =>
+                          setItemField(index, "wasteCategory", event.target.value)
+                        }
+                        aria-invalid={Boolean(itemError(index, "wasteCategory"))}
+                        aria-describedby={
+                          itemError(index, "wasteCategory")
+                            ? `item-wasteCategory-${index}-error`
+                            : undefined
+                        }
+                        className={INPUT_CLASSES}
+                      >
+                        <option value="">Select a category</option>
+                        {categories.map((category) => (
+                          <option key={category.id} value={category.id}>
+                            {category.name}
+                          </option>
+                        ))}
+                      </select>
+
+                      <FieldError
+                        id={`item-wasteCategory-${index}-error`}
+                        message={itemError(index, "wasteCategory")}
+                      />
+                    </div>
+
+                    <div>
+                      <label
+                        htmlFor={`item-quantity-${index}`}
+                        className="mb-1 block text-sm font-medium text-gray-700"
+                      >
+                        Quantity <span className="text-red-600">*</span>
+                      </label>
+
+                      <input
+                        id={`item-quantity-${index}`}
+                        name={`items.${index}.quantity`}
+                        type="number"
+                        min="0.01"
+                        step="any"
+                        value={item.quantity}
+                        onChange={(event) =>
+                          setItemField(index, "quantity", event.target.value)
+                        }
+                        placeholder="2"
+                        aria-invalid={Boolean(itemError(index, "quantity"))}
+                        aria-describedby={
+                          itemError(index, "quantity")
+                            ? `item-quantity-${index}-error`
+                            : undefined
+                        }
+                        className={INPUT_CLASSES}
+                      />
+
+                      <FieldError
+                        id={`item-quantity-${index}-error`}
+                        message={itemError(index, "quantity")}
+                      />
+                    </div>
+
+                    <div>
+                      <label
+                        htmlFor={`item-unit-${index}`}
+                        className="mb-1 block text-sm font-medium text-gray-700"
+                      >
+                        Unit <span className="text-red-600">*</span>
+                      </label>
+
+                      <select
+                        id={`item-unit-${index}`}
+                        name={`items.${index}.unit`}
+                        value={item.unit}
+                        onChange={(event) =>
+                          setItemField(index, "unit", event.target.value)
+                        }
+                        aria-invalid={Boolean(itemError(index, "unit"))}
+                        aria-describedby={
+                          itemError(index, "unit")
+                            ? `item-unit-${index}-error`
+                            : undefined
+                        }
+                        className={INPUT_CLASSES}
+                      >
+                        {QUANTITY_UNITS.map((unit) => (
+                          <option key={unit} value={unit}>
+                            {unit}
+                          </option>
+                        ))}
+                      </select>
+
+                      <FieldError
+                        id={`item-unit-${index}-error`}
+                        message={itemError(index, "unit")}
+                      />
+                    </div>
+                  </div>
+
+                  <p className="mt-3 text-xs text-gray-500">
+                    {hasConfiguredPrice
+                      ? `Configured price: ${formatAmount(configuredPrice)} per ${item.unit}. `
+                      : ""}
+                    Staff confirms the final amount after collection.
+                  </p>
+                </div>
+              );
+            })}
+          </div>
+
+          <FieldError id="items-error" message={fieldErrors.items} />
+
+          <button
+            type="button"
+            onClick={addItem}
+            disabled={values.items.length >= MAX_REQUEST_ITEMS}
+            className="mt-4 rounded-lg border border-green-300 bg-white px-4 py-2 text-sm font-semibold text-green-700 hover:bg-green-50 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            Add another category
+          </button>
+        </fieldset>
 
         <div>
           <label
@@ -315,60 +515,6 @@ export default function NewCollectionRequestPage() {
           />
 
           <FieldError id="wasteDetails-error" message={fieldErrors.wasteDetails} />
-        </div>
-
-        <div className="grid gap-6 sm:grid-cols-2">
-          <div>
-            <label
-              htmlFor="quantity"
-              className="mb-1 block text-sm font-medium text-gray-700"
-            >
-              Quantity <span className="text-red-600">*</span>
-            </label>
-
-            <input
-              id="quantity"
-              name="quantity"
-              type="number"
-              min="0.01"
-              step="any"
-              value={values.quantity}
-              onChange={(event) => setField("quantity", event.target.value)}
-              placeholder="2"
-              aria-invalid={Boolean(fieldErrors.quantity)}
-              aria-describedby={fieldErrors.quantity ? "quantity-error" : undefined}
-              className={INPUT_CLASSES}
-            />
-
-            <FieldError id="quantity-error" message={fieldErrors.quantity} />
-          </div>
-
-          <div>
-            <label
-              htmlFor="unit"
-              className="mb-1 block text-sm font-medium text-gray-700"
-            >
-              Unit <span className="text-red-600">*</span>
-            </label>
-
-            <select
-              id="unit"
-              name="unit"
-              value={values.unit}
-              onChange={(event) => setField("unit", event.target.value)}
-              aria-invalid={Boolean(fieldErrors.unit)}
-              aria-describedby={fieldErrors.unit ? "unit-error" : undefined}
-              className={INPUT_CLASSES}
-            >
-              {QUANTITY_UNITS.map((unit) => (
-                <option key={unit} value={unit}>
-                  {unit}
-                </option>
-              ))}
-            </select>
-
-            <FieldError id="unit-error" message={fieldErrors.unit} />
-          </div>
         </div>
 
         <div>

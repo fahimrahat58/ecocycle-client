@@ -19,7 +19,12 @@ const NAV_ITEMS = [
   { href: "/dashboard", label: "Overview" },
   { href: "/dashboard/requests", label: "My requests" },
   { href: "/dashboard/requests/new", label: "New request" },
+  { href: "/dashboard/payments", label: "Payments" },
+  { href: "/dashboard/recycling-results", label: "Recycling results" },
+  { href: "/dashboard/uploads", label: "Documents" },
+  { href: "/dashboard/assistant", label: "Assistant" },
   { href: "/dashboard/notifications", label: "Notifications" },
+  { href: "/dashboard/profile", label: "Profile" },
 ] as const;
 
 export default function DashboardShell({
