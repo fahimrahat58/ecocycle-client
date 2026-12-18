@@ -158,12 +158,21 @@ export interface CheckoutData {
   paymentStatus: string;
 }
 
-export interface CreateCollectionRequestPayload {
+export interface CreateCollectionRequestItem {
   wasteCategory: string;
-  serviceArea: string;
-  wasteDetails: string;
   quantity: number;
   unit: QuantityUnit;
+}
+
+export interface CreateCollectionRequestPayload {
+  // Legacy single-category fields (still accepted by backend for backward compatibility)
+  wasteCategory?: string;
+  quantity?: number;
+  unit?: QuantityUnit;
+  // Preferred multi-category payload
+  items?: CreateCollectionRequestItem[];
+  serviceArea: string;
+  wasteDetails: string;
   pickupAddress: string;
   preferredPickupDate: string;
   preferredPickupTime: string;
