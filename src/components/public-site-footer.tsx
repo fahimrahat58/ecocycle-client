@@ -2,86 +2,81 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { Icons } from "@/components/ui/icons";
 
-const PRIVATE_PATH_PREFIXES = [
-  "/dashboard",
-  "/admin",
-  "/operator",
-  "/login",
-  "/register",
-  "/payment",
-] as const;
+const HIDDEN_PREFIXES = ["/dashboard", "/admin", "/operator", "/payment"] as const;
 
-function shouldHidePublicSiteChrome(pathname: string): boolean {
-  return PRIVATE_PATH_PREFIXES.some((prefix) => pathname.startsWith(prefix));
+function XIcon() {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 24 24" className="h-4 w-4 fill-current"><path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z" /></svg>
+  );
 }
 
 export function PublicSiteFooter() {
   const pathname = usePathname();
-
-  if (shouldHidePublicSiteChrome(pathname)) {
-    return null;
-  }
+  if (HIDDEN_PREFIXES.some((p) => pathname.startsWith(p))) return null;
 
   return (
-    <footer className="border-t border-green-100 bg-white">
-      <div className="mx-auto grid max-w-7xl gap-8 px-4 py-10 sm:grid-cols-2 sm:px-6 lg:grid-cols-4 lg:px-8">
-        <div className="sm:col-span-2 lg:col-span-2">
-          <Link href="/" className="text-xl font-bold text-green-700">
-            EcoCycle
-          </Link>
-          <p className="mt-3 max-w-lg text-sm leading-6 text-gray-600">
-            EcoCycle supports recycling collection requests, operator pickup
-            records, processing results, fee calculation, and payment where the
-            application is configured to accept it.
-          </p>
+    <footer className="border-t border-[var(--border)] bg-[#123c2d] text-white">
+      <div className="eco-container py-14">
+        <div className="grid gap-10 md:grid-cols-2 lg:grid-cols-12">
+          <div className="lg:col-span-4">
+            <Link href="/" className="inline-flex items-center gap-2.5">
+              <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-white/10 text-[#a7e3c6] ring-1 ring-white/15"><Icons.leaf size={20} /></span>
+              <span className="text-xl font-bold tracking-tight">EcoCycle</span>
+            </Link>
+            <p className="mt-4 max-w-sm text-sm leading-7 text-emerald-50/78">
+              A smarter way to manage waste collection and recycling. EcoCycle connects customers, operators, and administrators in one transparent workflow.
+            </p>
+            <div className="mt-6 flex items-center gap-3">
+              <a href="https://x.com" target="_blank" rel="noreferrer" aria-label="EcoCycle on X" className="inline-flex h-10 w-10 items-center justify-center rounded-lg bg-white/8 text-white ring-1 ring-white/10 hover:bg-white/14"><XIcon /></a>
+              <a href="https://www.facebook.com" target="_blank" rel="noreferrer" aria-label="EcoCycle on Facebook" className="inline-flex h-10 w-10 items-center justify-center rounded-lg bg-white/8 text-white ring-1 ring-white/10 hover:bg-white/14">
+                <svg aria-hidden="true" viewBox="0 0 24 24" className="h-4 w-4 fill-current"><path d="M22 12a10 10 0 1 0-11.56 9.88v-6.99H7.9V12h2.54V9.8c0-2.5 1.49-3.89 3.77-3.89 1.09 0 2.24.2 2.24.2v2.46H15.2c-1.24 0-1.63.77-1.63 1.56V12h2.78l-.44 2.89h-2.34v6.99A10 10 0 0 0 22 12Z"/></svg>
+              </a>
+              <a href="https://www.linkedin.com" target="_blank" rel="noreferrer" aria-label="EcoCycle on LinkedIn" className="inline-flex h-10 w-10 items-center justify-center rounded-lg bg-white/8 text-white ring-1 ring-white/10 hover:bg-white/14">
+                <svg aria-hidden="true" viewBox="0 0 24 24" className="h-4 w-4 fill-current"><path d="M20.45 20.45h-3.55v-5.57c0-1.33-.02-3.04-1.85-3.04-1.86 0-2.14 1.45-2.14 2.94v5.67H9.36V9h3.41v1.56h.05c.47-.9 1.64-1.85 3.37-1.85 3.61 0 4.27 2.37 4.27 5.45v6.29ZM5.34 7.43a2.06 2.06 0 1 1 0-4.12 2.06 2.06 0 0 1 0 4.12ZM3.56 20.45h3.56V9H3.56v11.45Z"/></svg>
+              </a>
+            </div>
+          </div>
+
+          <div className="lg:col-span-2">
+            <h2 className="text-sm font-semibold text-white">Platform</h2>
+            <ul className="mt-4 space-y-3 text-sm text-emerald-50/78">
+              <li><Link href="/" className="hover:text-white">Home</Link></li>
+              <li><Link href="/about" className="hover:text-white">About Us</Link></li>
+              <li><Link href="/services" className="hover:text-white">Services</Link></li>
+              <li><Link href="/waste-categories" className="hover:text-white">Waste categories</Link></li>
+            </ul>
+          </div>
+
+          <div className="lg:col-span-2">
+            <h2 className="text-sm font-semibold text-white">Account</h2>
+            <ul className="mt-4 space-y-3 text-sm text-emerald-50/78">
+              <li><Link href="/login" className="hover:text-white">Log in</Link></li>
+              <li><Link href="/register" className="hover:text-white">Register</Link></li>
+              <li><Link href="/dashboard/requests/new" className="hover:text-white">Request pickup</Link></li>
+              <li><Link href="/dashboard" className="hover:text-white">Dashboard</Link></li>
+            </ul>
+          </div>
+
+          <div className="lg:col-span-4">
+            <h2 className="text-sm font-semibold text-white">Contact &amp; legal</h2>
+            <ul className="mt-4 space-y-3 text-sm text-emerald-50/78">
+              <li className="flex gap-3"><span className="mt-0.5 text-[#a7e3c6]"><Icons.mapPin size={16} /></span><span>Service availability depends on active service areas configured in EcoCycle.</span></li>
+              <li className="flex gap-3"><span className="mt-0.5 text-[#a7e3c6]"><Icons.message size={16} /></span><a href="mailto:support@ecocycle.local" className="hover:text-white">support@ecocycle.local</a></li>
+              <li className="flex gap-3"><span className="mt-0.5 text-[#a7e3c6]"><Icons.clock size={16} /></span><span>Pickup scheduling follows the confirmed slots shown in your dashboard.</span></li>
+            </ul>
+            <div className="mt-5 flex flex-wrap gap-x-5 gap-y-2 text-sm text-emerald-50/78">
+              <Link href="/about" className="hover:text-white">Privacy policy</Link>
+              <Link href="/about" className="hover:text-white">Terms &amp; conditions</Link>
+            </div>
+          </div>
         </div>
 
-        <div>
-          <h2 className="text-sm font-semibold text-gray-900">Explore</h2>
-          <nav
-            aria-label="Public site footer"
-            className="mt-3 flex flex-col gap-2 text-sm text-gray-600"
-          >
-            <Link href="/about" className="hover:text-green-700">
-              About
-            </Link>
-            <Link href="/services" className="hover:text-green-700">
-              Services
-            </Link>
-            <Link href="/waste-categories" className="hover:text-green-700">
-              Waste categories
-            </Link>
-          </nav>
+        <div className="mt-10 flex flex-col gap-3 border-t border-white/10 pt-6 text-xs text-emerald-50/60 sm:flex-row sm:items-center sm:justify-between">
+          <p>© {new Date().getFullYear()} EcoCycle. All rights reserved.</p>
+          <p>Built for cleaner communities and responsible recycling.</p>
         </div>
-
-        <div>
-          <h2 className="text-sm font-semibold text-gray-900">Your account</h2>
-          <nav
-            aria-label="Account links"
-            className="mt-3 flex flex-col gap-2 text-sm text-gray-600"
-          >
-            <Link href="/login" className="hover:text-green-700">
-              Log in
-            </Link>
-            <Link href="/register" className="hover:text-green-700">
-              Register
-            </Link>
-            <Link
-              href="/dashboard/requests/new"
-              className="hover:text-green-700"
-            >
-              New collection request
-            </Link>
-          </nav>
-        </div>
-      </div>
-
-      <div className="border-t border-gray-100 px-4 py-5 sm:px-6 lg:px-8">
-        <p className="mx-auto max-w-7xl text-xs text-gray-500">
-          Â© EcoCycle. Recycling collection workflows for customers, operators,
-          and administrators.
-        </p>
       </div>
     </footer>
   );

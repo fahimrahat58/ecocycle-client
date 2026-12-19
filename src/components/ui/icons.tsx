@@ -1,0 +1,38 @@
+import type { SVGProps } from "react";
+
+type IconProps = SVGProps<SVGSVGElement> & { size?: number };
+
+function Base({ size = 20, children, ...props }: IconProps & { children: React.ReactNode }) {
+  return (
+    <svg aria-hidden="true" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" {...props}>
+      {children}
+    </svg>
+  );
+}
+
+export const Icons = {
+  leaf: (p: IconProps) => <Base {...p}><path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 19 2 19 2c0 2.4-.5 7.1-3 9.6A7 7 0 0 1 11 20Z"/><path d="M5 21c0-3 1.5-5.5 4-7 2.2-1.3 5-1.8 7-2"/></Base>,
+  home: (p: IconProps) => <Base {...p}><path d="m3 10 9-7 9 7"/><path d="M9 22V12h6v10"/></Base>,
+  info: (p: IconProps) => <Base {...p}><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></Base>,
+  services: (p: IconProps) => <Base {...p}><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.8-3.8a6 6 0 0 1-7.8 7.8l-6.1 6.1a2.1 2.1 0 0 1-3-3l6.1-6.1a6 6 0 0 1 7.8-7.8z"/></Base>,
+  grid: (p: IconProps) => <Base {...p}><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></Base>,
+  list: (p: IconProps) => <Base {...p}><path d="M8 6h13"/><path d="M8 12h13"/><path d="M8 18h13"/><path d="M3 6h.01"/><path d="M3 12h.01"/><path d="M3 18h.01"/></Base>,
+  plus: (p: IconProps) => <Base {...p}><path d="M5 12h14"/><path d="M12 5v14"/></Base>,
+  user: (p: IconProps) => <Base {...p}><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></Base>,
+  bell: (p: IconProps) => <Base {...p}><path d="M6 8a6 6 0 1 1 12 0c0 7 3 7 3 7H3s3 0 3-7"/><path d="M10 21a2 2 0 0 0 4 0"/></Base>,
+  logout: (p: IconProps) => <Base {...p}><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" x2="9" y1="12" y2="12"/></Base>,
+  menu: (p: IconProps) => <Base {...p}><line x1="4" x2="20" y1="12" y2="12"/><line x1="4" x2="20" y1="6" y2="6"/><line x1="4" x2="20" y1="18" y2="18"/></Base>,
+  close: (p: IconProps) => <Base {...p}><path d="M18 6 6 18"/><path d="m6 6 12 12"/></Base>,
+  arrowRight: (p: IconProps) => <Base {...p}><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></Base>,
+  truck: (p: IconProps) => <Base {...p}><path d="M14 18V6a2 2 0 0 0-2-2H4v14"/><path d="M14 9h4l3 4v5h-3"/><circle cx="7.5" cy="18.5" r="2.5"/><circle cx="17.5" cy="18.5" r="2.5"/></Base>,
+  recycle: (p: IconProps) => <Base {...p}><path d="M7 19H4.815a1.83 1.83 0 0 1-1.57-.881 1.785 1.785 0 0 1-.004-1.784L7.196 9.5"/><path d="M11 19h8.203a1.83 1.83 0 0 0 1.556-.89 1.784 1.784 0 0 0 0-1.775l-1.226-2.12"/><path d="m14 16-3 3 3 3"/><path d="M8.293 13.596 7.196 9.5 3.1 10.598"/><path d="m9.344 5.811 1.093-1.892A1.83 1.83 0 0 1 11.985 3a1.784 1.784 0 0 1 1.546.888l3.943 6.843"/><path d="m13.378 9.633 4.096 1.098 1.097-4.096"/></Base>,
+  wallet: (p: IconProps) => <Base {...p}><path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/></Base>,
+  mapPin: (p: IconProps) => <Base {...p}><path d="M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0"/><circle cx="12" cy="10" r="3"/></Base>,
+  chart: (p: IconProps) => <Base {...p}><path d="M3 3v16a2 2 0 0 0 2 2h16"/><path d="m19 9-5 5-4-4-3 3"/></Base>,
+  clock: (p: IconProps) => <Base {...p}><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></Base>,
+  checkCircle: (p: IconProps) => <Base {...p}><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><path d="m9 11 3 3L22 4"/></Base>,
+  search: (p: IconProps) => <Base {...p}><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></Base>,
+  file: (p: IconProps) => <Base {...p}><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/></Base>,
+  message: (p: IconProps) => <Base {...p}><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/></Base>,
+  shield: (p: IconProps) => <Base {...p}><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></Base>,
+};

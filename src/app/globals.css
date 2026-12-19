@@ -1,26 +1,106 @@
 @import "tailwindcss";
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --background: #f6faf7;
+  --foreground: #183126;
+  --surface: #ffffff;
+  --surface-muted: #f2f7f4;
+  --surface-forest: #123c2d;
+  --primary: #1f7a55;
+  --primary-hover: #176246;
+  --primary-soft: #e7f3ec;
+  --accent: #dcefe5;
+  --border: #d9e7df;
+  --border-strong: #b9d2c5;
+  --muted: #5f7268;
+  --danger: #c84b4b;
+  --danger-soft: #fdecec;
+  --warning: #b7791f;
+  --warning-soft: #fbf3dd;
+  --success: #1f7a55;
+  --ring: rgba(31, 122, 85, 0.22);
+  --radius-sm: 0.5rem;
+  --radius-md: 0.875rem;
+  --radius-lg: 1.25rem;
+  --shadow-sm: 0 1px 2px rgba(17, 38, 29, 0.04), 0 4px 12px rgba(17, 38, 29, 0.03);
+  --shadow-md: 0 10px 30px rgba(17, 38, 29, 0.08);
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
+  --color-surface: var(--surface);
+  --color-surface-muted: var(--surface-muted);
+  --color-surface-forest: var(--surface-forest);
+  --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-soft: var(--primary-soft);
+  --color-accent: var(--accent);
+  --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
+  --color-muted: var(--muted);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+  --color-success: var(--success);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+* {
+  border-color: var(--border);
+}
+
+html {
+  scroll-behavior: smooth;
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: var(--font-geist-sans), ui-sans-serif, system-ui, -apple-system, sans-serif;
+  text-rendering: optimizeLegibility;
+}
+
+a, button, input, select, textarea {
+  transition: color 160ms ease, background-color 160ms ease, border-color 160ms ease, box-shadow 160ms ease, opacity 160ms ease;
+}
+
+::selection {
+  background: #d7ebe1;
+  color: #123c2d;
+}
+
+:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.eco-container {
+  width: min(100% - 2rem, 80rem);
+  margin-inline: auto;
+}
+
+@media (min-width: 640px) {
+  .eco-container { width: min(100% - 3rem, 80rem); }
+}
+@media (min-width: 1024px) {
+  .eco-container { width: min(100% - 4rem, 80rem); }
+}
+
+.eco-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-sm);
+}
+
+.eco-muted {
+  color: var(--muted);
+}
+
+.eco-grid-bg {
+  background-image: radial-gradient(circle at 1px 1px, rgba(31, 122, 85, 0.08) 1px, transparent 0);
+  background-size: 28px 28px;
 }
