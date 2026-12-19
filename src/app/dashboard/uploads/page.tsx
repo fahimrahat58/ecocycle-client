@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { useCallback, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import DashboardShell from "@/components/customer/dashboard-shell";
@@ -116,6 +116,7 @@ export default function CustomerUploadsPage() {
       setFile(null);
       setRelatedRequestId("");
       if (fileInputRef.current) fileInputRef.current.value = "";
+      setPage(1);
       await uploads.refetch();
     } catch (uploadError) {
       setFormError(getApiMessage(uploadError, "Upload failed. Please try again."));
@@ -229,15 +230,13 @@ export default function CustomerUploadsPage() {
         <section className="rounded-2xl border border-gray-200 bg-white p-6 shadow-sm">
           <div className="flex items-center justify-between gap-4">
             <h2 className="text-lg font-bold text-gray-900">Your documents</h2>
-            {!uploads.state.status || uploads.state.status === "success" ? (
-              <button
-                type="button"
-                onClick={() => void uploads.refetch()}
-                className="rounded-lg border border-gray-300 px-3 py-1.5 text-sm font-semibold text-gray-700 hover:bg-gray-50"
-              >
-                Refresh
-              </button>
-            ) : null}
+            <button
+              type="button"
+              onClick={() => void uploads.refetch()}
+              className="rounded-lg border border-gray-300 px-3 py-1.5 text-sm font-semibold text-gray-700 hover:bg-gray-50"
+            >
+              Refresh
+            </button>
           </div>
 
           {uploads.state.status === "error" ? (
@@ -262,42 +261,70 @@ export default function CustomerUploadsPage() {
             <>
               <div className="mt-5 space-y-3">
                 {uploadData.uploads.map((upload) => (
-                <div
-                  key={upload.id}
-                  className="rounded-xl border border-gray-100 bg-gray-50 p-4"
-                >
-                  <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                    <div className="min-w-0">
-                      <a
-                        href={upload.url}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="break-all font-semibold text-green-700 hover:underline"
+                  <div
+                    key={upload.id}
+                    className="rounded-xl border border-gray-100 bg-gray-50 p-4"
+                  >
+                    <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                      <div className="min-w-0">
+                        <a
+                          href={upload.url}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="break-all font-semibold text-green-700 hover:underline"
+                        >
+                          {upload.originalName}
+                        </a>
+                        <p className="mt-1 text-xs text-gray-500">
+                          {upload.mimeType} · {formatBytes(upload.bytes)} ·{" "}
+                          {formatDate(upload.createdAt)}
+                        </p>
+                        <p className="mt-1 text-xs text-gray-600">
+                          {upload.relatedRequestId
+                            ? `Request #${upload.relatedRequestId.slice(-6)}`
+                            : "Not linked to a request"}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => void handleDelete(upload.id)}
+                        disabled={deletingId === upload.id}
+                        className="self-start rounded-lg border border-red-200 bg-white px-3 py-1.5 text-sm font-semibold text-red-600 hover:bg-red-50 disabled:opacity-50"
                       >
-                        {upload.originalName}
-                      </a>
-                      <p className="mt-1 text-xs text-gray-500">
-                        {upload.mimeType} · {formatBytes(upload.bytes)} ·{" "}
-                        {formatDate(upload.createdAt)}
-                      </p>
-                      <p className="mt-1 text-xs text-gray-600">
-                        {upload.relatedRequestId
-                          ? `Request #${upload.relatedRequestId.slice(-6)}`
-                          : "Not linked to a request"}
-                      </p>
+                        {deletingId === upload.id ? "Deleting…" : "Delete"}
+                      </button>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => void handleDelete(upload.id)}
-                      disabled={deletingId === upload.id}
-                      className="self-start rounded-lg border border-red-200 bg-white px-3 py-1.5 text-sm font-semibold text-red-600 hover:bg-red-50 disabled:opacity-50"
-                    >
-                      {deletingId === upload.id ? "Deleting…" : "Delete"}
-                    </button>
                   </div>
-                </div>
-              ))}
-            </div>
+                ))}
+              </div>
+
+              {(uploadData.pagination.hasPrevious || uploadData.pagination.hasNext) && (
+                <nav
+                  aria-label="Document pagination"
+                  className="mt-6 flex items-center justify-center gap-4"
+                >
+                  <button
+                    type="button"
+                    onClick={() => setPage((current) => Math.max(1, current - 1))}
+                    disabled={!uploadData.pagination.hasPrevious}
+                    className="rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-semibold text-gray-700 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    Previous
+                  </button>
+                  <span className="text-sm text-gray-600">
+                    {uploadData.pagination.page} / {uploadData.pagination.totalPages}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setPage((current) => current + 1)}
+                    disabled={!uploadData.pagination.hasNext}
+                    className="rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-semibold text-gray-700 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    Next
+                  </button>
+                </nav>
+              )}
+            </>
           )}
         </section>
       </div>

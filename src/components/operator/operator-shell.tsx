@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { useCallback, useEffect, useState } from "react";
 import type { ReactNode } from "react";
@@ -52,10 +52,26 @@ export default function OperatorShell({
   }, [call, isOperator]);
 
   useEffect(() => {
-    void refreshUnread();
-    const id = window.setInterval(() => { void refreshUnread(); }, 60000);
-    return () => window.clearInterval(id);
-  }, [refreshUnread, pathname]);
+    let active = true;
+    const load = async () => {
+      if (!isOperator) return;
+      try {
+        const data = await listMyNotifications(call, { page: 1, limit: 1, unreadOnly: "true" });
+        if (active) setUnreadCount(data.unreadCount ?? 0);
+      } catch {
+        // best-effort badge only
+      }
+    };
+
+    void load();
+    const id = window.setInterval(() => {
+      void load();
+    }, 60000);
+    return () => {
+      active = false;
+      window.clearInterval(id);
+    };
+  }, [call, isOperator, pathname, refreshUnread]);
 
   const handleLogout = async () => {
     await authClient.signOut();

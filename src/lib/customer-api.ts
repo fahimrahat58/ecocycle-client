@@ -5,8 +5,11 @@ export const COLLECTION_STATUSES = [
   "REQUESTED",
   "APPROVED",
   "ASSIGNED",
+  "SCHEDULED",
   "IN_PROGRESS",
   "COLLECTED",
+  "AWAITING_PAYMENT",
+  "PAID",
   "COMPLETED",
   "CANCELLED",
   "REJECTED",
@@ -120,6 +123,12 @@ export interface CollectionRequest {
   rejectionReason?: string | null;
   reviewedAt?: string | null;
   reviewedBy?: string | null;
+  confirmedPickupDate?: string | null;
+  confirmedPickupTime?: string | null;
+  scheduledAt?: string | null;
+  scheduledBy?: string | null;
+  actualWasteRecordedAt?: string | null;
+  collectionProofImageUrl?: string | null;
   createdAt: string;
   updatedAt: string;
 }

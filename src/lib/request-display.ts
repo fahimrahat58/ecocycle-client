@@ -9,8 +9,11 @@ const COLLECTION_STATUS_LABELS: Record<CollectionStatus, string> = {
   REQUESTED: "Requested",
   APPROVED: "Approved",
   ASSIGNED: "Assigned",
+  SCHEDULED: "Scheduled",
   IN_PROGRESS: "In progress",
   COLLECTED: "Collected",
+  AWAITING_PAYMENT: "Awaiting payment",
+  PAID: "Paid",
   COMPLETED: "Completed",
   CANCELLED: "Cancelled",
   REJECTED: "Rejected",
@@ -21,8 +24,11 @@ const COLLECTION_STATUS_TONES: Record<CollectionStatus, string> = {
   REQUESTED: "bg-sky-50 text-sky-700",
   APPROVED: "bg-teal-50 text-teal-700",
   ASSIGNED: "bg-blue-50 text-blue-700",
+  SCHEDULED: "bg-violet-50 text-violet-700",
   IN_PROGRESS: "bg-indigo-50 text-indigo-700",
   COLLECTED: "bg-green-50 text-green-700",
+  AWAITING_PAYMENT: "bg-orange-50 text-orange-700",
+  PAID: "bg-emerald-50 text-emerald-700",
   COMPLETED: "bg-emerald-50 text-emerald-700",
   CANCELLED: "bg-gray-100 text-gray-600",
   REJECTED: "bg-red-50 text-red-700",
@@ -88,7 +94,7 @@ export const canCancelRequest = (request: CollectionRequest): boolean =>
   request.collectionStatus === "PENDING";
 
 export const canPayRequest = (request: CollectionRequest): boolean =>
-  request.collectionStatus === "COLLECTED" &&
+  (request.collectionStatus === "COLLECTED" || request.collectionStatus === "AWAITING_PAYMENT") &&
   typeof request.finalAmount === "number" &&
   Number.isFinite(request.finalAmount) &&
   request.finalAmount > 0 &&

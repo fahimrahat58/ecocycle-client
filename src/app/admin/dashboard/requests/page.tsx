@@ -7,20 +7,24 @@ import { useAdminApi } from "@/hooks/use-admin-api";
 import { useCustomerResource } from "@/hooks/use-customer-resource";
 import { getApiMessage } from "@/lib/api";
 import {
+  approveAdminCollectionRequest,
   assignOperatorToRequest,
   calculateAdminCollectionFee,
   completeAdminCollectionRequest,
   getAdminCollectionRequest,
   listAdminCollectionRequests,
   listAdminOperators,
+  listAdminPayments,
   processAdminCollectionItems,
   recordAdminCollectedWeights,
   reassignOperatorToRequest,
+  rejectAdminCollectionRequest,
   setRequestFinalAmount,
   type AdminCollectionRequestDetail,
   type AdminCollectionRequestListData,
   type AdminFeeCalculation,
   type AdminOperator,
+  type AdminPayment,
   type AdminRequestItem,
 } from "@/lib/admin-api";
 import { COLLECTION_STATUSES, REQUEST_PAYMENT_STATUSES, type CollectionStatus, type RequestPaymentStatus } from "@/lib/customer-api";
@@ -29,6 +33,8 @@ import { collectionStatusTone, formatAmount, formatCollectionStatus, formatDate,
 type StatusFilter = CollectionStatus | "all";
 type PaymentFilter = RequestPaymentStatus | "all";
 type ActionBusy =
+  | "approve"
+  | "reject"
   | "assign"
   | "reassign"
   | "amount"
@@ -289,6 +295,10 @@ export default function AdminRequestsPage() {
   const [operatorsError, setOperatorsError] = useState("");
   const [operatorId, setOperatorId] = useState("");
   const [finalAmount, setFinalAmount] = useState("");
+  const [rejectReason, setRejectReason] = useState("");
+  const [payments, setPayments] = useState<AdminPayment[] | null>(null);
+  const [paymentsLoading, setPaymentsLoading] = useState(false);
+  const [paymentsError, setPaymentsError] = useState("");
   const [actionBusy, setActionBusy] = useState<ActionBusy>(null);
   const [actionError, setActionError] = useState("");
   const [actionSuccess, setActionSuccess] = useState("");
@@ -318,6 +328,7 @@ export default function AdminRequestsPage() {
     setDetail(next);
     setOperatorId(next.assignedOperator?.id ?? "");
     setFinalAmount(next.finalAmount !== null ? String(next.finalAmount) : "");
+    if (!next.rejectionReason) setRejectReason("");
 
     const drafts = buildWorkflowDrafts(next);
     setWeightDrafts(drafts.weights);
@@ -327,9 +338,22 @@ export default function AdminRequestsPage() {
   const loadDetail = useCallback(async (id: string) => {
     setDetailLoading(true);
     setDetailError("");
+    setPayments(null);
+    setPaymentsError("");
     try {
       const next = await getAdminCollectionRequest(call, id);
       applyDetail(next);
+      // Best-effort: load payment records for this request (admin-only, read-only).
+      setPaymentsLoading(true);
+      try {
+        const res = await listAdminPayments(call, { page: 1, limit: 20, search: id });
+        setPayments((res.payments ?? []).filter((p) => p.collectionRequest?.id === id));
+      } catch (err) {
+        setPaymentsError(getApiMessage(err));
+        setPayments(null);
+      } finally {
+        setPaymentsLoading(false);
+      }
       return next;
     } catch (err) {
       setDetail(null);
@@ -343,7 +367,8 @@ export default function AdminRequestsPage() {
   const ensureOperators = useCallback(async () => {
     if (operators || operatorsError) return;
     try {
-      const res = await listAdminOperators(call, { page: 1, limit: 100 });
+      // Only active operators should be selectable for assignment/reassignment.
+      const res = await listAdminOperators(call, { page: 1, limit: 100, activeOnly: "true" });
       setOperators(res.operators);
     } catch (err) {
       setOperatorsError(getApiMessage(err));
@@ -362,6 +387,14 @@ export default function AdminRequestsPage() {
     e.preventDefault();
     setPage(1);
     setSearch(searchInput.trim());
+  };
+
+  const resetFilters = () => {
+    setSearchInput("");
+    setSearch("");
+    setCollectionStatus("all");
+    setPaymentStatus("all");
+    setPage(1);
   };
 
   const refreshAll = async (id: string) => {
@@ -393,10 +426,18 @@ export default function AdminRequestsPage() {
   };
 
   const items = detail?.items ?? [];
-  const canAssign = detail
-    ? detail.collectionStatus === "PENDING" || detail.collectionStatus === "ASSIGNED"
+  const canApprove = detail
+    ? detail.collectionStatus === "PENDING" || detail.collectionStatus === "REQUESTED"
     : false;
-  const showAssign = detail?.collectionStatus === "PENDING";
+  const canReject = detail
+    ? (detail.collectionStatus === "PENDING" || detail.collectionStatus === "REQUESTED") &&
+      detail.paymentStatus !== "PAID" &&
+      detail.paymentStatus !== "PENDING"
+    : false;
+  const canAssign = detail
+    ? detail.collectionStatus === "PENDING" || detail.collectionStatus === "ASSIGNED" || detail.collectionStatus === "APPROVED"
+    : false;
+  const showAssign = detail?.collectionStatus === "PENDING" || detail?.collectionStatus === "APPROVED";
   const showReassign = detail?.collectionStatus === "ASSIGNED";
   const canRecordWeights = detail
     ? detail.collectionStatus === "IN_PROGRESS" ||
@@ -444,6 +485,32 @@ export default function AdminRequestsPage() {
       ...current,
       [categoryId]: { ...(current[categoryId] ?? emptyProcessDraft()), ...patch },
     }));
+  };
+
+  const handleApprove = async () => {
+    if (!detail || actionBusy) return;
+    const willAssign = Boolean(operatorId);
+    if (!window.confirm(willAssign ? "Approve this request and assign the selected operator?" : "Approve this request?")) return;
+    await runSimpleAction(
+      "approve",
+      () => approveAdminCollectionRequest(call, detail.id, willAssign ? { operatorId } : {}),
+      willAssign ? "Request approved and operator assigned successfully." : "Request approved successfully.",
+    );
+  };
+
+  const handleReject = async () => {
+    if (!detail || actionBusy) return;
+    const reason = rejectReason.trim();
+    if (reason.length < 5) {
+      setActionError("Rejection reason is required (minimum 5 characters).");
+      return;
+    }
+    if (!window.confirm("Reject this request? This action cannot be undone.")) return;
+    await runSimpleAction(
+      "reject",
+      () => rejectAdminCollectionRequest(call, detail.id, reason),
+      "Request rejected successfully.",
+    );
   };
 
   const handleAssign = async () => {
@@ -633,9 +700,10 @@ export default function AdminRequestsPage() {
             <label htmlFor="req-search" className="mb-1 block text-sm font-medium text-gray-700">Search</label>
             <input id="req-search" value={searchInput} onChange={(e) => setSearchInput(e.target.value)} maxLength={100}
               className="w-full rounded-lg border border-gray-300 bg-white px-4 py-2.5 text-sm text-gray-900 outline-none focus:border-green-600 focus:ring-2 focus:ring-green-100"
-              placeholder="Address, details, time, or ID" />
+              placeholder="Request number, customer name/email, or pickup details" />
           </div>
           <button type="submit" className="rounded-lg border border-gray-300 bg-white px-4 py-2.5 text-sm font-semibold text-gray-700 hover:bg-gray-50">Search</button>
+          <button type="button" onClick={resetFilters} className="rounded-lg border border-gray-200 bg-white px-4 py-2.5 text-sm font-semibold text-gray-600 hover:bg-gray-50">Reset</button>
         </form>
         <div>
           <label htmlFor="req-status" className="mb-1 block text-sm font-medium text-gray-700">Collection status</label>
@@ -653,7 +721,7 @@ export default function AdminRequestsPage() {
             {REQUEST_PAYMENT_STATUSES.map((s) => <option key={s} value={s}>{formatPaymentStatus(s)}</option>)}
           </select>
         </div>
-        {data && !loading && !error && <p className="text-sm text-gray-500">{data.pagination.total} request{data.pagination.total === 1 ? "" : "s"} • Page {data.pagination.page} of {data.pagination.totalPages}</p>}
+        {data && !loading && !error && <div className="text-sm text-gray-500"><p>Sorted by request date (newest first)</p><p className="mt-1">{data.pagination.total} request{data.pagination.total === 1 ? "" : "s"} � Page {data.pagination.page} of {data.pagination.totalPages}</p></div>}
       </div>
 
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
@@ -672,7 +740,7 @@ export default function AdminRequestsPage() {
                     <tr>
                       <th className="px-4 py-3 font-semibold">Request</th>
                       <th className="px-4 py-3 font-semibold">Customer</th>
-                      <th className="px-4 py-3 font-semibold">Category / Operator</th>
+                      <th className="px-4 py-3 font-semibold">Category / requested qty / operator</th>
                       <th className="px-4 py-3 font-semibold">Pickup</th>
                       <th className="px-4 py-3 font-semibold">Amounts</th>
                       <th className="px-4 py-3 font-semibold">Status</th>
@@ -692,13 +760,14 @@ export default function AdminRequestsPage() {
                           <p className="text-xs text-gray-500">{r.customer?.email ?? "—"}</p>
                         </td>
                         <td className="px-4 py-3 align-top text-gray-700">
-                          <p>{r.wasteCategory?.name ?? "Unknown category"}</p>
+                          <p className="font-medium text-gray-900">{r.wasteCategory?.name ?? "Unknown category"}</p>
+                          <p className="mt-1 text-xs text-gray-600">Requested: {r.quantity} {r.unit}</p>
                           <p className="mt-1 text-xs text-gray-500">Area: {r.serviceArea?.name ?? "Not specified"}{r.serviceArea?.description ? ` (${r.serviceArea.description})` : ""}</p>
                           <p className="mt-1 text-xs text-gray-500">Operator: {r.assignedOperator?.name ?? "Unassigned"}</p>
                         </td>
                         <td className="px-4 py-3 align-top text-gray-700">
                           <p className="max-w-[16rem] truncate" title={r.pickupAddress}>{r.pickupAddress}</p>
-                          <p className="mt-1 text-xs text-gray-500">{formatDate(r.preferredPickupDate)} • {r.preferredPickupTime}</p>
+                          <p className="mt-1 text-xs text-gray-500">{formatDate(r.preferredPickupDate)} � {r.preferredPickupTime}</p>
                         </td>
                         <td className="px-4 py-3 align-top text-gray-700">
                           <p>Est: {formatAmount(r.estimatedAmount)}</p>
@@ -742,15 +811,21 @@ export default function AdminRequestsPage() {
           ) : detail ? (
             <div className="mt-4 space-y-5">
               <div className="space-y-2 text-sm text-gray-700">
-                <p><span className="font-medium text-gray-900">ID:</span> <span className="font-mono text-xs">{detail.id}</span></p>
+                <p><span className="font-medium text-gray-900">Request number:</span> <span className="font-mono text-xs">{detail.id}</span></p>
                 <p><span className="font-medium text-gray-900">Customer:</span> {detail.customer?.name ?? "Unknown"} {detail.customer?.email ? `(${detail.customer.email})` : ""}</p>
                 <p><span className="font-medium text-gray-900">Primary category:</span> {detail.wasteCategory?.name ?? "Unknown"}</p>
                 <p><span className="font-medium text-gray-900">Service area:</span> {detail.serviceArea?.name ?? "Not specified"}{detail.serviceArea?.description ? ` (${detail.serviceArea.description})` : ""}</p>
                 <p><span className="font-medium text-gray-900">Assigned operator:</span> {detail.assignedOperator ? `${detail.assignedOperator.name} (${detail.assignedOperator.email})` : "Unassigned"}</p>
-                <p><span className="font-medium text-gray-900">Pickup:</span> {detail.pickupAddress}</p>
+                <p><span className="font-medium text-gray-900">Pickup address:</span> {detail.pickupAddress}</p>
                 <p><span className="font-medium text-gray-900">Preferred time:</span> {formatDate(detail.preferredPickupDate)} • {detail.preferredPickupTime}</p>
-                <p><span className="font-medium text-gray-900">Legacy quantity:</span> {detail.quantity} {detail.unit}</p>
+                <p><span className="font-medium text-gray-900">Requested quantity (legacy total):</span> {detail.quantity} {detail.unit}</p>
                 <p><span className="font-medium text-gray-900">Estimated / Final:</span> {formatAmount(detail.estimatedAmount)} / {formatAmount(detail.finalAmount)}</p>
+                <p><span className="font-medium text-gray-900">Created:</span> {formatDate(detail.createdAt)}</p>
+                <p><span className="font-medium text-gray-900">Reviewed:</span> {detail.reviewedAt ? formatDate(detail.reviewedAt) : "Not reviewed"}</p>
+                <p><span className="font-medium text-gray-900">Actual waste recorded:</span> {detail.actualWasteRecordedAt ? formatDate(detail.actualWasteRecordedAt) : "Not recorded"}</p>
+                {detail.collectionProofImageUrl && (
+                  <p><span className="font-medium text-gray-900">Collection proof:</span> <a href={detail.collectionProofImageUrl} target="_blank" rel="noreferrer" className="font-medium text-green-700 hover:underline">View proof</a></p>
+                )}
                 <div className="flex flex-wrap gap-2 pt-1">
                   <StatusBadge label={formatCollectionStatus(detail.collectionStatus)} tone={collectionStatusTone(detail.collectionStatus)} />
                   <StatusBadge label={`Payment: ${formatPaymentStatus(detail.paymentStatus)}`} tone={paymentStatusTone(detail.paymentStatus)} />
@@ -771,6 +846,43 @@ export default function AdminRequestsPage() {
               </div>
 
               <FeeSnapshot fee={detail.feeCalculation} />
+
+              <div className="rounded-xl border border-gray-200 bg-white p-4 text-sm">
+                <p className="font-semibold text-gray-900">Payment records (read-only)</p>
+                {paymentsLoading ? (
+                  <p className="mt-2 text-gray-600">Loading payment records...</p>
+                ) : paymentsError ? (
+                  <p className="mt-2 text-red-700">{paymentsError}</p>
+                ) : !payments || payments.length === 0 ? (
+                  <p className="mt-2 text-gray-600">No payment record found for this request.</p>
+                ) : (
+                  <div className="mt-3 space-y-3">
+                    {payments.map((pmt) => (
+                      <div key={pmt.id} className="rounded-lg bg-gray-50 p-3">
+                        <p><span className="font-medium text-gray-900">Payment ID:</span> <span className="font-mono text-xs">{pmt.id}</span></p>
+                        <p className="mt-1"><span className="font-medium text-gray-900">Status:</span> {pmt.paymentStatus}</p>
+                        <p className="mt-1"><span className="font-medium text-gray-900">Amount:</span> {formatAmount(pmt.amount)} {pmt.currency}</p>
+                        <p className="mt-1"><span className="font-medium text-gray-900">Paid at:</span> {pmt.paidAt ? formatDate(pmt.paidAt) : "-"}</p>
+                        <p className="mt-1"><span className="font-medium text-gray-900">Created:</span> {formatDate(pmt.createdAt)}</p>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <div className="rounded-xl border border-gray-200 bg-white p-4 text-sm">
+                <p className="font-semibold text-gray-900">Request timeline (available records)</p>
+                <ul className="mt-2 space-y-1 text-gray-700">
+                  <li><span className="font-medium text-gray-900">Created:</span> {formatDate(detail.createdAt)}</li>
+                  <li><span className="font-medium text-gray-900">Reviewed:</span> {detail.reviewedAt ? formatDate(detail.reviewedAt) : "Not reviewed"}</li>
+                  <li><span className="font-medium text-gray-900">Scheduled:</span> {detail.scheduledAt ? formatDate(detail.scheduledAt) : "Not scheduled"}</li>
+                  <li><span className="font-medium text-gray-900">Confirmed pickup:</span> {detail.confirmedPickupDate ? formatDate(detail.confirmedPickupDate) + " / " + (detail.confirmedPickupTime || "-") : "Not confirmed"}</li>
+                  <li><span className="font-medium text-gray-900">Collected/recorded:</span> {detail.actualWasteRecordedAt ? formatDate(detail.actualWasteRecordedAt) : "Not recorded"}</li>
+                  <li><span className="font-medium text-gray-900">Fee calculated:</span> {detail.feeCalculation?.calculatedAt ? formatDate(detail.feeCalculation.calculatedAt) : "Not calculated"}</li>
+                  <li><span className="font-medium text-gray-900">Payment:</span> {formatPaymentStatus(detail.paymentStatus)}</li>
+                  <li><span className="font-medium text-gray-900">Updated:</span> {formatDate(detail.updatedAt)}</li>
+                </ul>
+              </div>
 
               {actionSuccess && <div role="status" className="rounded-xl border border-green-200 bg-green-50 p-3 text-sm text-green-800">{actionSuccess}</div>}
               {actionError && <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">{actionError}</div>}
@@ -1047,21 +1159,54 @@ export default function AdminRequestsPage() {
 
               <div className="space-y-4 border-t border-gray-200 pt-4">
                 <div>
-                  <p className="text-sm font-semibold text-gray-900">Assignment (existing workflow)</p>
-                  <p className="mt-1 text-xs text-gray-500">Backend enforces eligibility rules. Use assign for pending requests, reassign for assigned requests.</p>
-                  {operatorsError ? <p className="mt-2 text-sm text-red-600">{operatorsError}</p> : (
-                    <select value={operatorId} onChange={(e) => setOperatorId(e.target.value)} disabled={!canAssign || busy}
-                      className="mt-3 w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm text-gray-900 disabled:bg-gray-50">
-                      <option value="">Select operator</option>
-                      {(operators ?? []).map((op) => <option key={op.id} value={op.id}>{op.name} ({op.email})</option>)}
-                    </select>
+                  <p className="text-sm font-semibold text-gray-900">Review, assignment, and reassignment</p>
+                  <p className="mt-1 text-xs text-gray-500">
+                    Backend enforces workflow rules. Approve/reject is only for pending/requested requests. Assignment is allowed for pending/approved requests; reassignment is only for assigned requests and only to an active operator.
+                  </p>
+
+                  {canApprove && (
+                    <div className="mt-3 rounded-xl border border-green-200 bg-green-50 p-4">
+                      <p className="text-sm font-semibold text-green-900">Approve request</p>
+                      <p className="mt-1 text-xs text-green-800">Optionally select an active operator below to approve and assign in one step.</p>
+                      <button type="button" onClick={() => void handleApprove()} disabled={busy}
+                        className={`mt-3 ${PRIMARY_BUTTON}`}>
+                        {actionBusy === "approve" ? "Approving..." : (operatorId ? "Approve and assign" : "Approve request")}
+                      </button>
+                    </div>
                   )}
-                  <div className="mt-3 flex flex-wrap gap-2">
-                    {showAssign && <button type="button" onClick={() => void handleAssign()} disabled={!operatorId || busy}
-                      className={PRIMARY_BUTTON}>{actionBusy === "assign" ? "Assigning..." : "Assign operator"}</button>}
-                    {showReassign && <button type="button" onClick={() => void handleReassign()} disabled={!operatorId || busy}
-                      className="rounded-lg bg-blue-700 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-800 disabled:cursor-not-allowed disabled:opacity-60">{actionBusy === "reassign" ? "Reassigning..." : "Reassign operator"}</button>}
-                    {!canAssign && <p className="text-xs text-gray-500">Assignment is only available for PENDING/ASSIGNED requests.</p>}
+
+                  {canReject && (
+                    <div className="mt-3 rounded-xl border border-red-200 bg-red-50 p-4">
+                      <p className="text-sm font-semibold text-red-900">Reject request</p>
+                      <p className="mt-1 text-xs text-red-800">A rejection reason is required. Rejection is blocked after collection/payment by backend rules.</p>
+                      <label htmlFor="admin-reject-reason" className="mt-3 mb-1 block text-xs font-medium text-red-900">Rejection reason</label>
+                      <textarea id="admin-reject-reason" value={rejectReason} onChange={(e) => setRejectReason(e.target.value)} rows={3} maxLength={1000} disabled={busy}
+                        className="w-full rounded-lg border border-red-200 bg-white px-3 py-2 text-sm text-gray-900 outline-none focus:border-red-500 focus:ring-2 focus:ring-red-100 disabled:bg-gray-50"
+                        placeholder="Explain why this request is being rejected..." />
+                      <button type="button" onClick={() => void handleReject()} disabled={busy || rejectReason.trim().length < 5}
+                        className="mt-3 rounded-lg bg-red-700 px-4 py-2 text-sm font-semibold text-white hover:bg-red-800 disabled:cursor-not-allowed disabled:opacity-60">
+                        {actionBusy === "reject" ? "Rejecting..." : "Reject request"}
+                      </button>
+                    </div>
+                  )}
+
+                  <div className="mt-4">
+                    <label htmlFor="admin-operator-select" className="mb-1 block text-sm font-medium text-gray-700">Active operator</label>
+                    {operatorsError ? <p className="mt-2 text-sm text-red-600">{operatorsError}</p> : (
+                      <select id="admin-operator-select" value={operatorId} onChange={(e) => setOperatorId(e.target.value)} disabled={(!canAssign && !canApprove) || busy}
+                        className="mt-1 w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm text-gray-900 disabled:bg-gray-50">
+                        <option value="">Select operator</option>
+                        {(operators ?? []).map((op) => <option key={op.id} value={op.id}>{op.name} ({op.email})</option>)}
+                      </select>
+                    )}
+                    {!operatorsError && (operators?.length ?? 0) === 0 && <p className="mt-2 text-xs text-gray-500">No active operators available.</p>}
+                    <div className="mt-3 flex flex-wrap gap-2">
+                      {showAssign && <button type="button" onClick={() => void handleAssign()} disabled={!operatorId || busy}
+                        className={PRIMARY_BUTTON}>{actionBusy === "assign" ? "Assigning..." : "Assign operator"}</button>}
+                      {showReassign && <button type="button" onClick={() => void handleReassign()} disabled={!operatorId || busy}
+                        className="rounded-lg bg-blue-700 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-800 disabled:cursor-not-allowed disabled:opacity-60">{actionBusy === "reassign" ? "Reassigning..." : "Reassign operator"}</button>}
+                      {!canAssign && !canApprove && <p className="text-xs text-gray-500">Assignment/reassignment is not available in this request state.</p>}
+                    </div>
                   </div>
                 </div>
 

@@ -7,7 +7,7 @@ import type {
   StatusCount,
 } from "./customer-api";
 
-export type OperatorUpdatableStatus = "IN_PROGRESS" | "COLLECTED";
+export type OperatorUpdatableStatus = "SCHEDULED" | "IN_PROGRESS" | "COLLECTED";
 
 export interface OperatorCustomerSummary {
   id: string;
@@ -105,13 +105,49 @@ export const updateOperatorAssignmentStatus = async (
   return response.data;
 };
 
+export interface CollectedWeightInput {
+  wasteCategory: string;
+  actualCollectedWeight: number;
+  collectionNotes?: string;
+}
+
+export interface RecordCollectedWeightsPayload {
+  items: CollectedWeightInput[];
+  actualWasteRecordedAt?: string;
+  collectionProofImageUrl?: string | null;
+  markCollected?: boolean;
+}
+
 export const recordOperatorCollectedWeights = async (
   call: OperatorApiCall,
   id: string,
-  items: Array<{ wasteCategory: string; actualCollectedWeight: number; collectionNotes?: string }>,
+  payload: RecordCollectedWeightsPayload,
 ): Promise<OperatorAssignment> => {
   const response = await call<ApiEnvelope<OperatorAssignment>>(
     `/operator/collection-requests/${encodeURIComponent(id)}/collected-weights`,
+    {
+      method: "POST",
+      body: JSON.stringify(payload),
+    },
+  );
+  return response.data;
+};
+
+export interface ProcessItemInput {
+  wasteCategory: string;
+  recyclableQuantity: number;
+  nonRecyclableQuantity: number;
+  processingNotes?: string;
+  recyclingCenterName?: string;
+}
+
+export const processOperatorRequestItems = async (
+  call: OperatorApiCall,
+  id: string,
+  items: ProcessItemInput[],
+): Promise<OperatorAssignment> => {
+  const response = await call<ApiEnvelope<OperatorAssignment>>(
+    `/operator/collection-requests/${encodeURIComponent(id)}/process-items`,
     {
       method: "POST",
       body: JSON.stringify({ items }),
@@ -146,6 +182,19 @@ export const getOperatorAnalytics = async (
 ): Promise<OperatorAnalytics> => {
   const response = await call<ApiEnvelope<OperatorAnalytics>>(
     "/operator/analytics",
+  );
+  return response.data;
+};
+
+
+export const scheduleOperatorAssignment = async (
+  call: OperatorApiCall,
+  requestId: string,
+  input: { confirmedPickupDate: string; confirmedPickupTime: string; notes?: string },
+): Promise<OperatorAssignment> => {
+  const response = await call<ApiEnvelope<OperatorAssignment>>(
+    `/operator/collection-requests/${encodeURIComponent(requestId)}/schedule`,
+    { method: "POST", body: JSON.stringify(input) },
   );
   return response.data;
 };
