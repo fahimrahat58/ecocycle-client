@@ -1,10 +1,9 @@
 "use client";
 
-import { useCallback, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import Link from "next/link";
-import { useCustomerApi } from "@/hooks/use-customer-api";
-import { useCustomerResource } from "@/hooks/use-customer-resource";
-import { listActiveCategories, type ActiveCategory } from "@/lib/customer-api";
+import { apiRequest } from "@/lib/api";
+import type { ActiveCategory, CategoryListData, ApiEnvelope } from "@/lib/customer-api";
 import { EmptyState, ErrorState, LoadingState } from "@/components/customer/feedback";
 import { Icons } from "@/components/ui/icons";
 
@@ -16,25 +15,49 @@ function safeImage(url?: string) {
   try { const parsed = new URL(url); return parsed.protocol === "http:" || parsed.protocol === "https:" ? parsed.href : null; } catch { return null; }
 }
 
+type LoadState = { status: "loading" | "ready" | "error"; data: ActiveCategory[]; error: string };
+const initial: LoadState = { status: "loading", data: [], error: "" };
+
 export default function WasteCategoriesPage(): ReactNode {
-  const { call } = useCustomerApi();
+  const [state, setState] = useState<LoadState>(initial);
   const [page, setPage] = useState(1);
   const [searchInput, setSearchInput] = useState("");
   const [search, setSearch] = useState("");
+  const [reload, setReload] = useState(0);
 
-  const loadCategories = useCallback(async () => listActiveCategories(call), [call]);
-  const { state, refetch } = useCustomerResource<ActiveCategory[]>(`active-categories:all`, loadCategories);
+  useEffect(() => {
+    let cancelled = false;
+    const run = async () => {
+      try {
+        const first = await apiRequest<ApiEnvelope<CategoryListData>>("/categories/active?page=1&limit=100");
+        const cats = [...(first.data?.categories ?? [])];
+        const totalPages = first.data?.pagination?.totalPages ?? 1;
+        for (let p = 2; p <= totalPages; p++) {
+          const next = await apiRequest<ApiEnvelope<CategoryListData>>(`/categories/active?page=${p}&limit=100`);
+          cats.push(...(next.data?.categories ?? []));
+        }
+        if (!cancelled) setState({ status: "ready", data: cats, error: "" });
+      } catch (e) {
+        if (!cancelled) setState({ status: "error", data: [], error: e instanceof Error ? e.message : "Unable to load categories." });
+      }
+    };
+    void run();
+    return () => { cancelled = true; };
+  }, [reload]);
 
-  const all = useMemo(() => (state.status === "success" ? state.data ?? [] : []), [state]);
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    if (!q) return all;
-    return all.filter((c) => c.name.toLowerCase().includes(q) || c.description?.toLowerCase().includes(q) || c.acceptedWaste?.some((w) => w.toLowerCase().includes(q)));
-  }, [all, search]);
+    if (!q) return state.data;
+    return state.data.filter((c) => c.name.toLowerCase().includes(q) || c.description?.toLowerCase().includes(q) || c.acceptedWaste?.some((w) => w.toLowerCase().includes(q)));
+  }, [state.data, search]);
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const safePage = Math.min(page, totalPages);
   const categories = filtered.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
+
+  const onSearch = () => { setPage(1); setSearch(searchInput.trim()); };
+  const onClear = () => { setSearchInput(""); setSearch(""); setPage(1); };
+  const doRetry = () => { setState(initial); setReload((v) => v + 1); };
 
   return (
     <main className="flex-1 bg-[var(--background)]">
@@ -46,7 +69,7 @@ export default function WasteCategoriesPage(): ReactNode {
             Browse active waste categories configured by EcoCycle. Pricing shown is the rate per unit used when calculating collection fees.
           </p>
 
-          <form className="mt-8 flex max-w-2xl flex-col gap-3 sm:flex-row" onSubmit={(e) => { e.preventDefault(); setPage(1); setSearch(searchInput.trim()); }}>
+          <form className="mt-8 flex max-w-2xl flex-col gap-3 sm:flex-row" onSubmit={(e) => { e.preventDefault(); onSearch(); }}>
             <label htmlFor="category-search" className="sr-only">Search categories</label>
             <div className="relative flex-1">
               <span className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-gray-400"><Icons.search size={18} /></span>
@@ -54,7 +77,7 @@ export default function WasteCategoriesPage(): ReactNode {
                 className="w-full rounded-xl border border-gray-300 bg-white py-3 pl-11 pr-4 text-sm text-gray-900 outline-none focus:border-[var(--primary)] focus:ring-4 focus:ring-[var(--ring)]" />
             </div>
             <button type="submit" className="rounded-xl bg-[var(--primary)] px-5 py-3 text-sm font-semibold text-white hover:bg-[var(--primary-hover)]">Search</button>
-            {search && <button type="button" onClick={() => { setSearchInput(""); setSearch(""); setPage(1); }} className="rounded-xl border border-[var(--border)] bg-white px-5 py-3 text-sm font-semibold text-gray-700 hover:bg-[var(--surface-muted)]">Clear</button>}
+            {search && <button type="button" onClick={onClear} className="rounded-xl border border-[var(--border)] bg-white px-5 py-3 text-sm font-semibold text-gray-700 hover:bg-[var(--surface-muted)]">Clear</button>}
           </form>
         </div>
       </section>
@@ -62,16 +85,16 @@ export default function WasteCategoriesPage(): ReactNode {
       <section className="py-12 sm:py-16">
         <div className="eco-container">
           {state.status === "loading" && <LoadingState label="Loading waste categories..." />}
-          {state.status === "error" && <ErrorState message={state.error ?? "Unable to load categories."} onRetry={() => void refetch()} />}
-          {state.status === "success" && categories.length === 0 && (
+          {state.status === "error" && <ErrorState message={state.error} onRetry={doRetry} />}
+          {state.status === "ready" && categories.length === 0 && (
             <EmptyState
               title={search ? "No categories match your search" : "No active categories yet"}
               description={search ? "Try a different name, or clear the search to see all active categories." : "Categories will appear here once an administrator adds them."}
-              action={search ? <button type="button" onClick={() => { setSearchInput(""); setSearch(""); setPage(1); }} className="rounded-lg border border-[var(--border)] bg-white px-4 py-2.5 text-sm font-semibold text-gray-700 hover:bg-[var(--surface-muted)]">Clear search</button> : <Link href="/services" className="rounded-lg bg-[var(--primary)] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[var(--primary-hover)]">Explore services</Link>}
+              action={search ? <button type="button" onClick={onClear} className="rounded-lg border border-[var(--border)] bg-white px-4 py-2.5 text-sm font-semibold text-gray-700 hover:bg-[var(--surface-muted)]">Clear search</button> : <Link href="/services" className="rounded-lg bg-[var(--primary)] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[var(--primary-hover)]">Explore services</Link>}
             />
           )}
 
-          {state.status === "success" && categories.length > 0 && (
+          {state.status === "ready" && categories.length > 0 && (
             <>
               <div className="mb-6 flex items-center justify-between gap-4">
                 <p className="text-sm text-[var(--muted)]">Showing <span className="font-semibold text-[var(--foreground)]">{categories.length}</span> of {filtered.length} {search ? `result${filtered.length === 1 ? "" : "s"} for "${search}"` : "active categories"}</p>

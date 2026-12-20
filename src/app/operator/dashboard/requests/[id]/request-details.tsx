@@ -512,7 +512,7 @@ export default function OperatorRequestDetails({ requestId }: RequestDetailsProp
       actions={
         <Link
           href="/operator/dashboard/requests"
-          className="rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-50"
+          className="rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-semibold text-gray-700 hover:bg-[var(--surface-muted)]"
         >
           Back to assignments
         </Link>
@@ -537,15 +537,15 @@ export default function OperatorRequestDetails({ requestId }: RequestDetailsProp
             </div>
           )}
 
-          <section className="rounded-2xl border border-gray-200 bg-white p-6 shadow-sm">
+          <section className="rounded-2xl border border-[var(--border)] bg-white p-6 shadow-sm">
             <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
               <div>
-                <p className="text-sm text-gray-500">Request ID</p>
+                <p className="text-sm text-[var(--muted)]">Request ID</p>
                 <p className="font-mono text-sm text-gray-700">{request.id}</p>
-                <h2 className="mt-3 text-2xl font-bold text-gray-900">
+                <h2 className="mt-3 text-2xl font-bold text-[var(--foreground)]">
                   {request.wasteCategory?.name || "Unknown category"}
                 </h2>
-                <p className="mt-1 text-gray-600">
+                <p className="mt-1 text-[var(--muted)]">
                   Requested {formatAmount(request.quantity)} {request.unit}
                   {items.length > 1 ? ` (+${items.length - 1} more)` : ""}
                 </p>
@@ -563,8 +563,8 @@ export default function OperatorRequestDetails({ requestId }: RequestDetailsProp
             </div>
 
             {action && (
-              <div className="mt-6 border-t border-gray-100 pt-5">
-                <p className="text-sm text-gray-600">
+              <div className="mt-6 border-t border-[var(--border)] pt-5">
+                <p className="text-sm text-[var(--muted)]">
                   {action.nextStatus === "IN_PROGRESS"
                     ? "Start collection when you have reached the pickup location and begun the work."
                     : "Mark as collected when the waste has been physically collected from the customer."}
@@ -598,38 +598,38 @@ export default function OperatorRequestDetails({ requestId }: RequestDetailsProp
           </section>
 
           <div className="grid gap-6 lg:grid-cols-2">
-            <section className="rounded-2xl border border-gray-200 bg-white p-6 shadow-sm">
-              <h3 className="text-lg font-semibold text-gray-900">Pickup details</h3>
+            <section className="rounded-2xl border border-[var(--border)] bg-white p-6 shadow-sm">
+              <h3 className="text-lg font-semibold text-[var(--foreground)]">Pickup details</h3>
               <dl className="mt-4 space-y-4">
                 <div>
-                  <dt className="text-sm text-gray-500">Customer</dt>
-                  <dd className="font-medium text-gray-900">{request.customer?.name || "Customer"}</dd>
+                  <dt className="text-sm text-[var(--muted)]">Customer</dt>
+                  <dd className="font-medium text-[var(--foreground)]">{request.customer?.name || "Customer"}</dd>
                 </div>
                 <div>
-                  <dt className="text-sm text-gray-500">Pickup address</dt>
-                  <dd className="font-medium text-gray-900">{request.pickupAddress}</dd>
+                  <dt className="text-sm text-[var(--muted)]">Pickup address</dt>
+                  <dd className="font-medium text-[var(--foreground)]">{request.pickupAddress}</dd>
                 </div>
                 <div>
-                  <dt className="text-sm text-gray-500">Preferred pickup slot</dt>
-                  <dd className="font-medium text-gray-900">
+                  <dt className="text-sm text-[var(--muted)]">Preferred pickup slot</dt>
+                  <dd className="font-medium text-[var(--foreground)]">
                     {formatDate(request.preferredPickupDate)} / {request.preferredPickupTime}
                   </dd>
                 </div>
                 <div>
-                  <dt className="text-sm text-gray-500">Confirmed pickup slot</dt>
-                  <dd className="font-medium text-gray-900">
+                  <dt className="text-sm text-[var(--muted)]">Confirmed pickup slot</dt>
+                  <dd className="font-medium text-[var(--foreground)]">
                     {request.confirmedPickupDate
                       ? `${formatDate(request.confirmedPickupDate)} / ${request.confirmedPickupTime || "-"}`
                       : "Not scheduled yet"}
                   </dd>
                 </div>
                 <div>
-                  <dt className="text-sm text-gray-500">Actual waste recorded at</dt>
-                  <dd className="font-medium text-gray-900">{request.actualWasteRecordedAt ? formatDate(request.actualWasteRecordedAt) : "Not recorded"}</dd>
+                  <dt className="text-sm text-[var(--muted)]">Actual waste recorded at</dt>
+                  <dd className="font-medium text-[var(--foreground)]">{request.actualWasteRecordedAt ? formatDate(request.actualWasteRecordedAt) : "Not recorded"}</dd>
                 </div>
                 {request.collectionProofImageUrl && (
                   <div>
-                    <dt className="text-sm text-gray-500">Collection proof</dt>
+                    <dt className="text-sm text-[var(--muted)]">Collection proof</dt>
                     <dd>
                       <a href={request.collectionProofImageUrl} target="_blank" rel="noreferrer" className="font-medium text-green-700 hover:underline">View proof</a>
                     </dd>
@@ -637,27 +637,27 @@ export default function OperatorRequestDetails({ requestId }: RequestDetailsProp
                 )}
                 {request.serviceArea?.name && (
                   <div>
-                    <dt className="text-sm text-gray-500">Service area</dt>
-                    <dd className="font-medium text-gray-900">{request.serviceArea.name}</dd>
+                    <dt className="text-sm text-[var(--muted)]">Service area</dt>
+                    <dd className="font-medium text-[var(--foreground)]">{request.serviceArea.name}</dd>
                   </div>
                 )}
               </dl>
             </section>
 
-            <section className="rounded-2xl border border-gray-200 bg-white p-6 shadow-sm">
-              <h3 className="text-lg font-semibold text-gray-900">Waste details</h3>
+            <section className="rounded-2xl border border-[var(--border)] bg-white p-6 shadow-sm">
+              <h3 className="text-lg font-semibold text-[var(--foreground)]">Waste details</h3>
               <dl className="mt-4 space-y-4">
                 <div>
-                  <dt className="text-sm text-gray-500">Requested quantity</dt>
-                  <dd className="font-medium text-gray-900">{formatAmount(request.quantity)} {request.unit}</dd>
+                  <dt className="text-sm text-[var(--muted)]">Requested quantity</dt>
+                  <dd className="font-medium text-[var(--foreground)]">{formatAmount(request.quantity)} {request.unit}</dd>
                 </div>
                 <div>
-                  <dt className="text-sm text-gray-500">Waste details</dt>
+                  <dt className="text-sm text-[var(--muted)]">Waste details</dt>
                   <dd className="whitespace-pre-wrap text-gray-700">{request.wasteDetails}</dd>
                 </div>
                 {request.additionalNotes && (
                   <div>
-                    <dt className="text-sm text-gray-500">Additional notes</dt>
+                    <dt className="text-sm text-[var(--muted)]">Additional notes</dt>
                     <dd className="whitespace-pre-wrap text-gray-700">{request.additionalNotes}</dd>
                   </div>
                 )}
@@ -666,9 +666,9 @@ export default function OperatorRequestDetails({ requestId }: RequestDetailsProp
           </div>
 
           {canSchedule && (
-            <section className="rounded-2xl border border-gray-200 bg-white p-6 shadow-sm">
-              <h3 className="text-lg font-semibold text-gray-900">Pickup schedule</h3>
-              <p className="mt-2 text-sm text-gray-600">
+            <section className="rounded-2xl border border-[var(--border)] bg-white p-6 shadow-sm">
+              <h3 className="text-lg font-semibold text-[var(--foreground)]">Pickup schedule</h3>
+              <p className="mt-2 text-sm text-[var(--muted)]">
                 Confirm the actual pickup date and time. This saves a real schedule (backend workflow) and notifies the customer.
               </p>
               <div className="mt-4 grid gap-4 sm:grid-cols-2">
@@ -680,7 +680,7 @@ export default function OperatorRequestDetails({ requestId }: RequestDetailsProp
                     value={effectiveScheduleDate}
                     onChange={(e) => { setScheduleTouched(true); setScheduleDate(e.target.value); }}
                     disabled={busy}
-                    className="w-full rounded-lg border border-gray-300 px-4 py-2.5 text-sm text-gray-900 outline-none focus:border-green-600 focus:ring-2 focus:ring-green-100 disabled:bg-gray-100"
+                    className="w-full rounded-lg border border-gray-300 px-4 py-2.5 text-sm text-[var(--foreground)] outline-none focus:border-green-600 focus:ring-2 focus:ring-green-100 disabled:bg-gray-100"
                   />
                 </div>
                 <div>
@@ -691,7 +691,7 @@ export default function OperatorRequestDetails({ requestId }: RequestDetailsProp
                     value={effectiveScheduleTime}
                     onChange={(e) => { setScheduleTouched(true); setScheduleTime(e.target.value); }}
                     disabled={busy}
-                    className="w-full rounded-lg border border-gray-300 px-4 py-2.5 text-sm text-gray-900 outline-none focus:border-green-600 focus:ring-2 focus:ring-green-100 disabled:bg-gray-100"
+                    className="w-full rounded-lg border border-gray-300 px-4 py-2.5 text-sm text-[var(--foreground)] outline-none focus:border-green-600 focus:ring-2 focus:ring-green-100 disabled:bg-gray-100"
                   />
                 </div>
               </div>
@@ -705,7 +705,7 @@ export default function OperatorRequestDetails({ requestId }: RequestDetailsProp
                   onChange={(e) => setScheduleNotes(e.target.value)}
                   disabled={busy}
                   placeholder="Optional note for this schedule"
-                  className="w-full rounded-lg border border-gray-300 px-4 py-2.5 text-sm text-gray-900 outline-none focus:border-green-600 focus:ring-2 focus:ring-green-100 disabled:bg-gray-100"
+                  className="w-full rounded-lg border border-gray-300 px-4 py-2.5 text-sm text-[var(--foreground)] outline-none focus:border-green-600 focus:ring-2 focus:ring-green-100 disabled:bg-gray-100"
                 />
               </div>
               <button
@@ -719,20 +719,20 @@ export default function OperatorRequestDetails({ requestId }: RequestDetailsProp
             </section>
           )}
 
-          <section className="rounded-2xl border border-gray-200 bg-white p-6 shadow-sm">
-            <h3 className="text-lg font-semibold text-gray-900">Requested categories</h3>
+          <section className="rounded-2xl border border-[var(--border)] bg-white p-6 shadow-sm">
+            <h3 className="text-lg font-semibold text-[var(--foreground)]">Requested categories</h3>
             {items.length === 0 ? (
-              <p className="mt-4 text-sm text-gray-600">No item details are available for this request.</p>
+              <p className="mt-4 text-sm text-[var(--muted)]">No item details are available for this request.</p>
             ) : (
               <div className="mt-4 space-y-4">
                 {items.map((item, index) => (
-                  <div key={getCategoryId(item) || `${getCategoryLabel(item)}-${index}`} className="rounded-xl border border-gray-100 bg-gray-50 p-4">
+                  <div key={getCategoryId(item) || `${getCategoryLabel(item)}-${index}`} className="rounded-xl border border-[var(--border)] bg-[var(--surface-muted)] p-4">
                     <div className="flex flex-wrap items-start justify-between gap-3">
                       <div>
-                        <p className="font-medium text-gray-900">{getCategoryLabel(item)}</p>
-                        <p className="mt-1 text-sm text-gray-600">Requested: {formatAmount(item.quantity)} {item.unit}</p>
+                        <p className="font-medium text-[var(--foreground)]">{getCategoryLabel(item)}</p>
+                        <p className="mt-1 text-sm text-[var(--muted)]">Requested: {formatAmount(item.quantity)} {item.unit}</p>
                         {typeof item.wasteCategory?.pricePerUnit === "number" && (
-                          <p className="mt-1 text-xs text-gray-500">Saved unit price: {formatAmount(item.wasteCategory.pricePerUnit)} per {item.unit}</p>
+                          <p className="mt-1 text-xs text-[var(--muted)]">Saved unit price: {formatAmount(item.wasteCategory.pricePerUnit)} per {item.unit}</p>
                         )}
                       </div>
                       <StatusBadge
@@ -741,14 +741,14 @@ export default function OperatorRequestDetails({ requestId }: RequestDetailsProp
                       />
                     </div>
                     <dl className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                      <div><dt className="text-sm text-gray-500">Actual collected</dt><dd className="font-medium text-gray-900">{formatWeight(item.actualCollectedWeight, item.unit)}</dd></div>
-                      <div><dt className="text-sm text-gray-500">Recyclable</dt><dd className="font-medium text-gray-900">{formatWeight(item.recyclableQuantity, item.unit)}</dd></div>
-                      <div><dt className="text-sm text-gray-500">Non-recyclable</dt><dd className="font-medium text-gray-900">{formatWeight(item.nonRecyclableQuantity, item.unit)}</dd></div>
-                      <div><dt className="text-sm text-gray-500">Processed at</dt><dd className="font-medium text-gray-900">{item.processedAt ? formatDate(item.processedAt) : "-"}</dd></div>
+                      <div><dt className="text-sm text-[var(--muted)]">Actual collected</dt><dd className="font-medium text-[var(--foreground)]">{formatWeight(item.actualCollectedWeight, item.unit)}</dd></div>
+                      <div><dt className="text-sm text-[var(--muted)]">Recyclable</dt><dd className="font-medium text-[var(--foreground)]">{formatWeight(item.recyclableQuantity, item.unit)}</dd></div>
+                      <div><dt className="text-sm text-[var(--muted)]">Non-recyclable</dt><dd className="font-medium text-[var(--foreground)]">{formatWeight(item.nonRecyclableQuantity, item.unit)}</dd></div>
+                      <div><dt className="text-sm text-[var(--muted)]">Processed at</dt><dd className="font-medium text-[var(--foreground)]">{item.processedAt ? formatDate(item.processedAt) : "-"}</dd></div>
                     </dl>
-                    {item.collectionNotes && <p className="mt-3 text-sm text-gray-600">Collection notes: {item.collectionNotes}</p>}
-                    {item.processingNotes && <p className="mt-2 text-sm text-gray-600">Processing notes: {item.processingNotes}</p>}
-                    {item.recyclingCenterName && <p className="mt-2 text-sm text-gray-600">Recycling center: {item.recyclingCenterName}</p>}
+                    {item.collectionNotes && <p className="mt-3 text-sm text-[var(--muted)]">Collection notes: {item.collectionNotes}</p>}
+                    {item.processingNotes && <p className="mt-2 text-sm text-[var(--muted)]">Processing notes: {item.processingNotes}</p>}
+                    {item.recyclingCenterName && <p className="mt-2 text-sm text-[var(--muted)]">Recycling center: {item.recyclingCenterName}</p>}
                   </div>
                 ))}
               </div>
@@ -756,9 +756,9 @@ export default function OperatorRequestDetails({ requestId }: RequestDetailsProp
           </section>
 
           {canRecordWeights && (
-            <section className="rounded-2xl border border-gray-200 bg-white p-6 shadow-sm">
-              <h3 className="text-lg font-semibold text-gray-900">Record collected weights</h3>
-              <p className="mt-2 text-sm text-gray-600">
+            <section className="rounded-2xl border border-[var(--border)] bg-white p-6 shadow-sm">
+              <h3 className="text-lg font-semibold text-[var(--foreground)]">Record collected weights</h3>
+              <p className="mt-2 text-sm text-[var(--muted)]">
                 Enter the actual collected weight for each category. Saved weights cannot be changed after that category is processed.
               </p>
 
@@ -771,7 +771,7 @@ export default function OperatorRequestDetails({ requestId }: RequestDetailsProp
                     value={collectionDate}
                     onChange={(e) => setCollectionDate(e.target.value)}
                     disabled={busy}
-                    className="w-full rounded-lg border border-gray-300 px-4 py-2.5 text-sm text-gray-900 outline-none focus:border-green-600 focus:ring-2 focus:ring-green-100 disabled:bg-gray-100"
+                    className="w-full rounded-lg border border-gray-300 px-4 py-2.5 text-sm text-[var(--foreground)] outline-none focus:border-green-600 focus:ring-2 focus:ring-green-100 disabled:bg-gray-100"
                   />
                 </div>
                 <div>
@@ -789,17 +789,17 @@ export default function OperatorRequestDetails({ requestId }: RequestDetailsProp
                       type="button"
                       onClick={() => void handleUploadProof()}
                       disabled={busy || !proofFile}
-                      className="rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-60"
+                      className="rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-semibold text-gray-700 hover:bg-[var(--surface-muted)] disabled:cursor-not-allowed disabled:opacity-60"
                     >
                       {uploadingProof ? "Uploading proof..." : "Upload proof"}
                     </button>
-                    {proofFile && <span className="text-xs text-gray-500">{proofFile.name}</span>}
+                    {proofFile && <span className="text-xs text-[var(--muted)]">{proofFile.name}</span>}
                   </div>
                 </div>
               </div>
 
               {(proofUrl || request.collectionProofImageUrl) && (
-                <p className="mt-3 text-sm text-gray-600">
+                <p className="mt-3 text-sm text-[var(--muted)]">
                   Proof: {" "}
                   <a
                     href={(proofUrl || request.collectionProofImageUrl) ?? "#"}
@@ -814,7 +814,7 @@ export default function OperatorRequestDetails({ requestId }: RequestDetailsProp
               )}
 
               {recordableItems.length === 0 ? (
-                <p className="mt-4 rounded-xl bg-gray-50 px-4 py-3 text-sm text-gray-700">
+                <p className="mt-4 rounded-xl bg-[var(--surface-muted)] px-4 py-3 text-sm text-gray-700">
                   All categories in this request have already been processed.
                 </p>
               ) : (
@@ -825,9 +825,9 @@ export default function OperatorRequestDetails({ requestId }: RequestDetailsProp
                     const weightId = `collected-weight-${categoryId}`;
                     const notesId = `collection-notes-${categoryId}`;
                     return (
-                      <div key={categoryId} className="rounded-xl border border-gray-100 bg-gray-50 p-4">
-                        <p className="font-medium text-gray-900">{getCategoryLabel(item)}</p>
-                        <p className="mt-1 text-sm text-gray-600">Requested: {formatAmount(item.quantity)} {item.unit}</p>
+                      <div key={categoryId} className="rounded-xl border border-[var(--border)] bg-[var(--surface-muted)] p-4">
+                        <p className="font-medium text-[var(--foreground)]">{getCategoryLabel(item)}</p>
+                        <p className="mt-1 text-sm text-[var(--muted)]">Requested: {formatAmount(item.quantity)} {item.unit}</p>
                         <div className="mt-4 grid gap-4 sm:grid-cols-2">
                           <div>
                             <label htmlFor={weightId} className="mb-1 block text-sm font-medium text-gray-700">Actual collected weight ({item.unit})</label>
@@ -840,7 +840,7 @@ export default function OperatorRequestDetails({ requestId }: RequestDetailsProp
                               value={draft.actualCollectedWeight}
                               onChange={(event) => setWeightDraft(categoryId, { actualCollectedWeight: event.target.value })}
                               disabled={busy}
-                              className="w-full rounded-lg border border-gray-300 px-4 py-2.5 text-sm text-gray-900 outline-none focus:border-green-600 focus:ring-2 focus:ring-green-100 disabled:bg-gray-100"
+                              className="w-full rounded-lg border border-gray-300 px-4 py-2.5 text-sm text-[var(--foreground)] outline-none focus:border-green-600 focus:ring-2 focus:ring-green-100 disabled:bg-gray-100"
                             />
                           </div>
                           <div>
@@ -852,7 +852,7 @@ export default function OperatorRequestDetails({ requestId }: RequestDetailsProp
                               value={draft.collectionNotes}
                               onChange={(event) => setWeightDraft(categoryId, { collectionNotes: event.target.value })}
                               disabled={busy}
-                              className="w-full rounded-lg border border-gray-300 px-4 py-2.5 text-sm text-gray-900 outline-none focus:border-green-600 focus:ring-2 focus:ring-green-100 disabled:bg-gray-100"
+                              className="w-full rounded-lg border border-gray-300 px-4 py-2.5 text-sm text-[var(--foreground)] outline-none focus:border-green-600 focus:ring-2 focus:ring-green-100 disabled:bg-gray-100"
                             />
                           </div>
                         </div>
@@ -873,36 +873,36 @@ export default function OperatorRequestDetails({ requestId }: RequestDetailsProp
             </section>
           )}
 
-          <section className="rounded-2xl border border-gray-200 bg-white p-6 shadow-sm">
-            <h3 className="text-lg font-semibold text-gray-900">Fee and payment status</h3>
+          <section className="rounded-2xl border border-[var(--border)] bg-white p-6 shadow-sm">
+            <h3 className="text-lg font-semibold text-[var(--foreground)]">Fee and payment status</h3>
             <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-              <div className="rounded-xl bg-gray-50 p-4">
-                <p className="text-sm text-gray-500">Estimated amount</p>
-                <p className="mt-1 text-lg font-semibold text-gray-900">{formatAmount(request.estimatedAmount)}</p>
+              <div className="rounded-xl bg-[var(--surface-muted)] p-4">
+                <p className="text-sm text-[var(--muted)]">Estimated amount</p>
+                <p className="mt-1 text-lg font-semibold text-[var(--foreground)]">{formatAmount(request.estimatedAmount)}</p>
               </div>
-              <div className="rounded-xl bg-gray-50 p-4">
-                <p className="text-sm text-gray-500">Final fee</p>
-                <p className="mt-1 text-lg font-semibold text-gray-900">{formatAmount(request.finalAmount ?? request.feeCalculation?.totalAmount ?? null)}</p>
+              <div className="rounded-xl bg-[var(--surface-muted)] p-4">
+                <p className="text-sm text-[var(--muted)]">Final fee</p>
+                <p className="mt-1 text-lg font-semibold text-[var(--foreground)]">{formatAmount(request.finalAmount ?? request.feeCalculation?.totalAmount ?? null)}</p>
               </div>
-              <div className="rounded-xl bg-gray-50 p-4">
-                <p className="text-sm text-gray-500">Request status</p>
-                <p className="mt-1 text-sm font-semibold text-gray-900">{formatCollectionStatus(request.collectionStatus)}</p>
+              <div className="rounded-xl bg-[var(--surface-muted)] p-4">
+                <p className="text-sm text-[var(--muted)]">Request status</p>
+                <p className="mt-1 text-sm font-semibold text-[var(--foreground)]">{formatCollectionStatus(request.collectionStatus)}</p>
               </div>
-              <div className="rounded-xl bg-gray-50 p-4">
-                <p className="text-sm text-gray-500">Payment status</p>
-                <p className="mt-1 text-sm font-semibold text-gray-900">{formatPaymentStatus(request.paymentStatus)}</p>
+              <div className="rounded-xl bg-[var(--surface-muted)] p-4">
+                <p className="text-sm text-[var(--muted)]">Payment status</p>
+                <p className="mt-1 text-sm font-semibold text-[var(--foreground)]">{formatPaymentStatus(request.paymentStatus)}</p>
               </div>
             </div>
 
             {request.feeCalculation && (
               <>
-                <p className="mt-4 text-sm text-gray-600">
+                <p className="mt-4 text-sm text-[var(--muted)]">
                   Final fee is calculated by admin from actual collected weights and saved category pricing.
                 </p>
                 <div className="mt-4 overflow-x-auto">
                   <table className="min-w-full text-sm">
                     <thead>
-                      <tr className="border-b border-gray-200 text-left text-gray-500">
+                      <tr className="border-b border-[var(--border)] text-left text-[var(--muted)]">
                         <th className="py-2 pr-4 font-medium">Category</th>
                         <th className="py-2 pr-4 font-medium">Collected</th>
                         <th className="py-2 pr-4 font-medium">Price/unit</th>
@@ -911,7 +911,7 @@ export default function OperatorRequestDetails({ requestId }: RequestDetailsProp
                     </thead>
                     <tbody>
                       {request.feeCalculation.lineItems.map((line) => (
-                        <tr key={line.wasteCategoryId} className="border-b border-gray-100 text-gray-700">
+                        <tr key={line.wasteCategoryId} className="border-b border-[var(--border)] text-gray-700">
                           <td className="py-2 pr-4">{line.categoryName}</td>
                           <td className="py-2 pr-4">{formatAmount(line.actualCollectedWeight)} {line.unit}</td>
                           <td className="py-2 pr-4">{formatAmount(line.pricePerUnit)}</td>
@@ -921,7 +921,7 @@ export default function OperatorRequestDetails({ requestId }: RequestDetailsProp
                     </tbody>
                   </table>
                 </div>
-                <p className="mt-4 text-base font-semibold text-gray-900">
+                <p className="mt-4 text-base font-semibold text-[var(--foreground)]">
                   Total: {formatAmount(request.feeCalculation.totalAmount)} {request.feeCalculation.currency}
                 </p>
               </>
@@ -934,14 +934,14 @@ export default function OperatorRequestDetails({ requestId }: RequestDetailsProp
             )}
           </section>
 
-          <section className="rounded-2xl border border-gray-200 bg-white p-6 shadow-sm">
-            <h3 className="text-lg font-semibold text-gray-900">Recycling processing</h3>
-            <p className="mt-2 text-sm text-gray-600">
+          <section className="rounded-2xl border border-[var(--border)] bg-white p-6 shadow-sm">
+            <h3 className="text-lg font-semibold text-[var(--foreground)]">Recycling processing</h3>
+            <p className="mt-2 text-sm text-[var(--muted)]">
               Record recyclable and non-recyclable quantities after payment is verified. The two values must equal the actual collected weight.
             </p>
 
             {!request.finalAmount && !request.feeCalculation && !isPaid && (
-              <p className="mt-4 rounded-xl bg-gray-50 px-4 py-3 text-sm text-gray-700">
+              <p className="mt-4 rounded-xl bg-[var(--surface-muted)] px-4 py-3 text-sm text-gray-700">
                 No final fee has been recorded yet. Fee calculation and payment happen before processing when a payment is required.
               </p>
             )}
@@ -969,11 +969,11 @@ export default function OperatorRequestDetails({ requestId }: RequestDetailsProp
                   const notesId = `processing-notes-${categoryId}`;
                   const actual = item.actualCollectedWeight;
                   return (
-                    <div key={categoryId} className="rounded-xl border border-gray-100 bg-gray-50 p-4">
+                    <div key={categoryId} className="rounded-xl border border-[var(--border)] bg-[var(--surface-muted)] p-4">
                       <div className="flex flex-wrap items-start justify-between gap-3">
                         <div>
-                          <p className="font-medium text-gray-900">{getCategoryLabel(item)}</p>
-                          <p className="mt-1 text-sm text-gray-600">
+                          <p className="font-medium text-[var(--foreground)]">{getCategoryLabel(item)}</p>
+                          <p className="mt-1 text-sm text-[var(--muted)]">
                             Actual collected: {formatWeight(actual, item.unit)}
                           </p>
                         </div>
@@ -995,7 +995,7 @@ export default function OperatorRequestDetails({ requestId }: RequestDetailsProp
                               value={draft.recyclableQuantity}
                               onChange={(e) => setProcessingDraft(categoryId, { recyclableQuantity: e.target.value })}
                               disabled={busy}
-                              className="w-full rounded-lg border border-gray-300 px-4 py-2.5 text-sm text-gray-900 outline-none focus:border-green-600 focus:ring-2 focus:ring-green-100 disabled:bg-gray-100"
+                              className="w-full rounded-lg border border-gray-300 px-4 py-2.5 text-sm text-[var(--foreground)] outline-none focus:border-green-600 focus:ring-2 focus:ring-green-100 disabled:bg-gray-100"
                             />
                           </div>
                           <div>
@@ -1009,7 +1009,7 @@ export default function OperatorRequestDetails({ requestId }: RequestDetailsProp
                               value={draft.nonRecyclableQuantity}
                               onChange={(e) => setProcessingDraft(categoryId, { nonRecyclableQuantity: e.target.value })}
                               disabled={busy}
-                              className="w-full rounded-lg border border-gray-300 px-4 py-2.5 text-sm text-gray-900 outline-none focus:border-green-600 focus:ring-2 focus:ring-green-100 disabled:bg-gray-100"
+                              className="w-full rounded-lg border border-gray-300 px-4 py-2.5 text-sm text-[var(--foreground)] outline-none focus:border-green-600 focus:ring-2 focus:ring-green-100 disabled:bg-gray-100"
                             />
                           </div>
                           <div>
@@ -1021,7 +1021,7 @@ export default function OperatorRequestDetails({ requestId }: RequestDetailsProp
                               value={draft.recyclingCenterName}
                               onChange={(e) => setProcessingDraft(categoryId, { recyclingCenterName: e.target.value })}
                               disabled={busy}
-                              className="w-full rounded-lg border border-gray-300 px-4 py-2.5 text-sm text-gray-900 outline-none focus:border-green-600 focus:ring-2 focus:ring-green-100 disabled:bg-gray-100"
+                              className="w-full rounded-lg border border-gray-300 px-4 py-2.5 text-sm text-[var(--foreground)] outline-none focus:border-green-600 focus:ring-2 focus:ring-green-100 disabled:bg-gray-100"
                             />
                           </div>
                           <div>
@@ -1033,7 +1033,7 @@ export default function OperatorRequestDetails({ requestId }: RequestDetailsProp
                               value={draft.processingNotes}
                               onChange={(e) => setProcessingDraft(categoryId, { processingNotes: e.target.value })}
                               disabled={busy}
-                              className="w-full rounded-lg border border-gray-300 px-4 py-2.5 text-sm text-gray-900 outline-none focus:border-green-600 focus:ring-2 focus:ring-green-100 disabled:bg-gray-100"
+                              className="w-full rounded-lg border border-gray-300 px-4 py-2.5 text-sm text-[var(--foreground)] outline-none focus:border-green-600 focus:ring-2 focus:ring-green-100 disabled:bg-gray-100"
                             />
                           </div>
                         </div>

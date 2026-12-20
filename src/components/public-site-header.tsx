@@ -31,7 +31,10 @@ export function PublicSiteHeader() {
 
   const hide = HIDDEN_PREFIXES.some((p) => pathname.startsWith(p));
 
-  useEffect(() => { setMobileOpen(false); setProfileOpen(false); }, [pathname]);
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- reset menus on navigation
+    setMobileOpen(false); setProfileOpen(false);
+  }, [pathname]);
   useEffect(() => {
     function onDoc(e: MouseEvent) {
       if (menuRef.current && !menuRef.current.contains(e.target as Node)) setProfileOpen(false);

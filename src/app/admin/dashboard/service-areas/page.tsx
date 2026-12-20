@@ -129,31 +129,31 @@ export default function AdminServiceAreasPage() {
   return (
     <AdminShell title="Service areas" description="Manage active service areas available for collection operations.">
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
-        <section className="rounded-2xl border border-gray-200 bg-white p-6 shadow-sm">
-          <h2 className="text-lg font-semibold text-gray-900">{editingId ? "Edit service area" : "Create service area"}</h2>
-          <p className="mt-1 text-sm text-gray-500">Public users can only see active service areas.</p>
+        <section className="eco-card p-6">
+          <h2 className="text-lg font-semibold text-[var(--foreground)]">{editingId ? "Edit service area" : "Create service area"}</h2>
+          <p className="mt-1 text-sm text-[var(--muted)]">Public users can only see active service areas.</p>
           {message && <p className="mt-4 rounded-lg bg-green-50 px-3 py-2 text-sm text-green-700">{message}</p>}
           {error && <p className="mt-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
           <form onSubmit={submit} className="mt-5 space-y-4">
             <div>
               <label htmlFor="sa-name" className="mb-1 block text-sm font-medium text-gray-700">Name</label>
               <input id="sa-name" value={form.name} onChange={(e) => setForm((p) => ({ ...p, name: e.target.value }))} required minLength={2} maxLength={100}
-                className="w-full rounded-lg border border-gray-300 px-4 py-2.5 text-sm outline-none focus:border-green-600 focus:ring-2 focus:ring-green-100" />
+                className="w-full rounded-lg border border-gray-300 px-4 py-2.5 text-sm outline-none focus:border-[var(--primary)] focus:ring-4 focus:ring-[var(--ring)]" />
             </div>
             <div>
               <label htmlFor="sa-desc" className="mb-1 block text-sm font-medium text-gray-700">Description (optional)</label>
               <textarea id="sa-desc" value={form.description} onChange={(e) => setForm((p) => ({ ...p, description: e.target.value }))} maxLength={500} rows={3}
-                className="w-full rounded-lg border border-gray-300 px-4 py-2.5 text-sm outline-none focus:border-green-600 focus:ring-2 focus:ring-green-100" />
+                className="w-full rounded-lg border border-gray-300 px-4 py-2.5 text-sm outline-none focus:border-[var(--primary)] focus:ring-4 focus:ring-[var(--ring)]" />
             </div>
             <label className="flex items-center gap-2 text-sm text-gray-700">
               <input type="checkbox" checked={form.isActive} onChange={(e) => setForm((p) => ({ ...p, isActive: e.target.checked }))} className="h-4 w-4 rounded border-gray-300" />
               Active
             </label>
             <div className="flex gap-3">
-              <button type="submit" disabled={busy === "save"} className="rounded-lg bg-green-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-green-800 disabled:opacity-60">
+              <button type="submit" disabled={busy === "save"} className="rounded-lg bg-[var(--primary)] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[var(--primary-hover)] disabled:opacity-60">
                 {busy === "save" ? "Saving..." : editingId ? "Update service area" : "Create service area"}
               </button>
-              {editingId && <button type="button" onClick={reset} className="rounded-lg border border-gray-300 px-4 py-2.5 text-sm font-semibold text-gray-700 hover:bg-gray-50">Cancel</button>}
+              {editingId && <button type="button" onClick={reset} className="rounded-lg border border-gray-300 px-4 py-2.5 text-sm font-semibold text-gray-700 hover:bg-[var(--surface-muted)]">Cancel</button>}
             </div>
           </form>
         </section>
@@ -164,14 +164,14 @@ export default function AdminServiceAreasPage() {
               <div>
                 <label htmlFor="sa-search" className="mb-1 block text-sm font-medium text-gray-700">Search</label>
                 <input id="sa-search" value={searchInput} onChange={(e) => setSearchInput(e.target.value)} maxLength={100}
-                  className="rounded-lg border border-gray-300 bg-white px-4 py-2.5 text-sm outline-none focus:border-green-600 focus:ring-2 focus:ring-green-100" placeholder="Service area name" />
+                  className="rounded-lg border border-gray-300 bg-white px-4 py-2.5 text-sm outline-none focus:border-[var(--primary)] focus:ring-4 focus:ring-[var(--ring)]" placeholder="Service area name" />
               </div>
-              <button type="submit" className="self-end rounded-lg border border-gray-300 bg-white px-4 py-2.5 text-sm font-semibold text-gray-700 hover:bg-gray-50">Search</button>
+              <button type="submit" className="self-end rounded-lg border border-gray-300 bg-white px-4 py-2.5 text-sm font-semibold text-gray-700 hover:bg-[var(--surface-muted)]">Search</button>
             </form>
             <div>
               <label htmlFor="sa-status" className="mb-1 block text-sm font-medium text-gray-700">Status</label>
               <select id="sa-status" value={status} onChange={(e) => { setStatus(e.target.value as StatusFilter); setPage(1); }}
-                className="rounded-lg border border-gray-300 bg-white px-4 py-2.5 text-sm outline-none focus:border-green-600 focus:ring-2 focus:ring-green-100">
+                className="rounded-lg border border-gray-300 bg-white px-4 py-2.5 text-sm outline-none focus:border-[var(--primary)] focus:ring-4 focus:ring-[var(--ring)]">
                 <option value="all">All</option>
                 <option value="active">Active</option>
                 <option value="inactive">Inactive</option>
@@ -186,9 +186,9 @@ export default function AdminServiceAreasPage() {
           ) : !data || data.serviceAreas.length === 0 ? (
             <EmptyState title="No service areas found" description="Create a service area or adjust filters." />
           ) : (
-            <div className="overflow-x-auto rounded-2xl border border-gray-200 bg-white shadow-sm">
-              <table className="min-w-full divide-y divide-gray-200 text-sm">
-                <thead className="bg-gray-50 text-left text-gray-600">
+            <div className="overflow-x-auto eco-card overflow-hidden">
+              <table className="min-w-full divide-y divide-[var(--border)] text-sm">
+                <thead className="bg-[var(--surface-muted)] text-left text-[var(--muted)]">
                   <tr>
                     <th className="px-4 py-3 font-semibold">Name</th>
                     <th className="px-4 py-3 font-semibold">Status</th>
@@ -196,16 +196,16 @@ export default function AdminServiceAreasPage() {
                     <th className="px-4 py-3 font-semibold">Actions</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-gray-100">
+                <tbody className="divide-y divide-[var(--border)]">
                   {data.serviceAreas.map((area) => (
                     <tr key={area.id}>
-                      <td className="px-4 py-3 font-medium text-gray-900">{area.name}</td>
-                      <td className="px-4 py-3"><StatusBadge label={area.isActive ? "Active" : "Inactive"} tone={area.isActive ? "bg-green-50 text-green-700" : "bg-gray-100 text-gray-600"} /></td>
-                      <td className="px-4 py-3 text-gray-600">{area.description || "-"}</td>
+                      <td className="px-4 py-3 font-medium text-[var(--foreground)]">{area.name}</td>
+                      <td className="px-4 py-3"><StatusBadge label={area.isActive ? "Active" : "Inactive"} tone={area.isActive ? "bg-[#e7f3ec] text-[#1f7a55]" : "bg-gray-100 text-[var(--muted)]"} /></td>
+                      <td className="px-4 py-3 text-[var(--muted)]">{area.description || "-"}</td>
                       <td className="px-4 py-3">
                         <div className="flex flex-wrap gap-2">
-                          <button type="button" onClick={() => startEdit(area)} className="rounded-lg border border-gray-300 px-3 py-1.5 text-xs font-semibold text-gray-700 hover:bg-gray-50">Edit</button>
-                          <button type="button" disabled={busy === area.id} onClick={() => void toggleStatus(area)} className="rounded-lg border border-gray-300 px-3 py-1.5 text-xs font-semibold text-gray-700 hover:bg-gray-50 disabled:opacity-60">{area.isActive ? "Deactivate" : "Activate"}</button>
+                          <button type="button" onClick={() => startEdit(area)} className="rounded-lg border border-gray-300 px-3 py-1.5 text-xs font-semibold text-gray-700 hover:bg-[var(--surface-muted)]">Edit</button>
+                          <button type="button" disabled={busy === area.id} onClick={() => void toggleStatus(area)} className="rounded-lg border border-gray-300 px-3 py-1.5 text-xs font-semibold text-gray-700 hover:bg-[var(--surface-muted)] disabled:opacity-60">{area.isActive ? "Deactivate" : "Activate"}</button>
                           <button type="button" disabled={busy === area.id} onClick={() => void remove(area)} className="rounded-lg border border-red-200 px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-50 disabled:opacity-60">Delete</button>
                         </div>
                       </td>

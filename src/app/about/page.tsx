@@ -8,7 +8,7 @@ export const metadata: Metadata = {
 };
 
 const values = [
-  { icon: <Icons.shield size={22} />, title: "Transparency", text: "Clear statuses, real collected weights, and visible processing outcomes — no guesswork." },
+  { icon: <Icons.shield size={22} />, title: "Transparency", text: "Clear statuses, real collected weights, and visible processing outcomes  -  no guesswork." },
   { icon: <Icons.recycle size={22} />, title: "Responsibility", text: "We promote proper sorting and accountable handling of recyclable materials." },
   { icon: <Icons.truck size={22} />, title: "Reliability", text: "A structured workflow connects customers, operators, and admins so pickups actually happen." },
   { icon: <Icons.leaf size={22} />, title: "Sustainability", text: "Every organized pickup helps keep recoverable materials out of landfills." },
@@ -45,14 +45,14 @@ export default function AboutPage() {
               We believe recycling should be convenient and trustworthy. EcoCycle gives customers an easy way to request pickups, helps operators work with clear assignments, and gives administrators the tools to manage categories, service areas, pricing, and processing outcomes.
             </p>
             <p className="mt-4 text-sm leading-7 text-[var(--muted)]">
-              By making the full lifecycle visible — from request to collection to recycling — we help communities build better habits and reduce waste going to landfills.
+              By making the full lifecycle visible  -  from request to collection to recycling  -  we help communities build better habits and reduce waste going to landfills.
             </p>
           </div>
           <div className="eco-card p-8">
             <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[var(--primary)]">Our vision</p>
             <h2 className="mt-3 text-2xl font-bold tracking-tight text-[var(--foreground)]">A future where every recyclable finds its right place.</h2>
             <p className="mt-4 text-sm leading-7 text-[var(--muted)]">
-              We envision communities where waste collection is not a hassle but a smooth, digital experience — and where people can see the real impact of their recycling efforts through transparent records and outcomes.
+              We envision communities where waste collection is not a hassle but a smooth, digital experience  -  and where people can see the real impact of their recycling efforts through transparent records and outcomes.
             </p>
             <div className="mt-6 grid gap-3 sm:grid-cols-2">
               {["Cleaner neighborhoods", "Accountable operations", "Data-informed decisions", "Real recycling impact"].map((item) => (
@@ -90,7 +90,7 @@ export default function AboutPage() {
             <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[var(--primary)]">Why it matters</p>
             <h2 className="mt-3 text-3xl font-bold tracking-tight text-[var(--foreground)] sm:text-4xl">Waste management is a community responsibility</h2>
             <p className="mt-4 text-base leading-7 text-[var(--muted)]">
-              When recyclable materials are mixed with general waste, valuable resources are lost and landfills grow. Organized collection and proper processing make a real difference — but only when the process is easy to follow.
+              When recyclable materials are mixed with general waste, valuable resources are lost and landfills grow. Organized collection and proper processing make a real difference  -  but only when the process is easy to follow.
             </p>
             <p className="mt-4 text-base leading-7 text-[var(--muted)]">
               EcoCycle brings structure to that process. Customers know what to request, operators know where to go, and admins can measure what was actually collected and recycled.

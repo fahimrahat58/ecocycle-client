@@ -53,7 +53,7 @@ export default function Home() {
               Cleaner communities start with <span className="text-[var(--primary)]">smarter collection.</span>
             </h1>
             <p className="mt-6 max-w-xl text-base leading-8 text-[var(--muted)] sm:text-lg">
-              EcoCycle makes recycling simple — request pickups, track collection in real time, and see the real outcome of your waste. Transparent for customers, efficient for operators, controlled for admins.
+              EcoCycle makes recycling simple  -  request pickups, track collection in real time, and see the real outcome of your waste. Transparent for customers, efficient for operators, controlled for admins.
             </p>
             <div className="mt-8 flex flex-col gap-3 sm:flex-row">
               <Link href="/dashboard/requests/new" className="inline-flex items-center justify-center gap-2 rounded-xl bg-[var(--primary)] px-6 py-3.5 text-sm font-semibold text-white shadow-sm hover:bg-[var(--primary-hover)]">
@@ -143,7 +143,7 @@ export default function Home() {
           <div className="mx-auto max-w-2xl text-center">
             <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[var(--primary)]">Why choose EcoCycle</p>
             <h2 className="mt-3 text-3xl font-bold tracking-tight text-[var(--foreground)] sm:text-4xl">A platform built for real recycling operations</h2>
-            <p className="mt-4 text-base leading-7 text-[var(--muted)]">Not just a request form — EcoCycle manages the full lifecycle from pickup to processing with clarity for everyone involved.</p>
+            <p className="mt-4 text-base leading-7 text-[var(--muted)]">Not just a request form  -  EcoCycle manages the full lifecycle from pickup to processing with clarity for everyone involved.</p>
           </div>
           <div className="mt-12 grid gap-6 md:grid-cols-2 lg:grid-cols-4">
             {[
@@ -168,7 +168,7 @@ export default function Home() {
           <div className="grid gap-12 lg:grid-cols-[0.9fr_1.1fr] lg:items-start">
             <div>
               <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[var(--primary)]">How it works</p>
-              <h2 className="mt-3 text-3xl font-bold tracking-tight text-[var(--foreground)] sm:text-4xl">From request to recycled — in five clear steps</h2>
+              <h2 className="mt-3 text-3xl font-bold tracking-tight text-[var(--foreground)] sm:text-4xl">From request to recycled  -  in five clear steps</h2>
               <p className="mt-4 text-base leading-7 text-[var(--muted)]">EcoCycle keeps the process structured so nothing gets lost between request, pickup, and processing.</p>
               <div className="mt-8 rounded-2xl border border-[var(--border)] bg-[#123c2d] p-6 text-white">
                 <p className="text-sm font-semibold text-emerald-100">Ready to make a difference?</p>

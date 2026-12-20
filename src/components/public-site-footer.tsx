@@ -74,7 +74,7 @@ export function PublicSiteFooter() {
         </div>
 
         <div className="mt-10 flex flex-col gap-3 border-t border-white/10 pt-6 text-xs text-emerald-50/60 sm:flex-row sm:items-center sm:justify-between">
-          <p>© {new Date().getFullYear()} EcoCycle. All rights reserved.</p>
+          <p>(c) {new Date().getFullYear()} EcoCycle. All rights reserved.</p>
           <p>Built for cleaner communities and responsible recycling.</p>
         </div>
       </div>

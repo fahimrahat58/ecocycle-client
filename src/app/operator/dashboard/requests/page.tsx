@@ -53,7 +53,7 @@ export default function OperatorRequestsPage() {
       actions={
         <Link
           href="/operator/dashboard"
-          className="rounded-lg border border-gray-300 bg-white px-5 py-2.5 text-sm font-semibold text-gray-700 hover:bg-gray-50"
+          className="rounded-lg border border-gray-300 bg-white px-5 py-2.5 text-sm font-semibold text-gray-700 hover:bg-[var(--surface-muted)]"
         >
           Back to overview
         </Link>
@@ -72,7 +72,7 @@ export default function OperatorRequestsPage() {
             id="operator-status-filter"
             value={status}
             onChange={(event) => handleStatusChange(event.target.value)}
-            className="rounded-lg border border-gray-300 bg-white px-4 py-2.5 text-sm text-gray-900 outline-none focus:border-green-600 focus:ring-2 focus:ring-green-100"
+            className="rounded-lg border border-gray-300 bg-white px-4 py-2.5 text-sm text-[var(--foreground)] outline-none focus:border-[var(--primary)] focus:ring-4 focus:ring-[var(--ring)]"
           >
             <option value="ALL">All statuses</option>
             {COLLECTION_STATUSES.map((option) => (
@@ -84,9 +84,9 @@ export default function OperatorRequestsPage() {
         </div>
 
         {data && !loading && !error && (
-          <p className="text-sm text-gray-500">
+          <p className="text-sm text-[var(--muted)]">
             {data.pagination.total} request
-            {data.pagination.total === 1 ? "" : "s"} · Page {data.pagination.page} of{" "}
+            {data.pagination.total === 1 ? "" : "s"} Ã‚Â· Page {data.pagination.page} of{" "}
             {data.pagination.totalPages}
           </p>
         )}
@@ -111,7 +111,7 @@ export default function OperatorRequestsPage() {
                 setStatus("ALL");
                 setPage(1);
               }}
-              className="rounded-lg border border-gray-300 bg-white px-5 py-2.5 text-sm font-semibold text-gray-700 hover:bg-gray-50"
+              className="rounded-lg border border-gray-300 bg-white px-5 py-2.5 text-sm font-semibold text-gray-700 hover:bg-[var(--surface-muted)]"
             >
               Clear filter
             </button>
@@ -123,11 +123,11 @@ export default function OperatorRequestsPage() {
             {data.assignments.map((request) => (
               <article
                 key={request.id}
-                className="rounded-2xl border border-gray-200 bg-white p-6 shadow-sm"
+                className="eco-card p-6"
               >
                 <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
                   <div>
-                    <p className="text-xs text-gray-500">Request ID</p>
+                    <p className="text-xs text-[var(--muted)]">Request ID</p>
                     <p className="break-all font-mono text-sm font-semibold text-gray-800">
                       {request.id}
                     </p>
@@ -141,33 +141,33 @@ export default function OperatorRequestsPage() {
 
                 <dl className="mt-5 grid gap-4 text-sm sm:grid-cols-2 lg:grid-cols-3">
                   <div>
-                    <dt className="text-gray-500">Customer</dt>
+                    <dt className="text-[var(--muted)]">Customer</dt>
                     <dd className="mt-1 font-medium text-gray-800">
                       {request.customer?.name ?? "Customer unavailable"}
                     </dd>
                   </div>
 
                   <div>
-                    <dt className="text-gray-500">Waste category</dt>
+                    <dt className="text-[var(--muted)]">Waste category</dt>
                     <dd className="mt-1 font-medium text-gray-800">
                       {request.wasteCategory?.name ?? "Category unavailable"}
                     </dd>
                   </div>
 
                   <div>
-                    <dt className="text-gray-500">Collection address</dt>
+                    <dt className="text-[var(--muted)]">Collection address</dt>
                     <dd className="mt-1 font-medium text-gray-800">{request.pickupAddress}</dd>
                   </div>
 
                   <div>
-                    <dt className="text-gray-500">Created</dt>
+                    <dt className="text-[var(--muted)]">Created</dt>
                     <dd className="mt-1 font-medium text-gray-800">
                       {formatDate(request.createdAt)}
                     </dd>
                   </div>
 
                   <div>
-                    <dt className="text-gray-500">Quantity</dt>
+                    <dt className="text-[var(--muted)]">Quantity</dt>
                     <dd className="mt-1 font-medium text-gray-800">
                       {request.quantity} {request.unit}
                     </dd>
@@ -177,7 +177,7 @@ export default function OperatorRequestsPage() {
                 <div className="mt-5 flex flex-wrap items-center gap-3 border-t pt-5">
                   <Link
                     href={`/operator/dashboard/requests/${request.id}`}
-                    className="rounded-lg border border-gray-300 px-4 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-50"
+                    className="rounded-lg border border-gray-300 px-4 py-2 text-sm font-semibold text-gray-700 hover:bg-[var(--surface-muted)]"
                   >
                     View details
                   </Link>
@@ -200,7 +200,7 @@ export default function OperatorRequestsPage() {
                 Previous
               </button>
 
-              <span className="text-sm text-gray-600">
+              <span className="text-sm text-[var(--muted)]">
                 {data.pagination.page} / {data.pagination.totalPages}
               </span>
 

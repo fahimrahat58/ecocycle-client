@@ -216,7 +216,7 @@ export default function NewCollectionRequestPage() {
             <button
               type="button"
               onClick={() => void refetchCategories()}
-              className="rounded-lg bg-green-700 px-5 py-2.5 text-sm font-semibold text-white hover:bg-green-800"
+              className="rounded-lg bg-[var(--primary)] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[var(--primary-hover)]"
             >
               Retry
             </button>
@@ -239,7 +239,7 @@ export default function NewCollectionRequestPage() {
             <button
               type="button"
               onClick={() => void refetchServiceAreas()}
-              className="rounded-lg bg-green-700 px-5 py-2.5 text-sm font-semibold text-white hover:bg-green-800"
+              className="rounded-lg bg-[var(--primary)] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[var(--primary-hover)]"
             >
               Retry
             </button>
@@ -267,7 +267,7 @@ export default function NewCollectionRequestPage() {
           <div className="mt-4 flex flex-wrap gap-3">
             <Link
               href={`/dashboard/requests/${createdRequest.id}`}
-              className="rounded-lg bg-green-700 px-4 py-2 text-sm font-semibold text-white hover:bg-green-800"
+              className="rounded-lg bg-[var(--primary)] px-4 py-2 text-sm font-semibold text-white hover:bg-[var(--primary-hover)]"
             >
               View request
             </Link>
@@ -275,7 +275,7 @@ export default function NewCollectionRequestPage() {
             <button
               type="button"
               onClick={() => setCreatedRequest(null)}
-              className="rounded-lg border border-green-300 bg-white px-4 py-2 text-sm font-semibold text-green-700 hover:bg-green-100"
+              className="rounded-lg border border-[var(--border)] bg-white px-4 py-2 text-sm font-semibold text-gray-700 hover:bg-[var(--surface-muted)]"
             >
               Create another
             </button>
@@ -299,13 +299,11 @@ export default function NewCollectionRequestPage() {
 
           <div className="mt-4 space-y-4">
             {values.items.map((item, index) => {
-              const selectedCategory = categories.find(
-                (category) => category.id === item.wasteCategory,
-              );
+              const selectedCategory = categories.find((category) => category.id === item.wasteCategory);
               const configuredPrice = selectedCategory?.pricePerUnit;
-              const hasConfiguredPrice =
-                typeof configuredPrice === "number" &&
-                Number.isFinite(configuredPrice);
+              const hasConfiguredPrice = typeof configuredPrice === "number" && Number.isFinite(configuredPrice);
+              const qty = Number.parseFloat(item.quantity);
+              const lineEstimate = hasConfiguredPrice && Number.isFinite(qty) && qty > 0 ? configuredPrice * qty : null;
 
               return (
                 <div
@@ -437,14 +435,28 @@ export default function NewCollectionRequestPage() {
                   </div>
 
                   <p className="mt-3 text-xs text-gray-500">
-                    {hasConfiguredPrice
-                      ? `Configured price: ${formatAmount(configuredPrice)} per ${item.unit}. `
-                      : ""}
-                    Staff confirms the final amount after collection.
+                    {hasConfiguredPrice ? `Configured price: ${formatAmount(configuredPrice)} per ${item.unit}. ` : ""}
+                    Estimated line total: {formatAmount(lineEstimate)}. Staff confirms the final amount after collection.
                   </p>
                 </div>
               );
             })}
+
+          <div className="mt-5 rounded-xl border border-[var(--border)] bg-[var(--surface-muted)] p-4">
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+              <div>
+                <p className="text-sm font-semibold text-[var(--foreground)]">Estimated fee (requested quantity)</p>
+                <p className="mt-1 text-xs text-[var(--muted)]">Uses current active category prices. The server revalidates categories/prices and stores a price snapshot; final payable amount is based on actual collected weight.</p>
+              </div>
+              <div className="sm:text-right">
+                <p className="text-xs font-semibold uppercase tracking-wide text-[var(--muted)]">Estimated total</p>
+                <p className="mt-1 text-xl font-bold text-[var(--foreground)]">{(() => { const vals = values.items.map((it) => { const c = categories.find((x) => x.id === it.wasteCategory); const q = Number.parseFloat(it.quantity); return (typeof c?.pricePerUnit === "number" && Number.isFinite(q) && q > 0) ? c.pricePerUnit * q : null; }); return vals.some((v) => v === null) ? "Unavailable" : formatAmount(vals.reduce<number>((a, b) => a + (b ?? 0), 0)); })()}</p>
+              </div>
+            </div>
+            <div className="mt-3 space-y-1 text-sm">
+              {values.items.map((it, i) => { const c = categories.find((x) => x.id === it.wasteCategory); const q = Number.parseFloat(it.quantity); const line = (typeof c?.pricePerUnit === "number" && Number.isFinite(q) && q > 0) ? c.pricePerUnit * q : null; return <div key={`est-${i}`} className="flex items-center justify-between gap-3"><span className="text-gray-700">{c?.name ?? "Select category"}{Number.isFinite(q) && q > 0 ? ` · ${q} ${it.unit}` : ""}</span><span className="font-medium text-[var(--foreground)]">{formatAmount(line)}</span></div>; })}
+            </div>
+          </div>
           </div>
 
           <FieldError id="items-error" message={fieldErrors.items} />
@@ -652,14 +664,14 @@ export default function NewCollectionRequestPage() {
           <button
             type="submit"
             disabled={submitting}
-            className="rounded-lg bg-green-700 px-6 py-3 font-semibold text-white hover:bg-green-800 disabled:cursor-not-allowed disabled:opacity-60"
+            className="rounded-lg bg-[var(--primary)] px-6 py-3 font-semibold text-white hover:bg-[var(--primary-hover)] disabled:cursor-not-allowed disabled:opacity-60"
           >
             {submitting ? "Creating request..." : "Create collection request"}
           </button>
 
           <Link
             href="/dashboard/requests"
-            className="rounded-lg border border-gray-300 px-6 py-3 font-semibold text-gray-700 hover:bg-gray-50"
+            className="rounded-lg border border-[var(--border)] bg-white px-6 py-3 font-semibold text-gray-700 hover:bg-[var(--surface-muted)]"
           >
             Cancel
           </Link>

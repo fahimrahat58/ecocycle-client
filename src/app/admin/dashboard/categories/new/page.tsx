@@ -24,6 +24,7 @@ function validate(values: { name: string; slug: string; description: string; acc
   const acceptedWaste = parseAcceptedWaste(values.acceptedWaste);
   const imageUrl = values.imageUrl.trim();
   const price = values.pricePerUnit.trim();
+  if (price) { const n = Number(price); if (!Number.isFinite(n) || n < 0 || n > 1000000) errors.pricePerUnit = "Price per unit must be a number between 0 and 1000000."; }
   if (name.length < 2 || name.length > 100) errors.name = "Name must be between 2 and 100 characters.";
   if (!/^[a-zA-Z0-9]+(?:-[a-zA-Z0-9]+)*$/.test(slug) || slug.length < 2 || slug.length > 120) errors.slug = "Slug must be 2-120 chars and contain only letters, numbers, and single hyphens.";
   if (description.length < 10 || description.length > 1000) errors.description = "Description must be between 10 and 1000 characters.";
@@ -79,46 +80,46 @@ export default function NewCategoryPage() {
   };
 
   return (
-    <AdminShell title="Create category" description="Add a new waste category. Fields follow the backend validation rules." actions={<Link href="/admin/dashboard/categories" className="rounded-lg border border-gray-300 bg-white px-5 py-2.5 text-sm font-semibold text-gray-700 hover:bg-gray-50">Back to categories</Link>}>
-      <form onSubmit={onSubmit} className="max-w-3xl rounded-2xl border border-gray-200 bg-white p-6 shadow-sm">
+    <AdminShell title="Create category" description="Add a new waste category. Fields follow the backend validation rules." actions={<Link href="/admin/dashboard/categories" className="rounded-lg border border-gray-300 bg-white px-5 py-2.5 text-sm font-semibold text-gray-700 hover:bg-[var(--surface-muted)]">Back to categories</Link>}>
+      <form onSubmit={onSubmit} className="max-w-3xl eco-card p-6">
         <div className="grid gap-5">
           <div>
             <label htmlFor="name" className="mb-1 block text-sm font-medium text-gray-700">Name</label>
             <input id="name" value={values.name} onChange={(e) => onChange("name", e.target.value)} maxLength={100} required
-              className="w-full rounded-lg border border-gray-300 px-4 py-2.5 text-sm outline-none focus:border-green-600 focus:ring-2 focus:ring-green-100" />
+              className="w-full rounded-lg border border-gray-300 px-4 py-2.5 text-sm outline-none focus:border-[var(--primary)] focus:ring-4 focus:ring-[var(--ring)]" />
             <FieldError id="name-error" message={errors.name} />
           </div>
           <div>
             <label htmlFor="slug" className="mb-1 block text-sm font-medium text-gray-700">Slug</label>
             <input id="slug" value={values.slug} onChange={(e) => onChange("slug", e.target.value)} maxLength={120} required placeholder="e.g. plastic-waste"
-              className="w-full rounded-lg border border-gray-300 px-4 py-2.5 text-sm outline-none focus:border-green-600 focus:ring-2 focus:ring-green-100" />
-            <p className="mt-1 text-xs text-gray-500">Letters, numbers, and single hyphens only.</p>
+              className="w-full rounded-lg border border-gray-300 px-4 py-2.5 text-sm outline-none focus:border-[var(--primary)] focus:ring-4 focus:ring-[var(--ring)]" />
+            <p className="mt-1 text-xs text-[var(--muted)]">Letters, numbers, and single hyphens only.</p>
             <FieldError id="slug-error" message={errors.slug} />
           </div>
           <div>
             <label htmlFor="description" className="mb-1 block text-sm font-medium text-gray-700">Description</label>
             <textarea id="description" value={values.description} onChange={(e) => onChange("description", e.target.value)} minLength={10} maxLength={1000} required rows={4}
-              className="w-full rounded-lg border border-gray-300 px-4 py-2.5 text-sm outline-none focus:border-green-600 focus:ring-2 focus:ring-green-100" />
+              className="w-full rounded-lg border border-gray-300 px-4 py-2.5 text-sm outline-none focus:border-[var(--primary)] focus:ring-4 focus:ring-[var(--ring)]" />
             <FieldError id="description-error" message={errors.description} />
           </div>
           <div>
             <label htmlFor="acceptedWaste" className="mb-1 block text-sm font-medium text-gray-700">Accepted waste items</label>
             <textarea id="acceptedWaste" value={values.acceptedWaste} onChange={(e) => onChange("acceptedWaste", e.target.value)} required rows={4} placeholder="One item per line or comma-separated"
-              className="w-full rounded-lg border border-gray-300 px-4 py-2.5 text-sm outline-none focus:border-green-600 focus:ring-2 focus:ring-green-100" />
-            <p className="mt-1 text-xs text-gray-500">At least 1 item, max 50 items, each max 200 characters.</p>
+              className="w-full rounded-lg border border-gray-300 px-4 py-2.5 text-sm outline-none focus:border-[var(--primary)] focus:ring-4 focus:ring-[var(--ring)]" />
+            <p className="mt-1 text-xs text-[var(--muted)]">At least 1 item, max 50 items, each max 200 characters.</p>
             <FieldError id="acceptedWaste-error" message={errors.acceptedWaste} />
           </div>
           <div>
             <label htmlFor="imageUrl" className="mb-1 block text-sm font-medium text-gray-700">Image URL</label>
             <input id="imageUrl" value={values.imageUrl} onChange={(e) => onChange("imageUrl", e.target.value)} maxLength={500} required placeholder="https://..."
-              className="w-full rounded-lg border border-gray-300 px-4 py-2.5 text-sm outline-none focus:border-green-600 focus:ring-2 focus:ring-green-100" />
+              className="w-full rounded-lg border border-gray-300 px-4 py-2.5 text-sm outline-none focus:border-[var(--primary)] focus:ring-4 focus:ring-[var(--ring)]" />
             <FieldError id="imageUrl-error" message={errors.imageUrl} />
           </div>
           <div>
             <label htmlFor="pricePerUnit" className="mb-1 block text-sm font-medium text-gray-700">Price per unit (optional)</label>
             <input id="pricePerUnit" type="number" min="0" step="0.01" value={values.pricePerUnit} onChange={(e) => onChange("pricePerUnit", e.target.value)} placeholder="e.g. 25"
-              className="w-full rounded-lg border border-gray-300 px-4 py-2.5 text-sm outline-none focus:border-green-600 focus:ring-2 focus:ring-green-100" />
-            <p className="mt-1 text-xs text-gray-500">Used by backend fee calculation (actual collected weight x price per unit). Leave blank if not configured.</p>
+              className="w-full rounded-lg border border-gray-300 px-4 py-2.5 text-sm outline-none focus:border-[var(--primary)] focus:ring-4 focus:ring-[var(--ring)]" />
+            <p className="mt-1 text-xs text-[var(--muted)]">Used by backend fee calculation (actual collected weight x price per unit). Leave blank if not configured.</p>
             <FieldError id="pricePerUnit-error" message={errors.pricePerUnit} />
           </div>
           <label className="flex items-center gap-3 text-sm text-gray-700">
@@ -130,10 +131,10 @@ export default function NewCategoryPage() {
         {submitError && <p role="alert" className="mt-4 rounded-lg bg-red-50 p-3 text-sm text-red-700">{submitError}</p>}
 
         <div className="mt-6 flex flex-wrap gap-3">
-          <button type="submit" disabled={saving} className="rounded-lg bg-green-700 px-5 py-2.5 text-sm font-semibold text-white hover:bg-green-800 disabled:cursor-not-allowed disabled:opacity-60">
+          <button type="submit" disabled={saving} className="rounded-lg bg-[var(--primary)] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[var(--primary-hover)] disabled:cursor-not-allowed disabled:opacity-60">
             {saving ? "Creating..." : "Create category"}
           </button>
-          <Link href="/admin/dashboard/categories" className="rounded-lg border border-gray-300 px-5 py-2.5 text-sm font-semibold text-gray-700 hover:bg-gray-50">Cancel</Link>
+          <Link href="/admin/dashboard/categories" className="rounded-lg border border-gray-300 px-5 py-2.5 text-sm font-semibold text-gray-700 hover:bg-[var(--surface-muted)]">Cancel</Link>
         </div>
       </form>
     </AdminShell>

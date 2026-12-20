@@ -19,7 +19,7 @@ function Detail({ label, value }: { label: string; value: React.ReactNode }) {
   return (
     <div>
       <p className="text-xs font-semibold uppercase tracking-wide text-[var(--muted)]">{label}</p>
-      <p className="mt-1.5 text-sm text-[var(--foreground)]">{value || "—"}</p>
+      <p className="mt-1.5 text-sm text-[var(--foreground)]">{value || "Ã¢â‚¬â€"}</p>
     </div>
   );
 }
@@ -73,22 +73,18 @@ export default function RequestDetails({ requestId }: RequestDetailsProps) {
                   <p className="mt-1">{request.rejectionReason}</p>
                 </div>
               )}
-              {request.collectionStatus === "CANCELLED" && (request as { cancellationReason?: string }).cancellationReason && (
-                <div className="mt-5 rounded-xl border border-gray-200 bg-gray-50 px-4 py-3 text-sm text-gray-700">
-                  <p className="font-semibold">Cancellation reason</p>
-                  <p className="mt-1">{(request as { cancellationReason?: string }).cancellationReason}</p>
-                </div>
-              )}
+
             </div>
 
             <div className="grid gap-6 lg:grid-cols-2">
               <SectionCard title="Pickup details" description="Where and when the collection was requested.">
                 <div className="grid gap-5 sm:grid-cols-2">
-                  <Detail label="Service area" value={request.serviceArea?.name ?? "—"} />
+                  <Detail label="Service area" value={request.serviceArea?.name ?? "Ã¢â‚¬â€"} />
                   <Detail label="Preferred schedule" value={`${formatDate(request.preferredPickupDate)}${request.preferredPickupTime ? `, ${request.preferredPickupTime}` : ""}`} />
                   <Detail label="Confirmed schedule" value={request.confirmedPickupDate ? `${formatDate(request.confirmedPickupDate)}${request.confirmedPickupTime ? `, ${request.confirmedPickupTime}` : ""}` : "Not confirmed yet"} />
                   <Detail label="Actual collection time" value={request.actualWasteRecordedAt ? formatDate(request.actualWasteRecordedAt) : "Not recorded"} />
                   <div className="sm:col-span-2"><Detail label="Pickup address" value={request.pickupAddress} /></div>
+                  <div className="sm:col-span-2"><Detail label="Waste details" value={request.wasteDetails} /></div>
                   {request.additionalNotes && <div className="sm:col-span-2"><Detail label="Notes" value={request.additionalNotes} /></div>}
                 </div>
               </SectionCard>
@@ -116,6 +112,7 @@ export default function RequestDetails({ requestId }: RequestDetailsProps) {
                       <tr>
                         <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-[var(--muted)]">Category</th>
                         <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-[var(--muted)]">Requested</th>
+                        <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-[var(--muted)]">Est. price</th>
                         <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-[var(--muted)]">Actual collected</th>
                         <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-[var(--muted)]">Processing</th>
                       </tr>
@@ -125,6 +122,7 @@ export default function RequestDetails({ requestId }: RequestDetailsProps) {
                         <tr key={`${item.wasteCategory?.id ?? "item"}-${index}`}>
                           <td className="px-4 py-3 text-sm font-medium text-[var(--foreground)]">{item.wasteCategory?.name ?? "Category"}</td>
                           <td className="px-4 py-3 text-sm text-gray-700">{formatRequestItemLine(item)}</td>
+                          <td className="px-4 py-3 text-sm text-gray-700">{typeof item.estimatedLineTotal === "number" ? formatAmount(item.estimatedLineTotal) : "—"}{typeof item.estimatedPricePerUnit === "number" ? <span className="block text-xs text-[var(--muted)]">{formatAmount(item.estimatedPricePerUnit)} / {item.unit}</span> : null}</td>
                           <td className="px-4 py-3 text-sm text-gray-700">{typeof item.actualCollectedWeight === "number" ? `${item.actualCollectedWeight} ${item.unit}` : "—"}</td>
                           <td className="px-4 py-3 text-sm text-gray-700">{item.processingStatus === "PROCESSED" ? "Processed" : "Not processed"}</td>
                         </tr>

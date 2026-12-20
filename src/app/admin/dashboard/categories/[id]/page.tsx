@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import { useCallback, useState } from "react";
 import Link from "next/link";
@@ -137,13 +137,13 @@ function CategoryEditor({ category, onChanged }: { category: AdminCategory; onCh
 
   return (
     <div className="grid gap-6 lg:grid-cols-[1.1fr_0.9fr]">
-      <form onSubmit={onSave} className="rounded-2xl border border-gray-200 bg-white p-6 shadow-sm">
+      <form onSubmit={onSave} className="rounded-2xl border border-[var(--border)] bg-white p-6 shadow-sm">
         <div className="mb-5 flex items-center justify-between gap-4">
           <div>
-            <p className="text-xs text-gray-500">Category ID</p>
+            <p className="text-xs text-[var(--muted)]">Category ID</p>
             <p className="break-all font-mono text-sm font-semibold text-gray-800">{category.id}</p>
           </div>
-          <StatusBadge label={category.isActive ? "Active" : "Inactive"} tone={category.isActive ? "bg-green-50 text-green-700" : "bg-gray-100 text-gray-600"} />
+          <StatusBadge label={category.isActive ? "Active" : "Inactive"} tone={category.isActive ? "bg-green-50 text-green-700" : "bg-gray-100 text-[var(--muted)]"} />
         </div>
 
         {actionSuccess && <div role="status" className="mb-4 rounded-lg border border-green-200 bg-green-50 p-3 text-sm text-green-800">{actionSuccess}</div>}
@@ -178,7 +178,7 @@ function CategoryEditor({ category, onChanged }: { category: AdminCategory; onCh
           <div>
             <label htmlFor="pricePerUnit" className="mb-1 block text-sm font-medium text-gray-700">Price per unit (optional)</label>
             <input id="pricePerUnit" type="number" min="0" step="0.01" value={values.pricePerUnit} onChange={(e) => onChange("pricePerUnit", e.target.value)} className="w-full rounded-lg border border-gray-300 px-4 py-2.5 text-sm outline-none focus:border-green-600 focus:ring-2 focus:ring-green-100" />
-            <p className="mt-1 text-xs text-gray-500">Used for backend-calculated final fee (actual collected weight x price per unit). Leave blank if not configured.</p>
+            <p className="mt-1 text-xs text-[var(--muted)]">Used for backend-calculated final fee (actual collected weight x price per unit). Leave blank if not configured.</p>
             <FieldError id="pricePerUnit-error" message={errors.pricePerUnit} />
           </div>
           <label className="flex items-center gap-3 text-sm text-gray-700">
@@ -189,25 +189,25 @@ function CategoryEditor({ category, onChanged }: { category: AdminCategory; onCh
 
         <div className="mt-6 flex flex-wrap gap-3">
           <button type="submit" disabled={busy !== null} className="rounded-lg bg-green-700 px-5 py-2.5 text-sm font-semibold text-white hover:bg-green-800 disabled:cursor-not-allowed disabled:opacity-60">{busy === "save" ? "Saving..." : "Save changes"}</button>
-          <button type="button" disabled={busy !== null} onClick={() => void onToggle()} className="rounded-lg border border-gray-300 bg-white px-5 py-2.5 text-sm font-semibold text-gray-700 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-60">{busy === "toggle" ? "Updating..." : (category.isActive ? "Deactivate" : "Activate")}</button>
+          <button type="button" disabled={busy !== null} onClick={() => void onToggle()} className="rounded-lg border border-gray-300 bg-white px-5 py-2.5 text-sm font-semibold text-gray-700 hover:bg-[var(--surface-muted)] disabled:cursor-not-allowed disabled:opacity-60">{busy === "toggle" ? "Updating..." : (category.isActive ? "Deactivate" : "Activate")}</button>
           <button type="button" disabled={busy !== null} onClick={() => void onDelete()} className="rounded-lg bg-red-50 px-5 py-2.5 text-sm font-semibold text-red-700 hover:bg-red-100 disabled:cursor-not-allowed disabled:opacity-60">{busy === "delete" ? "Deleting..." : "Delete"}</button>
         </div>
       </form>
 
       <div className="space-y-6">
-        <section className="rounded-2xl border border-gray-200 bg-white p-6 shadow-sm">
-          <h2 className="text-lg font-semibold text-gray-900">Category info</h2>
+        <section className="rounded-2xl border border-[var(--border)] bg-white p-6 shadow-sm">
+          <h2 className="text-lg font-semibold text-[var(--foreground)]">Category info</h2>
           <dl className="mt-4 space-y-4 text-sm">
-            <div><dt className="text-gray-500">Created</dt><dd className="mt-1 font-medium text-gray-800">{formatDate(category.createdAt)}</dd></div>
-            <div><dt className="text-gray-500">Last updated</dt><dd className="mt-1 font-medium text-gray-800">{formatDate(category.updatedAt)}</dd></div>
-            <div><dt className="text-gray-500">Accepted waste</dt><dd className="mt-2 flex flex-wrap gap-2">{category.acceptedWaste.map((item) => <span key={item} className="rounded-full bg-gray-100 px-3 py-1 text-xs text-gray-700">{item}</span>)}</dd></div>
+            <div><dt className="text-[var(--muted)]">Created</dt><dd className="mt-1 font-medium text-gray-800">{formatDate(category.createdAt)}</dd></div>
+            <div><dt className="text-[var(--muted)]">Last updated</dt><dd className="mt-1 font-medium text-gray-800">{formatDate(category.updatedAt)}</dd></div>
+            <div><dt className="text-[var(--muted)]">Accepted waste</dt><dd className="mt-2 flex flex-wrap gap-2">{category.acceptedWaste.map((item) => <span key={item} className="rounded-full bg-gray-100 px-3 py-1 text-xs text-gray-700">{item}</span>)}</dd></div>
           </dl>
         </section>
-        <section className="rounded-2xl border border-gray-200 bg-white p-6 shadow-sm">
-          <h2 className="text-lg font-semibold text-gray-900">Image preview</h2>
-          <p className="mt-1 text-sm text-gray-500">Preview uses the current image URL; broken URLs may not display.</p>
+        <section className="rounded-2xl border border-[var(--border)] bg-white p-6 shadow-sm">
+          <h2 className="text-lg font-semibold text-[var(--foreground)]">Image preview</h2>
+          <p className="mt-1 text-sm text-[var(--muted)]">Preview uses the current image URL; broken URLs may not display.</p>
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={values.imageUrl || category.imageUrl} alt={category.name} className="mt-4 max-h-64 w-full rounded-lg border border-gray-200 bg-gray-50 object-contain" onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = "none"; }} />
+          <img src={values.imageUrl || category.imageUrl} alt={category.name} className="mt-4 max-h-64 w-full rounded-lg border border-[var(--border)] bg-[var(--surface-muted)] object-contain" onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = "none"; }} />
         </section>
       </div>
     </div>
@@ -225,7 +225,7 @@ export default function AdminCategoryDetailPage() {
   const error = state.status === "error" ? state.error ?? "" : "";
 
   return (
-    <AdminShell title="Category details" description="View and edit a waste category." actions={<Link href="/admin/dashboard/categories" className="rounded-lg border border-gray-300 bg-white px-5 py-2.5 text-sm font-semibold text-gray-700 hover:bg-gray-50">Back to categories</Link>}>
+    <AdminShell title="Category details" description="View and edit a waste category." actions={<Link href="/admin/dashboard/categories" className="rounded-lg border border-gray-300 bg-white px-5 py-2.5 text-sm font-semibold text-gray-700 hover:bg-[var(--surface-muted)]">Back to categories</Link>}>
       {error ? <ErrorState message={error} onRetry={() => void refetch()} /> : loading || !category ? <LoadingState label="Loading category..." /> : <CategoryEditor key={category.updatedAt} category={category} onChanged={async () => { await refetch(); }} />}
     </AdminShell>
   );

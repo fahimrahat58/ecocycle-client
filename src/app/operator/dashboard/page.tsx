@@ -1,250 +1,75 @@
 "use client";
 
-import { useCallback } from "react";
+import { useCallback, useMemo } from "react";
 import Link from "next/link";
 import OperatorShell from "@/components/operator/operator-shell";
-import { ErrorState, StatusBadge } from "@/components/customer/feedback";
+import { ErrorState, LoadingState } from "@/components/customer/feedback";
 import { useOperatorApi } from "@/hooks/use-operator-api";
 import { useCustomerResource } from "@/hooks/use-customer-resource";
 import { getOperatorAnalytics, type OperatorAnalytics } from "@/lib/operator-api";
-import {
-  collectionStatusTone,
-  formatAmount,
-  formatCollectionStatus,
-} from "@/lib/request-display";
-
-const EMPTY_ANALYTICS: OperatorAnalytics = {
-  summary: {
-    totalAssignments: 0,
-    completedAssignments: 0,
-    collectedAssignments: 0,
-    inProgressAssignments: 0,
-    totalCollectedWeight: 0,
-  },
-  statusBreakdown: [],
-  monthlyAssignments: [],
-  categoryBreakdown: [],
-};
+import { formatAmount, formatCollectionStatus } from "@/lib/request-display";
+import { StatCard, SectionCard, MiniEmpty, PrimaryLink } from "@/components/ui/primitives";
+import { Icons } from "@/components/ui/icons";
+import { SimpleBarChart, SimpleDonutChart, ChartLegend, CHART_COLORS } from "@/components/charts/simple-charts";
 
 export default function OperatorDashboardPage() {
   const { call, session, isOperator } = useOperatorApi();
   const userId = session?.user?.id ?? "anonymous";
+  const loadAnalytics = useCallback(async (): Promise<OperatorAnalytics> => getOperatorAnalytics(call), [call]);
+  const { state, refetch } = useCustomerResource<OperatorAnalytics>(`operator-analytics:${userId}`, loadAnalytics, isOperator);
+  const analytics = state.status === "success" ? state.data : null;
+  const firstName = session?.user?.name?.trim().split(/\s+/)[0] || "Operator";
 
-  const loadAnalytics = useCallback(async (): Promise<OperatorAnalytics> => {
-    return getOperatorAnalytics(call);
-  }, [call]);
-
-  const { state, refetch } = useCustomerResource<OperatorAnalytics>(
-    `operator-analytics:${userId}`,
-    loadAnalytics,
-    isOperator,
-  );
-  const analytics =
-    state.status === "success" && state.data ? state.data : EMPTY_ANALYTICS;
-  const loading = state.status === "loading";
-  const error = state.status === "error" ? state.error ?? "" : "";
-
-  const cards = [
-    {
-      title: "Total assigned",
-      value: analytics.summary.totalAssignments,
-      icon: "📦",
-      color: "bg-blue-50 text-blue-700",
-    },
-    {
-      title: "In progress",
-      value: analytics.summary.inProgressAssignments,
-      icon: "🚚",
-      color: "bg-indigo-50 text-indigo-700",
-    },
-    {
-      title: "Collected",
-      value: analytics.summary.collectedAssignments,
-      icon: "♻️",
-      color: "bg-green-50 text-green-700",
-    },
-    {
-      title: "Completed",
-      value: analytics.summary.completedAssignments,
-      icon: "✅",
-      color: "bg-emerald-50 text-emerald-700",
-    },
-    {
-      title: "Collected weight",
-      value: formatAmount(analytics.summary.totalCollectedWeight),
-      icon: "⚖️",
-      color: "bg-amber-50 text-amber-700",
-    },
-  ];
+  const statusData = useMemo(() => (analytics?.statusBreakdown ?? []).filter((s) => s.count > 0).map((s) => ({ name: formatCollectionStatus(s.status), value: s.count })), [analytics]);
+  const monthlyData = useMemo(() => (analytics?.monthlyAssignments ?? []).map((m) => ({ month: m.month, assignments: m.count })), [analytics]);
+  const categoryData = useMemo(() => (analytics?.categoryBreakdown ?? []).slice(0, 6).map((c) => ({ name: c.categoryName, count: c.assignmentCount ?? c.requestCount ?? 0 })), [analytics]);
 
   return (
-    <OperatorShell
-      title={`Welcome, ${session?.user?.name || "there"}!`}
-      description="View your assignments and update collection progress."
-      actions={
-        <Link
-          href="/operator/dashboard/requests"
-          className="rounded-lg bg-green-700 px-5 py-2.5 text-sm font-semibold text-white hover:bg-green-800"
-        >
-          View assigned requests
-        </Link>
-      }
-    >
-      <section className="mb-8 rounded-2xl border border-gray-200 bg-white p-6 shadow-sm">
-        <h2 className="text-lg font-bold text-gray-900">My profile</h2>
+    <OperatorShell title={`Welcome, ${firstName}`} description="Track your assigned collections and keep pickup progress up to date." actions={<PrimaryLink href="/operator/dashboard/requests">View assignments</PrimaryLink>}>
+      {state.status === "loading" && <div className="mb-6"><LoadingState label="Loading dashboard analytics..." /></div>}
+      {state.status === "error" && <div className="mb-6"><ErrorState message={state.error ?? "Unable to load analytics."} onRetry={() => void refetch()} /></div>}
 
-        <div className="mt-4 grid gap-4 sm:grid-cols-2">
-          <div>
-            <p className="text-sm text-gray-500">Full name</p>
-            <p className="font-medium text-gray-800">
-              {session?.user?.name || "—"}
-            </p>
-          </div>
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <StatCard label="Total assignments" value={analytics?.summary.totalAssignments ?? "â€”"} icon={<Icons.list size={20} />} tone="green" />
+        <StatCard label="In progress" value={analytics?.summary.inProgressAssignments ?? "â€”"} icon={<Icons.truck size={20} />} tone="amber" />
+        <StatCard label="Collected" value={analytics?.summary.collectedAssignments ?? "â€”"} icon={<Icons.checkCircle size={20} />} tone="blue" />
+        <StatCard label="Collected weight" value={analytics ? formatAmount(analytics.summary.totalCollectedWeight) : "â€”"} icon={<Icons.recycle size={20} />} tone="slate" detail={analytics ? `${analytics.summary.completedAssignments} completed` : undefined} />
+      </div>
 
-          <div>
-            <p className="text-sm text-gray-500">Email address</p>
-            <p className="font-medium text-gray-800">
-              {session?.user?.email || "—"}
-            </p>
-          </div>
+      <div className="mt-6 grid gap-6 xl:grid-cols-2">
+        <SectionCard title="Assignment status" description="Your assignments by current collection status.">
+          {statusData.length > 0 ? (
+            <div className="grid gap-4 md:grid-cols-[1fr_auto] md:items-center">
+              <SimpleDonutChart data={statusData} nameKey="name" valueKey="value" />
+              <ChartLegend items={statusData.map((d, i) => ({ label: `${d.name} (${d.value})`, color: CHART_COLORS[i % CHART_COLORS.length] }))} />
+            </div>
+          ) : <MiniEmpty title="No assignment data yet" description="Status distribution will appear when you have assignments." />}
+        </SectionCard>
 
-          <div>
-            <p className="text-sm text-gray-500">Account role</p>
-            <p className="font-medium text-green-700">Operator</p>
-          </div>
-        </div>
-      </section>
+        <SectionCard title="Monthly assignments" description="Assignments recorded over recent months.">
+          {monthlyData.length > 0 ? <SimpleBarChart data={monthlyData} xKey="month" yKey="assignments" color="#1f7a55" /> : <MiniEmpty title="No monthly data yet" description="Monthly assignment trends will appear here." />}
+        </SectionCard>
+      </div>
 
-      <section>
-        <div className="mb-5 flex items-center justify-between gap-4">
-          <div>
-            <h2 className="text-xl font-bold text-gray-900">
-              Assignment overview
-            </h2>
-            <p className="mt-1 text-sm text-gray-500">
-              Calculated only from requests assigned to you.
-            </p>
-          </div>
-          {!loading && !error && (
-            <button
-              type="button"
-              onClick={() => void refetch()}
-              className="rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-50"
-            >
-              Refresh
-            </button>
-          )}
-        </div>
+      <div className="mt-6 grid gap-6 xl:grid-cols-2">
+        <SectionCard title="Collected by category" description="Categories in your assigned work (by request count).">
+          {categoryData.length > 0 ? <SimpleBarChart data={categoryData} xKey="name" yKey="count" color="#2f6f95" /> : <MiniEmpty title="No category data yet" description="Category breakdown will appear when assignments include categories." />}
+        </SectionCard>
 
-        {error ? (
-          <ErrorState message={error} onRetry={() => void refetch()} />
-        ) : loading ? (
-          <div role="status" className="grid gap-5 sm:grid-cols-2 lg:grid-cols-5">
-            {cards.map((card) => (
-              <div
-                key={card.title}
-                className="animate-pulse rounded-2xl border border-gray-200 bg-white p-6 shadow-sm"
-              >
-                <div className="h-4 w-2/3 rounded bg-gray-200" />
-                <div className="mt-6 h-8 w-1/2 rounded bg-gray-100" />
-              </div>
+        <SectionCard title="Quick actions" description="Jump to your common tasks.">
+          <div className="grid gap-3">
+            {[
+              { href: "/operator/dashboard/requests", icon: <Icons.clipboard size={18} />, title: "View assigned requests", desc: "See details, schedule pickups, and update progress." },
+              { href: "/operator/dashboard/notifications", icon: <Icons.bell size={18} />, title: "Notifications", desc: "Check updates about assignments and workflow." },
+            ].map((a) => (
+              <Link key={a.href} href={a.href} className="flex items-start gap-3 rounded-xl border border-[var(--border)] p-4 hover:bg-[var(--surface-muted)]">
+                <span className="mt-0.5 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[var(--primary-soft)] text-[var(--primary)]">{a.icon}</span>
+                <div><p className="text-sm font-semibold text-[var(--foreground)]">{a.title}</p><p className="mt-0.5 text-xs leading-5 text-[var(--muted)]">{a.desc}</p></div>
+              </Link>
             ))}
           </div>
-        ) : (
-          <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-5">
-            {cards.map((card) => (
-              <div
-                key={card.title}
-                className="rounded-2xl border border-gray-200 bg-white p-6 shadow-sm"
-              >
-                <div className="flex items-center justify-between gap-3">
-                  <p className="text-sm text-gray-500">{card.title}</p>
-                  <span className={`rounded-xl p-3 ${card.color}`}>
-                    {card.icon}
-                  </span>
-                </div>
-                <h3 className="mt-4 text-3xl font-bold text-gray-900">
-                  {card.value}
-                </h3>
-              </div>
-            ))}
-          </div>
-        )}
-      </section>
-
-      {!error && !loading && (
-        <div className="mt-8 grid gap-6 lg:grid-cols-2">
-          <section className="rounded-2xl border border-gray-200 bg-white p-6 shadow-sm">
-            <h2 className="text-lg font-bold text-gray-900">Status breakdown</h2>
-            {analytics.statusBreakdown.length === 0 ? (
-              <p className="mt-4 text-sm text-gray-500">
-                No assignment data yet.
-              </p>
-            ) : (
-              <div className="mt-4 flex flex-wrap gap-2">
-                {analytics.statusBreakdown.map((entry) => (
-                  <StatusBadge
-                    key={entry.status}
-                    label={`${formatCollectionStatus(entry.status)}: ${entry.count}`}
-                    tone={collectionStatusTone(entry.status)}
-                  />
-                ))}
-              </div>
-            )}
-
-            <h3 className="mt-6 font-semibold text-gray-900">
-              Assignments by month
-            </h3>
-            {analytics.monthlyAssignments.length === 0 ? (
-              <p className="mt-2 text-sm text-gray-500">
-                No monthly activity yet.
-              </p>
-            ) : (
-              <ul className="mt-3 space-y-2">
-                {analytics.monthlyAssignments.map((entry) => (
-                  <li
-                    key={entry.month}
-                    className="flex items-center justify-between text-sm"
-                  >
-                    <span className="text-gray-600">{entry.month}</span>
-                    <span className="font-semibold text-gray-900">
-                      {entry.count}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
-
-          <section className="rounded-2xl border border-gray-200 bg-white p-6 shadow-sm">
-            <h2 className="text-lg font-bold text-gray-900">
-              Category breakdown
-            </h2>
-            {analytics.categoryBreakdown.length === 0 ? (
-              <p className="mt-4 text-sm text-gray-500">
-                No collected categories yet.
-              </p>
-            ) : (
-              <div className="mt-4 space-y-3">
-                {analytics.categoryBreakdown.map((entry, index) => (
-                  <div
-                    key={`${entry.categoryId ?? "unknown"}-${index}`}
-                    className="rounded-xl border border-gray-100 bg-gray-50 p-4"
-                  >
-                    <p className="font-semibold text-gray-900">
-                      {entry.categoryName}
-                    </p>
-                    <p className="mt-1 text-sm text-gray-600">
-                      {entry.assignmentCount ?? entry.requestCount ?? 0} assignment(s) ·{" "}
-                      {formatAmount(entry.collectedWeight)} collected
-                    </p>
-                  </div>
-                ))}
-              </div>
-            )}
-          </section>
-        </div>
-      )}
+        </SectionCard>
+      </div>
     </OperatorShell>
   );
 }

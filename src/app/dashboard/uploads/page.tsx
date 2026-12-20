@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import { useCallback, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import DashboardShell from "@/components/customer/dashboard-shell";
@@ -156,9 +156,9 @@ export default function CustomerUploadsPage() {
       )}
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]">
-        <section className="rounded-2xl border border-gray-200 bg-white p-6 shadow-sm">
-          <h2 className="text-lg font-bold text-gray-900">Upload a file</h2>
-          <p className="mt-1 text-sm text-gray-500">
+        <section className="eco-card p-6">
+          <h2 className="text-lg font-semibold text-[var(--foreground)]">Upload a file</h2>
+          <p className="mt-1 text-sm text-[var(--muted)]">
             Accepted: JPEG, PNG, WebP, or PDF up to 5 MiB.
           </p>
 
@@ -177,7 +177,7 @@ export default function CustomerUploadsPage() {
                 accept="image/jpeg,image/png,image/webp,application/pdf"
                 onChange={handleFileChange}
                 disabled={!isCustomer || busy}
-                className="block w-full rounded-lg border border-gray-300 bg-white p-2.5 text-sm text-gray-700 file:mr-3 file:rounded-lg file:border-0 file:bg-green-50 file:px-3 file:py-2 file:text-sm file:font-semibold file:text-green-700"
+                className="block w-full rounded-xl border border-gray-300 bg-white p-2.5 text-sm text-gray-700 file:mr-3 file:rounded-lg file:border-0 file:bg-[var(--primary-soft)] file:px-3 file:py-2 file:text-sm file:font-semibold file:text-[var(--primary)]"
               />
               {file && (
                 <p className="mt-2 text-sm text-gray-600">
@@ -198,7 +198,7 @@ export default function CustomerUploadsPage() {
                 value={relatedRequestId}
                 onChange={(event) => setRelatedRequestId(event.target.value)}
                 disabled={!isCustomer || busy || requests.state.status === "error"}
-                className="w-full rounded-lg border border-gray-300 bg-white px-4 py-2.5 text-sm text-gray-900 outline-none focus:border-green-600 focus:ring-2 focus:ring-green-100"
+                className="w-full rounded-xl border border-gray-300 bg-white px-4 py-2.5 text-sm text-gray-900 outline-none focus:border-[var(--primary)] focus:ring-4 focus:ring-[var(--ring)]"
               >
                 <option value="">No specific request</option>
                 {(requestData?.collectionRequests ?? []).map((request) => (
@@ -208,7 +208,7 @@ export default function CustomerUploadsPage() {
                 ))}
               </select>
               {requests.state.status === "loading" && (
-                <p className="mt-1 text-xs text-gray-500">Loading your requests…</p>
+                <p className="mt-1 text-xs text-[var(--muted)]">Loading your requests…</p>
               )}
               {requests.state.status === "error" && (
                 <p className="mt-1 text-xs text-red-600">
@@ -220,20 +220,20 @@ export default function CustomerUploadsPage() {
             <button
               type="submit"
               disabled={!isCustomer || busy || !file}
-              className="rounded-lg bg-green-700 px-6 py-3 text-sm font-semibold text-white hover:bg-green-800 disabled:cursor-not-allowed disabled:opacity-50"
+              className="rounded-xl bg-[var(--primary)] px-6 py-3 text-sm font-semibold text-white hover:bg-[var(--primary-hover)] disabled:cursor-not-allowed disabled:opacity-50"
             >
               {busy ? "Uploading…" : "Upload document"}
             </button>
           </form>
         </section>
 
-        <section className="rounded-2xl border border-gray-200 bg-white p-6 shadow-sm">
+        <section className="eco-card p-6">
           <div className="flex items-center justify-between gap-4">
-            <h2 className="text-lg font-bold text-gray-900">Your documents</h2>
+            <h2 className="text-lg font-semibold text-[var(--foreground)]">Your documents</h2>
             <button
               type="button"
               onClick={() => void uploads.refetch()}
-              className="rounded-lg border border-gray-300 px-3 py-1.5 text-sm font-semibold text-gray-700 hover:bg-gray-50"
+              className="rounded-lg border border-[var(--border)] bg-white px-3 py-1.5 text-sm font-semibold text-gray-700 hover:bg-[var(--surface-muted)]"
             >
               Refresh
             </button>
@@ -263,7 +263,7 @@ export default function CustomerUploadsPage() {
                 {uploadData.uploads.map((upload) => (
                   <div
                     key={upload.id}
-                    className="rounded-xl border border-gray-100 bg-gray-50 p-4"
+                    className="rounded-xl border border-[var(--border)] bg-[var(--surface-muted)] p-4"
                   >
                     <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                       <div className="min-w-0">
@@ -271,15 +271,15 @@ export default function CustomerUploadsPage() {
                           href={upload.url}
                           target="_blank"
                           rel="noreferrer"
-                          className="break-all font-semibold text-green-700 hover:underline"
+                          className="break-all font-semibold text-[var(--primary)] hover:underline"
                         >
                           {upload.originalName}
                         </a>
-                        <p className="mt-1 text-xs text-gray-500">
+                        <p className="mt-1 text-xs text-[var(--muted)]">
                           {upload.mimeType} · {formatBytes(upload.bytes)} ·{" "}
                           {formatDate(upload.createdAt)}
                         </p>
-                        <p className="mt-1 text-xs text-gray-600">
+                        <p className="mt-1 text-xs text-[var(--muted)]">
                           {upload.relatedRequestId
                             ? `Request #${upload.relatedRequestId.slice(-6)}`
                             : "Not linked to a request"}
@@ -307,7 +307,7 @@ export default function CustomerUploadsPage() {
                     type="button"
                     onClick={() => setPage((current) => Math.max(1, current - 1))}
                     disabled={!uploadData.pagination.hasPrevious}
-                    className="rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-semibold text-gray-700 disabled:cursor-not-allowed disabled:opacity-50"
+                    className="rounded-lg border border-[var(--border)] bg-white px-4 py-2 text-sm font-semibold text-gray-700 hover:bg-[var(--surface-muted)] disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     Previous
                   </button>
@@ -318,7 +318,7 @@ export default function CustomerUploadsPage() {
                     type="button"
                     onClick={() => setPage((current) => current + 1)}
                     disabled={!uploadData.pagination.hasNext}
-                    className="rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-semibold text-gray-700 disabled:cursor-not-allowed disabled:opacity-50"
+                    className="rounded-lg border border-[var(--border)] bg-white px-4 py-2 text-sm font-semibold text-gray-700 hover:bg-[var(--surface-muted)] disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     Next
                   </button>

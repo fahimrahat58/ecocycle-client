@@ -29,7 +29,7 @@ export default function PaymentCancelPage() {
         {requestId && (
           <Link
             href={`/dashboard/requests/${requestId}`}
-            className="rounded-lg bg-green-700 px-5 py-2.5 text-sm font-semibold text-white hover:bg-green-800"
+            className="rounded-lg bg-[var(--primary)] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[var(--primary-hover)]"
           >
             Return to request
           </Link>
@@ -37,7 +37,7 @@ export default function PaymentCancelPage() {
 
         <Link
           href="/dashboard/requests"
-          className="rounded-lg border border-gray-300 bg-white px-5 py-2.5 text-sm font-semibold text-gray-700 hover:bg-gray-50"
+          className="rounded-lg border border-[var(--border)] bg-white px-5 py-2.5 text-sm font-semibold text-gray-700 hover:bg-[var(--surface-muted)]"
         >
           My requests
         </Link>

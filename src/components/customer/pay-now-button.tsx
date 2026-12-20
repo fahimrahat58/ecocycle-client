@@ -52,7 +52,7 @@ export default function PayNowButton({
         type="button"
         onClick={handlePay}
         disabled={loading}
-        className="rounded-lg bg-green-700 px-5 py-2.5 text-sm font-semibold text-white hover:bg-green-800 disabled:cursor-not-allowed disabled:opacity-60"
+        className="rounded-lg bg-[var(--primary)] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[var(--primary-hover)] disabled:cursor-not-allowed disabled:opacity-60"
       >
         {loading ? "Opening checkout..." : label}
       </button>

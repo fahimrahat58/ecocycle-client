@@ -53,7 +53,7 @@ export default function ServicesPage() {
         <div className="eco-container py-16 lg:py-20">
           <div className="max-w-3xl">
             <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[var(--primary)]">Our services</p>
-            <h1 className="mt-4 text-4xl font-bold tracking-tight text-[var(--foreground)] sm:text-5xl">Everything EcoCycle does — in one connected workflow.</h1>
+            <h1 className="mt-4 text-4xl font-bold tracking-tight text-[var(--foreground)] sm:text-5xl">Everything EcoCycle does  -  in one connected workflow.</h1>
             <p className="mt-6 text-base leading-8 text-[var(--muted)]">
               EcoCycle covers the full lifecycle of waste collection and recycling. From the moment a customer submits a request to the moment materials are processed, every step is tracked and managed.
             </p>
@@ -88,7 +88,7 @@ export default function ServicesPage() {
           <div>
             <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[var(--primary)]">How the workflow connects</p>
             <h2 className="mt-3 text-3xl font-bold tracking-tight text-[var(--foreground)]">One platform, three roles, one clear process.</h2>
-            <p className="mt-4 text-base leading-7 text-[var(--muted)]">EcoCycle is designed so each role sees what they need — no confusion, no missing handoffs.</p>
+            <p className="mt-4 text-base leading-7 text-[var(--muted)]">EcoCycle is designed so each role sees what they need  -  no confusion, no missing handoffs.</p>
             <div className="mt-8 space-y-4">
               {[
                 { role: "Customers", text: "Request pickups, track status, pay securely, and view recycling results." },

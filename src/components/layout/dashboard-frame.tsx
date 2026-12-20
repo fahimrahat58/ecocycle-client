@@ -46,7 +46,10 @@ export function DashboardFrame({
     if (!isPending && !allowed) router.replace(role === "CUSTOMER" ? "/login" : "/login");
   }, [allowed, isPending, role, router]);
 
-  useEffect(() => { setMobileOpen(false); setProfileOpen(false); setNotifOpen(false); }, [pathname]);
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- reset transient UI on navigation
+    setMobileOpen(false); setProfileOpen(false); setNotifOpen(false);
+  }, [pathname]);
   useEffect(() => {
     function onDoc(e: MouseEvent) {
       const t = e.target as Node;
@@ -90,6 +93,7 @@ export function DashboardFrame({
 
   useEffect(() => {
     if (!allowed) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- initial async load
     void refreshNotifications();
     const id = window.setInterval(() => { void refreshNotifications(); }, 60000);
     return () => window.clearInterval(id);
@@ -129,7 +133,7 @@ export function DashboardFrame({
     try { await markAllNotificationsRead(call); await refreshNotifications(true); } catch { /* ignore */ }
   }
 
-  const NavLinks = ({ mobile = false }: { mobile?: boolean }) => (
+  const renderNavLinks = (mobile = false) => (
     <nav aria-label={`${roleLabel} navigation`} className="flex flex-1 flex-col gap-1">
       {navItems.map((item) => {
         const Icon = Icons[item.icon];
@@ -161,7 +165,7 @@ export function DashboardFrame({
         </Link>
       </div>
       <div className="flex-1 overflow-y-auto px-3 py-4">
-        <NavLinks />
+        {renderNavLinks(false)}
       </div>
       <div className="border-t border-[var(--border)] p-4">
         <div className="flex items-center gap-3 rounded-xl bg-[var(--surface-muted)] p-3">

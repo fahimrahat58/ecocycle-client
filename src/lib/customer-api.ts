@@ -73,6 +73,8 @@ export interface RequestItem {
   wasteCategory: CategorySummary | null;
   quantity: number;
   unit: QuantityUnit;
+  estimatedPricePerUnit?: number | null;
+  estimatedLineTotal?: number | null;
   actualCollectedWeight: number | null;
   recyclableQuantity: number | null;
   nonRecyclableQuantity: number | null;
@@ -197,6 +199,8 @@ interface ListRequestParams {
   page: number;
   limit: number;
   status?: CollectionStatus;
+  search?: string;
+  sort?: "newest" | "oldest";
 }
 
 const buildQuery = (params: Record<string, string | number | undefined>) => {
@@ -263,6 +267,8 @@ export const listCustomerRequests = async (
     page: params.page,
     limit: params.limit,
     status: params.status,
+    search: params.search?.trim() || undefined,
+    sort: params.sort,
   });
 
   const response = await call<ApiEnvelope<CollectionRequestListData>>(
@@ -430,6 +436,23 @@ export const getCustomerProfile = async (
   call: CustomerApiCall,
 ): Promise<CustomerProfile> => {
   const response = await call<ApiEnvelope<CustomerProfile>>("/customer/profile");
+  return response.data;
+};
+
+export interface UpdateCustomerProfilePayload {
+  name?: string;
+  phoneNumber?: string;
+  image?: string | null;
+}
+
+export const updateCustomerProfile = async (
+  call: CustomerApiCall,
+  payload: UpdateCustomerProfilePayload,
+): Promise<CustomerProfile> => {
+  const response = await call<ApiEnvelope<CustomerProfile>>("/customer/profile", {
+    method: "PATCH",
+    body: JSON.stringify(payload),
+  });
   return response.data;
 };
 

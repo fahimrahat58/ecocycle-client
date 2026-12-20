@@ -1,284 +1,96 @@
 "use client";
 
-import { useCallback } from "react";
+import { useCallback, useMemo } from "react";
 import Link from "next/link";
 import AdminShell from "@/components/admin/admin-shell";
-import { ErrorState, StatusBadge } from "@/components/customer/feedback";
+import { ErrorState, LoadingState } from "@/components/customer/feedback";
 import { useAdminApi } from "@/hooks/use-admin-api";
 import { useCustomerResource } from "@/hooks/use-customer-resource";
 import { getAdminAnalytics, type AdminAnalytics } from "@/lib/admin-api";
-import { COLLECTION_STATUSES } from "@/lib/customer-api";
-import {
-  collectionStatusTone,
-  formatAmount,
-  formatCollectionStatus,
-} from "@/lib/request-display";
-
-const EMPTY_ANALYTICS: AdminAnalytics = {
-  summary: {
-    totalRequests: 0,
-    completedRequests: 0,
-    collectedRequests: 0,
-    paidRequests: 0,
-    totalRevenue: 0,
-    totalOperators: 0,
-    activeCategories: 0,
-  },
-  statusBreakdown: COLLECTION_STATUSES.map((status) => ({ status, count: 0 })),
-  monthlyRequests: [],
-  categoryBreakdown: [],
-  paymentBreakdown: [],
-};
+import { formatAmount, formatCollectionStatus } from "@/lib/request-display";
+import { StatCard, SectionCard, MiniEmpty, TableWrap, Th, Td, PrimaryLink } from "@/components/ui/primitives";
+import { Icons } from "@/components/ui/icons";
+import { SimpleBarChart, SimpleDonutChart, ChartLegend, CHART_COLORS } from "@/components/charts/simple-charts";
 
 export default function AdminDashboardPage() {
   const { call, session, isAdmin } = useAdminApi();
   const userId = session?.user?.id ?? "anonymous";
+  const loadAnalytics = useCallback(async (): Promise<AdminAnalytics> => getAdminAnalytics(call), [call]);
+  const { state, refetch } = useCustomerResource<AdminAnalytics>(`admin-analytics:${userId}`, loadAnalytics, isAdmin);
+  const analytics = state.status === "success" ? state.data : null;
+  const firstName = session?.user?.name?.trim().split(/\s+/)[0] || "Admin";
 
-  const loadAnalytics = useCallback(async (): Promise<AdminAnalytics> => {
-    return getAdminAnalytics(call);
-  }, [call]);
-
-  const { state, refetch } = useCustomerResource<AdminAnalytics>(
-    `admin-analytics:${userId}`,
-    loadAnalytics,
-    isAdmin,
-  );
-  const analytics =
-    state.status === "success" && state.data ? state.data : EMPTY_ANALYTICS;
-  const loading = state.status === "loading";
-  const error = state.status === "error" ? state.error ?? "" : "";
-
-  const cards = [
-    {
-      title: "Total collection requests",
-      value: analytics.summary.totalRequests,
-      color: "bg-gray-100 text-gray-700",
-      icon: "📦",
-    },
-    {
-      title: "Collected requests",
-      value: analytics.summary.collectedRequests,
-      color: "bg-green-50 text-green-700",
-      icon: "♻️",
-    },
-    {
-      title: "Completed requests",
-      value: analytics.summary.completedRequests,
-      color: "bg-emerald-50 text-emerald-700",
-      icon: "✅",
-    },
-    {
-      title: "Paid requests",
-      value: analytics.summary.paidRequests,
-      color: "bg-teal-50 text-teal-700",
-      icon: "💳",
-    },
-    {
-      title: "Total revenue",
-      value: formatAmount(analytics.summary.totalRevenue),
-      color: "bg-purple-50 text-purple-700",
-      icon: "🧾",
-    },
-    {
-      title: "Total operators",
-      value: analytics.summary.totalOperators,
-      color: "bg-violet-50 text-violet-700",
-      icon: "👷",
-    },
-    {
-      title: "Active waste categories",
-      value: analytics.summary.activeCategories,
-      color: "bg-lime-50 text-lime-700",
-      icon: "♻️",
-    },
-  ];
+  const statusData = useMemo(() => (analytics?.statusBreakdown ?? []).filter((s) => s.count > 0).map((s) => ({ name: formatCollectionStatus(s.status), value: s.count })), [analytics]);
+  const monthlyData = useMemo(() => (analytics?.monthlyRequests ?? []).map((m) => ({ month: m.month, requests: m.count })), [analytics]);
+  const categoryData = useMemo(() => (analytics?.categoryBreakdown ?? []).slice(0, 6).map((c) => ({ name: c.categoryName, count: c.requestCount })), [analytics]);
+  const paymentLabel = (status: string) => status === 'SUCCEEDED' ? 'Succeeded' : status === 'PENDING' ? 'Pending' : status === 'FAILED' ? 'Failed' : status === 'CANCELLED' ? 'Cancelled' : status;
+  const paymentData = useMemo(() => (analytics?.paymentBreakdown ?? []).filter((p) => p.count > 0).map((p) => ({ name: paymentLabel(p.status), value: p.count, amount: p.amount })), [analytics]);
 
   return (
-    <AdminShell
-      title={`Welcome, ${session?.user?.name || "there"}!`}
-      description="Manage categories, operators, requests, and payment monitoring."
-      actions={
-        <>
-          <Link
-            href="/admin/dashboard/requests"
-            className="rounded-lg bg-green-700 px-5 py-2.5 text-sm font-semibold text-white hover:bg-green-800"
-          >
-            View requests
-          </Link>
-          <Link
-            href="/admin/dashboard/payments"
-            className="rounded-lg border border-gray-300 bg-white px-5 py-2.5 text-sm font-semibold text-gray-700 hover:bg-gray-50"
-          >
-            View payments
-          </Link>
-        </>
-      }
-    >
-      <section className="mb-8 rounded-2xl border border-gray-200 bg-white p-6 shadow-sm">
-        <h2 className="text-lg font-bold text-gray-900">My profile</h2>
-        <div className="mt-4 grid gap-4 sm:grid-cols-2">
-          <div>
-            <p className="text-sm text-gray-500">Full name</p>
-            <p className="font-medium text-gray-800">
-              {session?.user?.name || "—"}
-            </p>
-          </div>
-          <div>
-            <p className="text-sm text-gray-500">Email address</p>
-            <p className="font-medium text-gray-800">
-              {session?.user?.email || "—"}
-            </p>
-          </div>
-          <div>
-            <p className="text-sm text-gray-500">Account role</p>
-            <p className="font-medium text-green-700">Admin</p>
-          </div>
-        </div>
-      </section>
+    <AdminShell title={`Welcome, ${firstName}`} description="Monitor operations, request flow, and platform activity across EcoCycle." actions={<PrimaryLink href="/admin/dashboard/requests">Manage requests</PrimaryLink>}>
+      {state.status === "loading" && <div className="mb-6"><LoadingState label="Loading dashboard analytics..." /></div>}
+      {state.status === "error" && <div className="mb-6"><ErrorState message={state.error ?? "Unable to load analytics."} onRetry={() => void refetch()} /></div>}
 
-      <section>
-        <div className="mb-5 flex items-center justify-between gap-4">
-          <div>
-            <h2 className="text-xl font-bold text-gray-900">Overview</h2>
-            <p className="mt-1 text-sm text-gray-500">
-              Real-time counts from the admin analytics API.
-            </p>
-          </div>
-          {!loading && !error && (
-            <button
-              type="button"
-              onClick={() => void refetch()}
-              className="rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-50"
-            >
-              Refresh
-            </button>
-          )}
-        </div>
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <StatCard label="Total requests" value={analytics?.summary.totalRequests ?? "ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â"} icon={<Icons.list size={20} />} tone="green" />
+        <StatCard label="Completed" value={analytics?.summary.completedRequests ?? "ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â"} icon={<Icons.checkCircle size={20} />} tone="blue" />
+        <StatCard label="Total revenue" value={analytics ? formatAmount(analytics.summary.totalRevenue) : "ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â"} icon={<Icons.wallet size={20} />} tone="slate" detail={analytics ? `${analytics.summary.paidRequests} paid requests` : undefined} />
+        <StatCard label="Active categories" value={analytics?.summary.activeCategories ?? "ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â"} icon={<Icons.tag size={20} />} tone="amber" detail={analytics ? `${analytics.summary.totalOperators} operators` : undefined} />
+      </div>
 
-        {error ? (
-          <ErrorState message={error} onRetry={() => void refetch()} />
-        ) : loading ? (
-          <div role="status" className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
-            {cards.map((card) => (
-              <div
-                key={card.title}
-                className="animate-pulse rounded-2xl border border-gray-200 bg-white p-6 shadow-sm"
-              >
-                <div className="h-4 w-2/3 rounded bg-gray-200" />
-                <div className="mt-6 h-8 w-1/2 rounded bg-gray-100" />
-              </div>
-            ))}
-          </div>
-        ) : (
-          <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
-            {cards.map((card) => (
-              <div
-                key={card.title}
-                className="rounded-2xl border border-gray-200 bg-white p-6 shadow-sm"
-              >
-                <div className="flex items-center justify-between gap-3">
-                  <p className="text-sm text-gray-500">{card.title}</p>
-                  <span className={`rounded-xl p-3 ${card.color}`}>
-                    {card.icon}
-                  </span>
-                </div>
-                <h3 className="mt-4 text-3xl font-bold text-gray-900">
-                  {card.value}
-                </h3>
-              </div>
-            ))}
-          </div>
-        )}
-      </section>
-
-      {!error && !loading && (
-        <div className="mt-8 grid gap-6 lg:grid-cols-2">
-          <section className="rounded-2xl border border-gray-200 bg-white p-6 shadow-sm">
-            <h2 className="text-lg font-bold text-gray-900">Request status</h2>
-            <div className="mt-4 flex flex-wrap gap-2">
-              {analytics.statusBreakdown.map((entry) => (
-                <StatusBadge
-                  key={entry.status}
-                  label={`${formatCollectionStatus(entry.status)}: ${entry.count}`}
-                  tone={collectionStatusTone(entry.status)}
-                />
-              ))}
+      <div className="mt-6 grid gap-6 xl:grid-cols-2">
+        <SectionCard title="Request status breakdown" description="Current distribution of collection requests by status.">
+          {statusData.length > 0 ? (
+            <div className="grid gap-4 md:grid-cols-[1fr_auto] md:items-center">
+              <SimpleDonutChart data={statusData} nameKey="name" valueKey="value" />
+              <ChartLegend items={statusData.map((d, i) => ({ label: `${d.name} (${d.value})`, color: CHART_COLORS[i % CHART_COLORS.length] }))} />
             </div>
+          ) : <MiniEmpty title="No status data yet" description="Request status distribution will appear here once requests exist." />}
+        </SectionCard>
 
-            <h3 className="mt-6 font-semibold text-gray-900">Last six months</h3>
-            <ul className="mt-3 space-y-2">
-              {analytics.monthlyRequests.length === 0 ? (
-                <li className="text-sm text-gray-500">No monthly data yet.</li>
-              ) : (
-                analytics.monthlyRequests.map((entry) => (
-                  <li
-                    key={entry.month}
-                    className="flex items-center justify-between text-sm"
-                  >
-                    <span className="text-gray-600">{entry.month}</span>
-                    <span className="font-semibold text-gray-900">
-                      {entry.count}
-                    </span>
-                  </li>
-                ))
-              )}
-            </ul>
-          </section>
+        <SectionCard title="Monthly requests" description="Request volume over recent months.">
+          {monthlyData.length > 0 ? <SimpleBarChart data={monthlyData} xKey="month" yKey="requests" color="#1f7a55" /> : <MiniEmpty title="No monthly data yet" description="Monthly request trends will appear here." />}
+        </SectionCard>
+      </div>
 
-          <section className="rounded-2xl border border-gray-200 bg-white p-6 shadow-sm">
-            <h2 className="text-lg font-bold text-gray-900">Payment status</h2>
-            <ul className="mt-4 space-y-2">
-              {analytics.paymentBreakdown.length === 0 ? (
-                <li className="text-sm text-gray-500">No payment data yet.</li>
-              ) : (
-                analytics.paymentBreakdown.map((entry) => (
-                  <li
-                    key={entry.status}
-                    className="flex items-center justify-between gap-3 rounded-xl border border-gray-100 bg-gray-50 px-4 py-3 text-sm"
-                  >
-                    <span className="text-gray-700">
-                      {entry.status.replaceAll("_", " ")} ({entry.count})
-                    </span>
-                    <span className="font-semibold text-gray-900">
-                      {formatAmount(entry.amount)}
-                    </span>
-                  </li>
-                ))
-              )}
-            </ul>
+      <div className="mt-6 grid gap-6 xl:grid-cols-2">
+        <SectionCard title="Top categories" description="Most requested waste categories.">
+          {categoryData.length > 0 ? <SimpleBarChart data={categoryData} xKey="name" yKey="count" color="#2f6f95" /> : <MiniEmpty title="No category data yet" description="Category breakdown will appear when requests include categories." />}
+        </SectionCard>
 
-            <h3 className="mt-6 font-semibold text-gray-900">
-              Top categories
-            </h3>
-            <ul className="mt-3 space-y-2">
-              {analytics.categoryBreakdown.length === 0 ? (
-                <li className="text-sm text-gray-500">No category data yet.</li>
-              ) : (
-                analytics.categoryBreakdown.map((entry, index) => (
-                  <li
-                    key={`${entry.categoryId ?? "unknown"}-${index}`}
-                    className="flex items-center justify-between gap-3 text-sm"
-                  >
-                    <span className="text-gray-700">{entry.categoryName}</span>
-                    <span className="font-semibold text-gray-900">
-                      {entry.requestCount} · {formatAmount(entry.collectedWeight)}
-                    </span>
-                  </li>
-                ))
-              )}
-            </ul>
-          </section>
-        </div>
-      )}
+        <SectionCard title="Payment overview" description="Payment records by status (real payment data).">
+          {paymentData.length > 0 ? (
+            <TableWrap>
+              <table className="min-w-full divide-y divide-[var(--border)]">
+                <thead className="bg-[var(--surface-muted)]"><tr><Th>Status</Th><Th>Count</Th><Th>Amount</Th></tr></thead>
+                <tbody className="divide-y divide-[var(--border)] bg-white">
+                  {paymentData.map((p) => (
+                    <tr key={p.name}><Td className="font-medium text-[var(--foreground)]">{p.name}</Td><Td>{p.value}</Td><Td>{formatAmount(p.amount)}</Td></tr>
+                  ))}
+                </tbody>
+              </table>
+            </TableWrap>
+          ) : <MiniEmpty title="No payment data yet" description="Payment totals will appear as payments are recorded." />}
+        </SectionCard>
+      </div>
 
-      <section className="mt-8 rounded-2xl border border-blue-200 bg-blue-50 p-6 text-sm text-blue-900">
-        <h2 className="font-semibold">Data source</h2>
-        <p className="mt-2">
-          Analytics are loaded from <code>GET /api/admin/analytics</code> using
-          MongoDB request, payment, user, and category records. Request and
-          payment pages continue to use the existing admin endpoints.
-        </p>
-      </section>
+      <div className="mt-6">
+        <SectionCard title="Quick management" description="Common admin actions.">
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            {[
+              { href: "/admin/dashboard/requests", icon: <Icons.clipboard size={18} />, title: "Review requests", desc: "Approve, assign, and track collection work." },
+              { href: "/admin/dashboard/categories", icon: <Icons.tag size={18} />, title: "Manage categories", desc: "Update active waste categories and pricing." },
+              { href: "/admin/dashboard/operators", icon: <Icons.users size={18} />, title: "Manage operators", desc: "View operator accounts for assignment." },
+              { href: "/admin/dashboard/payments", icon: <Icons.wallet size={18} />, title: "Monitor payments", desc: "Review payment records safely." },
+            ].map((a) => (
+              <Link key={a.href} href={a.href} className="flex items-start gap-3 rounded-xl border border-[var(--border)] p-4 hover:bg-[var(--surface-muted)]">
+                <span className="mt-0.5 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[var(--primary-soft)] text-[var(--primary)]">{a.icon}</span>
+                <div><p className="text-sm font-semibold text-[var(--foreground)]">{a.title}</p><p className="mt-0.5 text-xs leading-5 text-[var(--muted)]">{a.desc}</p></div>
+              </Link>
+            ))}
+          </div>
+        </SectionCard>
+      </div>
     </AdminShell>
   );
 }

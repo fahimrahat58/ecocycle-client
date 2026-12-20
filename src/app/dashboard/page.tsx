@@ -21,17 +21,19 @@ export default function CustomerDashboardPage() {
   const recent = useCustomerResource(`customer-recent:${session?.user?.id ?? "anon"}`, loadRecent, isCustomer);
 
   const summary = analytics.state.status === "success" ? analytics.state.data?.summary : null;
-  const statusBreakdown = analytics.state.status === "success" ? (analytics.state.data?.statusBreakdown ?? []) : [];
-  const monthly = analytics.state.status === "success" ? (analytics.state.data?.monthlyRequests ?? []) : [];
   const requests = recent.state.status === "success" ? (recent.state.data?.collectionRequests ?? []) : [];
 
   const statusChartData = useMemo(() => {
+    const statusBreakdown = analytics.state.status === "success" ? (analytics.state.data?.statusBreakdown ?? []) : [];
     return statusBreakdown
       .filter((s) => s.count > 0)
       .map((s) => ({ name: formatCollectionStatus(s.status), value: s.count }));
-  }, [statusBreakdown]);
+  }, [analytics.state]);
 
-  const monthlyChartData = useMemo(() => monthly.map((m) => ({ month: m.month, requests: m.count })), [monthly]);
+  const monthlyChartData = useMemo(() => {
+    const monthly = analytics.state.status === "success" ? (analytics.state.data?.monthlyRequests ?? []) : [];
+    return monthly.map((m) => ({ month: m.month, requests: m.count }));
+  }, [analytics.state]);
   const firstName = session?.user?.name?.trim().split(/\s+/)[0] || "there";
 
   return (
@@ -44,10 +46,10 @@ export default function CustomerDashboardPage() {
       {analytics.state.status === "error" && <div className="mb-6"><ErrorState message={analytics.state.error ?? "Unable to load analytics."} onRetry={() => void analytics.refetch()} /></div>}
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard label="Total requests" value={summary?.totalRequests ?? "—"} icon={<Icons.list size={20} />} tone="green" />
-        <StatCard label="Pending" value={summary?.pendingRequests ?? "—"} icon={<Icons.clock size={20} />} tone="amber" />
-        <StatCard label="Completed" value={summary?.completedRequests ?? "—"} icon={<Icons.checkCircle size={20} />} tone="blue" />
-        <StatCard label="Total paid" value={summary ? formatAmount(summary.totalPaid) : "—"} icon={<Icons.wallet size={20} />} tone="slate" detail={summary ? `${formatAmount(summary.totalRecycled)} recycled` : undefined} />
+        <StatCard label="Total requests" value={summary?.totalRequests ?? "â€”"} icon={<Icons.list size={20} />} tone="green" />
+        <StatCard label="Pending" value={summary?.pendingRequests ?? "â€”"} icon={<Icons.clock size={20} />} tone="amber" />
+        <StatCard label="Completed" value={summary?.completedRequests ?? "â€”"} icon={<Icons.checkCircle size={20} />} tone="blue" />
+        <StatCard label="Total paid" value={summary ? formatAmount(summary.totalPaid) : "â€”"} icon={<Icons.wallet size={20} />} tone="slate" detail={summary ? `${formatAmount(summary.totalRecycled)} recycled` : undefined} />
       </div>
 
       <div className="mt-6 grid gap-6 xl:grid-cols-2">
@@ -88,7 +90,7 @@ export default function CustomerDashboardPage() {
                   {requests.map((r: CollectionRequest) => (
                     <tr key={r.id} className="hover:bg-[#fafdfb]">
                       <Td><p className="font-medium text-[var(--foreground)]">{r.wasteCategory?.name ?? (r.items?.[0]?.wasteCategory?.name ? `${r.items[0].wasteCategory.name}${(r.items?.length ?? 0) > 1 ? ` +${(r.items?.length ?? 1) - 1}` : ""}` : "Collection request")}</p><p className="mt-0.5 text-xs text-[var(--muted)]">{r.id.slice(-8).toUpperCase()}</p></Td>
-                      <Td>{r.serviceArea?.name ?? "—"}</Td>
+                      <Td>{r.serviceArea?.name ?? "â€”"}</Td>
                       <Td><StatusBadge label={formatCollectionStatus(r.collectionStatus)} tone={collectionStatusTone(r.collectionStatus)} /></Td>
                       <Td><StatusBadge label={formatPaymentStatus(r.paymentStatus)} tone={paymentStatusTone(r.paymentStatus)} /></Td>
                       <Td className="whitespace-nowrap">{formatDate(r.createdAt)}</Td>

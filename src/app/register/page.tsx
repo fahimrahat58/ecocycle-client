@@ -62,7 +62,7 @@ export default function RegisterPage() {
           </Link>
           <p className="mt-8 text-xs font-semibold uppercase tracking-[0.18em] text-[var(--primary)]">Join EcoCycle</p>
           <h1 className="mt-4 max-w-lg text-4xl font-bold tracking-tight text-[var(--foreground)] xl:text-5xl">Start your smarter recycling journey.</h1>
-          <p className="mt-5 max-w-lg text-base leading-8 text-[var(--muted)]">Create a customer account to request pickups, track collection progress, and see your recycling impact — all in one place.</p>
+          <p className="mt-5 max-w-lg text-base leading-8 text-[var(--muted)]">Create a customer account to request pickups, track collection progress, and see your recycling impact  -  all in one place.</p>
           <div className="mt-10 grid gap-4 sm:grid-cols-2">
             {[
               { title: "Easy requests", text: "Schedule pickups in a guided flow." },

@@ -62,9 +62,9 @@ interface WorkflowDrafts {
 }
 
 const PRIMARY_BUTTON =
-  "rounded-lg bg-green-700 px-4 py-2 text-sm font-semibold text-white hover:bg-green-800 disabled:cursor-not-allowed disabled:opacity-60";
+  "rounded-lg bg-[var(--primary)] px-4 py-2 text-sm font-semibold text-white hover:bg-[var(--primary-hover)] disabled:cursor-not-allowed disabled:opacity-60";
 const SECONDARY_BUTTON =
-  "rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-60";
+  "rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-semibold text-gray-700 hover:bg-[var(--surface-muted)] disabled:cursor-not-allowed disabled:opacity-60";
 
 const emptyWeightDraft = (): WeightDraft => ({
   actualCollectedWeight: "",
@@ -138,7 +138,7 @@ const buildWorkflowDrafts = (
 function ItemSummaryTable({ items }: { items: AdminRequestItem[] }) {
   if (items.length === 0) {
     return (
-      <p className="rounded-lg bg-gray-50 p-3 text-sm text-gray-600">
+      <p className="rounded-lg bg-[var(--surface-muted)] p-3 text-sm text-[var(--muted)]">
         No itemized categories were recorded for this request.
       </p>
     );
@@ -148,7 +148,7 @@ function ItemSummaryTable({ items }: { items: AdminRequestItem[] }) {
     <div className="overflow-x-auto">
       <table className="min-w-full text-xs">
         <thead>
-          <tr className="border-b text-left text-gray-500">
+          <tr className="border-b text-left text-[var(--muted)]">
             <th className="py-2 pr-3 font-semibold">Category</th>
             <th className="py-2 pr-3 font-semibold">Requested</th>
             <th className="py-2 pr-3 font-semibold">Actual</th>
@@ -164,27 +164,27 @@ function ItemSummaryTable({ items }: { items: AdminRequestItem[] }) {
               key={`${getCategoryId(item) || "category"}-${index}`}
               className="border-b align-top last:border-0"
             >
-              <td className="py-2 pr-3 font-medium text-gray-900">
+              <td className="py-2 pr-3 font-medium text-[var(--foreground)]">
                 {item.wasteCategory?.name ?? "Unknown category"}
               </td>
               <td className="py-2 pr-3 text-gray-700">
                 {item.quantity} {item.unit}
               </td>
               <td className="py-2 pr-3 text-gray-700">
-                {item.actualCollectedWeight ?? "—"}
+                {item.actualCollectedWeight ?? "Ã¢â‚¬â€"}
                 {item.actualCollectedWeight !== null ? ` ${item.unit}` : ""}
               </td>
               <td className="py-2 pr-3 text-gray-700">
-                {item.recyclableQuantity ?? "—"}
+                {item.recyclableQuantity ?? "Ã¢â‚¬â€"}
               </td>
               <td className="py-2 pr-3 text-gray-700">
-                {item.nonRecyclableQuantity ?? "—"}
+                {item.nonRecyclableQuantity ?? "Ã¢â‚¬â€"}
               </td>
               <td className="py-2 pr-3 text-gray-700">
                 <span
                   className={`inline-flex rounded-full px-2 py-0.5 text-xs font-semibold ${
                     item.processingStatus === "PROCESSED"
-                      ? "bg-green-50 text-green-700"
+                      ? "bg-[#e7f3ec] text-[#1f7a55]"
                       : "bg-amber-50 text-amber-700"
                   }`}
                 >
@@ -193,7 +193,7 @@ function ItemSummaryTable({ items }: { items: AdminRequestItem[] }) {
                     : "Not processed"}
                 </span>
                 {item.processedAt && (
-                  <span className="mt-1 block text-gray-500">
+                  <span className="mt-1 block text-[var(--muted)]">
                     {formatDate(item.processedAt)}
                   </span>
                 )}
@@ -219,7 +219,7 @@ function ItemSummaryTable({ items }: { items: AdminRequestItem[] }) {
                 )}
                 {!item.processingNotes &&
                   !item.recyclingCenterName &&
-                  !item.collectionNotes && <span>—</span>}
+                  !item.collectionNotes && <span>Ã¢â‚¬â€</span>}
               </td>
             </tr>
           ))}
@@ -241,7 +241,7 @@ function FeeSnapshot({ fee }: { fee: AdminFeeCalculation | null | undefined }) {
         Total: <span className="font-semibold">{formatAmount(fee.totalAmount)} {fee.currency}</span>
       </p>
       <p className="mt-1 text-xs text-blue-700">
-        Calculated {formatDate(fee.calculatedAt)} · {fee.basis === "MANUAL" ? "manual basis" : "actual collected weight"} ·
+        Calculated {formatDate(fee.calculatedAt)} Ã‚Â· {fee.basis === "MANUAL" ? "manual basis" : "actual collected weight"} Ã‚Â·
         This snapshot is authoritative; the manual final amount below does not rewrite it.
       </p>
 
@@ -261,7 +261,7 @@ function FeeSnapshot({ fee }: { fee: AdminFeeCalculation | null | undefined }) {
                 key={`${line.wasteCategoryId}-${index}`}
                 className="border-b border-blue-100 last:border-0"
               >
-                <td className="py-2 pr-3 text-gray-900">{line.categoryName}</td>
+                <td className="py-2 pr-3 text-[var(--foreground)]">{line.categoryName}</td>
                 <td className="py-2 pr-3 text-gray-800">
                   {line.actualCollectedWeight} {line.unit}
                 </td>
@@ -699,16 +699,16 @@ export default function AdminRequestsPage() {
           <div className="flex-1">
             <label htmlFor="req-search" className="mb-1 block text-sm font-medium text-gray-700">Search</label>
             <input id="req-search" value={searchInput} onChange={(e) => setSearchInput(e.target.value)} maxLength={100}
-              className="w-full rounded-lg border border-gray-300 bg-white px-4 py-2.5 text-sm text-gray-900 outline-none focus:border-green-600 focus:ring-2 focus:ring-green-100"
+              className="w-full rounded-lg border border-gray-300 bg-white px-4 py-2.5 text-sm text-[var(--foreground)] outline-none focus:border-[var(--primary)] focus:ring-4 focus:ring-[var(--ring)]"
               placeholder="Request number, customer name/email, or pickup details" />
           </div>
-          <button type="submit" className="rounded-lg border border-gray-300 bg-white px-4 py-2.5 text-sm font-semibold text-gray-700 hover:bg-gray-50">Search</button>
-          <button type="button" onClick={resetFilters} className="rounded-lg border border-gray-200 bg-white px-4 py-2.5 text-sm font-semibold text-gray-600 hover:bg-gray-50">Reset</button>
+          <button type="submit" className="rounded-lg border border-gray-300 bg-white px-4 py-2.5 text-sm font-semibold text-gray-700 hover:bg-[var(--surface-muted)]">Search</button>
+          <button type="button" onClick={resetFilters} className="rounded-lg border border-[var(--border)] bg-white px-4 py-2.5 text-sm font-semibold text-[var(--muted)] hover:bg-[var(--surface-muted)]">Reset</button>
         </form>
         <div>
           <label htmlFor="req-status" className="mb-1 block text-sm font-medium text-gray-700">Collection status</label>
           <select id="req-status" value={collectionStatus} onChange={(e) => { setCollectionStatus(e.target.value as StatusFilter); setPage(1); }}
-            className="rounded-lg border border-gray-300 bg-white px-4 py-2.5 text-sm text-gray-900 outline-none focus:border-green-600 focus:ring-2 focus:ring-green-100">
+            className="rounded-lg border border-gray-300 bg-white px-4 py-2.5 text-sm text-[var(--foreground)] outline-none focus:border-[var(--primary)] focus:ring-4 focus:ring-[var(--ring)]">
             <option value="all">All</option>
             {COLLECTION_STATUSES.map((s) => <option key={s} value={s}>{formatCollectionStatus(s)}</option>)}
           </select>
@@ -716,12 +716,12 @@ export default function AdminRequestsPage() {
         <div>
           <label htmlFor="req-pay" className="mb-1 block text-sm font-medium text-gray-700">Payment status</label>
           <select id="req-pay" value={paymentStatus} onChange={(e) => { setPaymentStatus(e.target.value as PaymentFilter); setPage(1); }}
-            className="rounded-lg border border-gray-300 bg-white px-4 py-2.5 text-sm text-gray-900 outline-none focus:border-green-600 focus:ring-2 focus:ring-green-100">
+            className="rounded-lg border border-gray-300 bg-white px-4 py-2.5 text-sm text-[var(--foreground)] outline-none focus:border-[var(--primary)] focus:ring-4 focus:ring-[var(--ring)]">
             <option value="all">All</option>
             {REQUEST_PAYMENT_STATUSES.map((s) => <option key={s} value={s}>{formatPaymentStatus(s)}</option>)}
           </select>
         </div>
-        {data && !loading && !error && <div className="text-sm text-gray-500"><p>Sorted by request date (newest first)</p><p className="mt-1">{data.pagination.total} request{data.pagination.total === 1 ? "" : "s"} � Page {data.pagination.page} of {data.pagination.totalPages}</p></div>}
+        {data && !loading && !error && <div className="text-sm text-[var(--muted)]"><p>Sorted by request date (newest first)</p><p className="mt-1">{data.pagination.total} request{data.pagination.total === 1 ? "" : "s"} Ã¯Â¿Â½ Page {data.pagination.page} of {data.pagination.totalPages}</p></div>}
       </div>
 
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
@@ -734,9 +734,9 @@ export default function AdminRequestsPage() {
             <EmptyState title="No collection requests found" description="Try adjusting search or filters." />
           ) : (
             <>
-              <div className="overflow-x-auto rounded-2xl border border-gray-200 bg-white shadow-sm">
-                <table className="min-w-full divide-y divide-gray-200 text-sm">
-                  <thead className="bg-gray-50 text-left text-gray-600">
+              <div className="overflow-x-auto eco-card overflow-hidden">
+                <table className="min-w-full divide-y divide-[var(--border)] text-sm">
+                  <thead className="bg-[var(--surface-muted)] text-left text-[var(--muted)]">
                     <tr>
                       <th className="px-4 py-3 font-semibold">Request</th>
                       <th className="px-4 py-3 font-semibold">Customer</th>
@@ -746,28 +746,28 @@ export default function AdminRequestsPage() {
                       <th className="px-4 py-3 font-semibold">Status</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-gray-100">
+                  <tbody className="divide-y divide-[var(--border)]">
                     {data.collectionRequests.map((r) => (
                       <tr key={r.id} className={selectedId === r.id ? "bg-green-50/50" : ""}>
                         <td className="px-4 py-3 align-top">
                           <button type="button" onClick={() => openDetail(r.id)} className="text-left">
-                            <p className="font-mono text-xs text-gray-600">{r.id}</p>
-                            <p className="mt-1 text-xs text-gray-500">Created {formatDate(r.createdAt)}</p>
+                            <p className="font-mono text-xs text-[var(--muted)]">{r.id}</p>
+                            <p className="mt-1 text-xs text-[var(--muted)]">Created {formatDate(r.createdAt)}</p>
                           </button>
                         </td>
                         <td className="px-4 py-3 align-top text-gray-700">
-                          <p className="font-medium text-gray-900">{r.customer?.name ?? "Unknown"}</p>
-                          <p className="text-xs text-gray-500">{r.customer?.email ?? "—"}</p>
+                          <p className="font-medium text-[var(--foreground)]">{r.customer?.name ?? "Unknown"}</p>
+                          <p className="text-xs text-[var(--muted)]">{r.customer?.email ?? "Ã¢â‚¬â€"}</p>
                         </td>
                         <td className="px-4 py-3 align-top text-gray-700">
-                          <p className="font-medium text-gray-900">{r.wasteCategory?.name ?? "Unknown category"}</p>
-                          <p className="mt-1 text-xs text-gray-600">Requested: {r.quantity} {r.unit}</p>
-                          <p className="mt-1 text-xs text-gray-500">Area: {r.serviceArea?.name ?? "Not specified"}{r.serviceArea?.description ? ` (${r.serviceArea.description})` : ""}</p>
-                          <p className="mt-1 text-xs text-gray-500">Operator: {r.assignedOperator?.name ?? "Unassigned"}</p>
+                          <p className="font-medium text-[var(--foreground)]">{r.wasteCategory?.name ?? "Unknown category"}</p>
+                          <p className="mt-1 text-xs text-[var(--muted)]">Requested: {r.quantity} {r.unit}</p>
+                          <p className="mt-1 text-xs text-[var(--muted)]">Area: {r.serviceArea?.name ?? "Not specified"}{r.serviceArea?.description ? ` (${r.serviceArea.description})` : ""}</p>
+                          <p className="mt-1 text-xs text-[var(--muted)]">Operator: {r.assignedOperator?.name ?? "Unassigned"}</p>
                         </td>
                         <td className="px-4 py-3 align-top text-gray-700">
                           <p className="max-w-[16rem] truncate" title={r.pickupAddress}>{r.pickupAddress}</p>
-                          <p className="mt-1 text-xs text-gray-500">{formatDate(r.preferredPickupDate)} � {r.preferredPickupTime}</p>
+                          <p className="mt-1 text-xs text-[var(--muted)]">{formatDate(r.preferredPickupDate)} Ã¯Â¿Â½ {r.preferredPickupTime}</p>
                         </td>
                         <td className="px-4 py-3 align-top text-gray-700">
                           <p>Est: {formatAmount(r.estimatedAmount)}</p>
@@ -788,7 +788,7 @@ export default function AdminRequestsPage() {
                 <nav aria-label="Request pagination" className="mt-6 flex items-center justify-center gap-4">
                   <button type="button" onClick={() => setPage((c) => Math.max(1, c - 1))} disabled={!data.pagination.hasPrevious}
                     className="rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-semibold text-gray-700 disabled:cursor-not-allowed disabled:opacity-50">Previous</button>
-                  <span className="text-sm text-gray-600">{data.pagination.page} / {data.pagination.totalPages}</span>
+                  <span className="text-sm text-[var(--muted)]">{data.pagination.page} / {data.pagination.totalPages}</span>
                   <button type="button" onClick={() => setPage((c) => c + 1)} disabled={!data.pagination.hasNext}
                     className="rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-semibold text-gray-700 disabled:cursor-not-allowed disabled:opacity-50">Next</button>
                 </nav>
@@ -797,13 +797,13 @@ export default function AdminRequestsPage() {
           )}
         </div>
 
-        <aside className="rounded-2xl border border-gray-200 bg-white p-6 shadow-sm">
+        <aside className="eco-card p-6">
           <div className="flex items-center justify-between gap-3">
-            <h2 className="text-lg font-semibold text-gray-900">Request details</h2>
-            {selectedId && <button type="button" onClick={() => void loadDetail(selectedId)} className="text-sm font-semibold text-green-700 hover:text-green-800">Refresh</button>}
+            <h2 className="text-lg font-semibold text-[var(--foreground)]">Request details</h2>
+            {selectedId && <button type="button" onClick={() => void loadDetail(selectedId)} className="text-sm font-semibold text-[var(--primary)] hover:underline">Refresh</button>}
           </div>
           {!selectedId ? (
-            <p className="mt-4 text-sm text-gray-500">Select a request to view full admin details and available actions.</p>
+            <p className="mt-4 text-sm text-[var(--muted)]">Select a request to view full admin details and available actions.</p>
           ) : detailLoading ? (
             <div className="mt-4"><LoadingState label="Loading request details..." /></div>
           ) : detailError ? (
@@ -811,20 +811,20 @@ export default function AdminRequestsPage() {
           ) : detail ? (
             <div className="mt-4 space-y-5">
               <div className="space-y-2 text-sm text-gray-700">
-                <p><span className="font-medium text-gray-900">Request number:</span> <span className="font-mono text-xs">{detail.id}</span></p>
-                <p><span className="font-medium text-gray-900">Customer:</span> {detail.customer?.name ?? "Unknown"} {detail.customer?.email ? `(${detail.customer.email})` : ""}</p>
-                <p><span className="font-medium text-gray-900">Primary category:</span> {detail.wasteCategory?.name ?? "Unknown"}</p>
-                <p><span className="font-medium text-gray-900">Service area:</span> {detail.serviceArea?.name ?? "Not specified"}{detail.serviceArea?.description ? ` (${detail.serviceArea.description})` : ""}</p>
-                <p><span className="font-medium text-gray-900">Assigned operator:</span> {detail.assignedOperator ? `${detail.assignedOperator.name} (${detail.assignedOperator.email})` : "Unassigned"}</p>
-                <p><span className="font-medium text-gray-900">Pickup address:</span> {detail.pickupAddress}</p>
-                <p><span className="font-medium text-gray-900">Preferred time:</span> {formatDate(detail.preferredPickupDate)} • {detail.preferredPickupTime}</p>
-                <p><span className="font-medium text-gray-900">Requested quantity (legacy total):</span> {detail.quantity} {detail.unit}</p>
-                <p><span className="font-medium text-gray-900">Estimated / Final:</span> {formatAmount(detail.estimatedAmount)} / {formatAmount(detail.finalAmount)}</p>
-                <p><span className="font-medium text-gray-900">Created:</span> {formatDate(detail.createdAt)}</p>
-                <p><span className="font-medium text-gray-900">Reviewed:</span> {detail.reviewedAt ? formatDate(detail.reviewedAt) : "Not reviewed"}</p>
-                <p><span className="font-medium text-gray-900">Actual waste recorded:</span> {detail.actualWasteRecordedAt ? formatDate(detail.actualWasteRecordedAt) : "Not recorded"}</p>
+                <p><span className="font-medium text-[var(--foreground)]">Request number:</span> <span className="font-mono text-xs">{detail.id}</span></p>
+                <p><span className="font-medium text-[var(--foreground)]">Customer:</span> {detail.customer?.name ?? "Unknown"} {detail.customer?.email ? `(${detail.customer.email})` : ""}</p>
+                <p><span className="font-medium text-[var(--foreground)]">Primary category:</span> {detail.wasteCategory?.name ?? "Unknown"}</p>
+                <p><span className="font-medium text-[var(--foreground)]">Service area:</span> {detail.serviceArea?.name ?? "Not specified"}{detail.serviceArea?.description ? ` (${detail.serviceArea.description})` : ""}</p>
+                <p><span className="font-medium text-[var(--foreground)]">Assigned operator:</span> {detail.assignedOperator ? `${detail.assignedOperator.name} (${detail.assignedOperator.email})` : "Unassigned"}</p>
+                <p><span className="font-medium text-[var(--foreground)]">Pickup address:</span> {detail.pickupAddress}</p>
+                <p><span className="font-medium text-[var(--foreground)]">Preferred time:</span> {formatDate(detail.preferredPickupDate)} Ã¢â‚¬Â¢ {detail.preferredPickupTime}</p>
+                <p><span className="font-medium text-[var(--foreground)]">Requested quantity (legacy total):</span> {detail.quantity} {detail.unit}</p>
+                <p><span className="font-medium text-[var(--foreground)]">Estimated / Final:</span> {formatAmount(detail.estimatedAmount)} / {formatAmount(detail.finalAmount)}</p>
+                <p><span className="font-medium text-[var(--foreground)]">Created:</span> {formatDate(detail.createdAt)}</p>
+                <p><span className="font-medium text-[var(--foreground)]">Reviewed:</span> {detail.reviewedAt ? formatDate(detail.reviewedAt) : "Not reviewed"}</p>
+                <p><span className="font-medium text-[var(--foreground)]">Actual waste recorded:</span> {detail.actualWasteRecordedAt ? formatDate(detail.actualWasteRecordedAt) : "Not recorded"}</p>
                 {detail.collectionProofImageUrl && (
-                  <p><span className="font-medium text-gray-900">Collection proof:</span> <a href={detail.collectionProofImageUrl} target="_blank" rel="noreferrer" className="font-medium text-green-700 hover:underline">View proof</a></p>
+                  <p><span className="font-medium text-[var(--foreground)]">Collection proof:</span> <a href={detail.collectionProofImageUrl} target="_blank" rel="noreferrer" className="font-medium text-[var(--primary)] hover:underline">View proof</a></p>
                 )}
                 <div className="flex flex-wrap gap-2 pt-1">
                   <StatusBadge label={formatCollectionStatus(detail.collectionStatus)} tone={collectionStatusTone(detail.collectionStatus)} />
@@ -832,14 +832,14 @@ export default function AdminRequestsPage() {
                 </div>
               </div>
 
-              <div className="rounded-xl bg-gray-50 p-4 text-sm">
-                <p className="font-medium text-gray-900">Waste details</p>
+              <div className="rounded-xl bg-[var(--surface-muted)] p-4 text-sm">
+                <p className="font-medium text-[var(--foreground)]">Waste details</p>
                 <p className="mt-2 whitespace-pre-wrap text-gray-700">{detail.wasteDetails}</p>
-                {detail.additionalNotes && <><p className="mt-3 font-medium text-gray-900">Additional notes</p><p className="mt-2 whitespace-pre-wrap text-gray-700">{detail.additionalNotes}</p></>}
+                {detail.additionalNotes && <><p className="mt-3 font-medium text-[var(--foreground)]">Additional notes</p><p className="mt-2 whitespace-pre-wrap text-gray-700">{detail.additionalNotes}</p></>}
               </div>
 
               <div>
-                <p className="text-sm font-semibold text-gray-900">Requested categories & processing</p>
+                <p className="text-sm font-semibold text-[var(--foreground)]">Requested categories & processing</p>
                 <div className="mt-2">
                   <ItemSummaryTable items={items} />
                 </div>
@@ -847,50 +847,50 @@ export default function AdminRequestsPage() {
 
               <FeeSnapshot fee={detail.feeCalculation} />
 
-              <div className="rounded-xl border border-gray-200 bg-white p-4 text-sm">
-                <p className="font-semibold text-gray-900">Payment records (read-only)</p>
+              <div className="rounded-xl border border-[var(--border)] bg-white p-4 text-sm">
+                <p className="font-semibold text-[var(--foreground)]">Payment records (read-only)</p>
                 {paymentsLoading ? (
-                  <p className="mt-2 text-gray-600">Loading payment records...</p>
+                  <p className="mt-2 text-[var(--muted)]">Loading payment records...</p>
                 ) : paymentsError ? (
                   <p className="mt-2 text-red-700">{paymentsError}</p>
                 ) : !payments || payments.length === 0 ? (
-                  <p className="mt-2 text-gray-600">No payment record found for this request.</p>
+                  <p className="mt-2 text-[var(--muted)]">No payment record found for this request.</p>
                 ) : (
                   <div className="mt-3 space-y-3">
                     {payments.map((pmt) => (
-                      <div key={pmt.id} className="rounded-lg bg-gray-50 p-3">
-                        <p><span className="font-medium text-gray-900">Payment ID:</span> <span className="font-mono text-xs">{pmt.id}</span></p>
-                        <p className="mt-1"><span className="font-medium text-gray-900">Status:</span> {pmt.paymentStatus}</p>
-                        <p className="mt-1"><span className="font-medium text-gray-900">Amount:</span> {formatAmount(pmt.amount)} {pmt.currency}</p>
-                        <p className="mt-1"><span className="font-medium text-gray-900">Paid at:</span> {pmt.paidAt ? formatDate(pmt.paidAt) : "-"}</p>
-                        <p className="mt-1"><span className="font-medium text-gray-900">Created:</span> {formatDate(pmt.createdAt)}</p>
+                      <div key={pmt.id} className="rounded-lg bg-[var(--surface-muted)] p-3">
+                        <p><span className="font-medium text-[var(--foreground)]">Payment ID:</span> <span className="font-mono text-xs">{pmt.id}</span></p>
+                        <p className="mt-1"><span className="font-medium text-[var(--foreground)]">Status:</span> {pmt.paymentStatus}</p>
+                        <p className="mt-1"><span className="font-medium text-[var(--foreground)]">Amount:</span> {formatAmount(pmt.amount)} {pmt.currency}</p>
+                        <p className="mt-1"><span className="font-medium text-[var(--foreground)]">Paid at:</span> {pmt.paidAt ? formatDate(pmt.paidAt) : "-"}</p>
+                        <p className="mt-1"><span className="font-medium text-[var(--foreground)]">Created:</span> {formatDate(pmt.createdAt)}</p>
                       </div>
                     ))}
                   </div>
                 )}
               </div>
 
-              <div className="rounded-xl border border-gray-200 bg-white p-4 text-sm">
-                <p className="font-semibold text-gray-900">Request timeline (available records)</p>
+              <div className="rounded-xl border border-[var(--border)] bg-white p-4 text-sm">
+                <p className="font-semibold text-[var(--foreground)]">Request timeline (available records)</p>
                 <ul className="mt-2 space-y-1 text-gray-700">
-                  <li><span className="font-medium text-gray-900">Created:</span> {formatDate(detail.createdAt)}</li>
-                  <li><span className="font-medium text-gray-900">Reviewed:</span> {detail.reviewedAt ? formatDate(detail.reviewedAt) : "Not reviewed"}</li>
-                  <li><span className="font-medium text-gray-900">Scheduled:</span> {detail.scheduledAt ? formatDate(detail.scheduledAt) : "Not scheduled"}</li>
-                  <li><span className="font-medium text-gray-900">Confirmed pickup:</span> {detail.confirmedPickupDate ? formatDate(detail.confirmedPickupDate) + " / " + (detail.confirmedPickupTime || "-") : "Not confirmed"}</li>
-                  <li><span className="font-medium text-gray-900">Collected/recorded:</span> {detail.actualWasteRecordedAt ? formatDate(detail.actualWasteRecordedAt) : "Not recorded"}</li>
-                  <li><span className="font-medium text-gray-900">Fee calculated:</span> {detail.feeCalculation?.calculatedAt ? formatDate(detail.feeCalculation.calculatedAt) : "Not calculated"}</li>
-                  <li><span className="font-medium text-gray-900">Payment:</span> {formatPaymentStatus(detail.paymentStatus)}</li>
-                  <li><span className="font-medium text-gray-900">Updated:</span> {formatDate(detail.updatedAt)}</li>
+                  <li><span className="font-medium text-[var(--foreground)]">Created:</span> {formatDate(detail.createdAt)}</li>
+                  <li><span className="font-medium text-[var(--foreground)]">Reviewed:</span> {detail.reviewedAt ? formatDate(detail.reviewedAt) : "Not reviewed"}</li>
+                  <li><span className="font-medium text-[var(--foreground)]">Scheduled:</span> {detail.scheduledAt ? formatDate(detail.scheduledAt) : "Not scheduled"}</li>
+                  <li><span className="font-medium text-[var(--foreground)]">Confirmed pickup:</span> {detail.confirmedPickupDate ? formatDate(detail.confirmedPickupDate) + " / " + (detail.confirmedPickupTime || "-") : "Not confirmed"}</li>
+                  <li><span className="font-medium text-[var(--foreground)]">Collected/recorded:</span> {detail.actualWasteRecordedAt ? formatDate(detail.actualWasteRecordedAt) : "Not recorded"}</li>
+                  <li><span className="font-medium text-[var(--foreground)]">Fee calculated:</span> {detail.feeCalculation?.calculatedAt ? formatDate(detail.feeCalculation.calculatedAt) : "Not calculated"}</li>
+                  <li><span className="font-medium text-[var(--foreground)]">Payment:</span> {formatPaymentStatus(detail.paymentStatus)}</li>
+                  <li><span className="font-medium text-[var(--foreground)]">Updated:</span> {formatDate(detail.updatedAt)}</li>
                 </ul>
               </div>
 
               {actionSuccess && <div role="status" className="rounded-xl border border-green-200 bg-green-50 p-3 text-sm text-green-800">{actionSuccess}</div>}
               {actionError && <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">{actionError}</div>}
 
-              <div className="space-y-4 border-t border-gray-200 pt-4">
+              <div className="space-y-4 border-t border-[var(--border)] pt-4">
                 <div>
-                  <p className="text-sm font-semibold text-gray-900">Collection workflow (backend-enforced)</p>
-                  <p className="mt-1 text-xs text-gray-500">
+                  <p className="text-sm font-semibold text-[var(--foreground)]">Collection workflow (backend-enforced)</p>
+                  <p className="mt-1 text-xs text-[var(--muted)]">
                     The backend re-checks status and ownership for every action. These controls only show
                     what is currently allowed; they never bypass backend rules.
                   </p>
@@ -902,14 +902,14 @@ export default function AdminRequestsPage() {
                       e.preventDefault();
                       void handleRecordWeights();
                     }}
-                    className="rounded-xl border border-gray-200 bg-gray-50 p-4"
+                    className="rounded-xl border border-[var(--border)] bg-[var(--surface-muted)] p-4"
                   >
-                    <p className="text-sm font-semibold text-gray-900">Record collected weights</p>
-                    <p className="mt-1 text-xs text-gray-600">
+                    <p className="text-sm font-semibold text-[var(--foreground)]">Record collected weights</p>
+                    <p className="mt-1 text-xs text-[var(--muted)]">
                       Available for in-progress/collected requests. Already processed categories are excluded.
                     </p>
                     {recordableItems.length === 0 ? (
-                      <p className="mt-3 text-sm text-gray-600">All categories have already been processed.</p>
+                      <p className="mt-3 text-sm text-[var(--muted)]">All categories have already been processed.</p>
                     ) : (
                       <div className="mt-3 space-y-3">
                         {recordableItems.map((item) => {
@@ -923,7 +923,7 @@ export default function AdminRequestsPage() {
                                   htmlFor={`admin-weight-${detail.id}-${categoryId}`}
                                   className="mb-1 block text-xs font-medium text-gray-700"
                                 >
-                                  {item.wasteCategory?.name ?? "Unknown category"} — actual weight
+                                  {item.wasteCategory?.name ?? "Unknown category"} Ã¢â‚¬â€ actual weight
                                 </label>
                                 <input
                                   id={`admin-weight-${detail.id}-${categoryId}`}
@@ -938,7 +938,7 @@ export default function AdminRequestsPage() {
                                   }
                                   disabled={busy}
                                   placeholder="0"
-                                  className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 disabled:bg-gray-100"
+                                  className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-[var(--foreground)] disabled:bg-gray-100"
                                 />
                               </div>
                               <div>
@@ -959,7 +959,7 @@ export default function AdminRequestsPage() {
                                     })
                                   }
                                   disabled={busy}
-                                  className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 disabled:bg-gray-100"
+                                  className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-[var(--foreground)] disabled:bg-gray-100"
                                 />
                               </div>
                             </div>
@@ -983,15 +983,15 @@ export default function AdminRequestsPage() {
                       e.preventDefault();
                       void handleProcessItems();
                     }}
-                    className="rounded-xl border border-gray-200 bg-gray-50 p-4"
+                    className="rounded-xl border border-[var(--border)] bg-[var(--surface-muted)] p-4"
                   >
-                    <p className="text-sm font-semibold text-gray-900">Process items</p>
-                    <p className="mt-1 text-xs text-gray-600">
+                    <p className="text-sm font-semibold text-[var(--foreground)]">Process items</p>
+                    <p className="mt-1 text-xs text-[var(--muted)]">
                       Only collected requests. Recyclable + non-recyclable must equal each recorded actual
                       weight. Defaults use the remaining recorded weight when values are missing.
                     </p>
                     {processableItems.length === 0 ? (
-                      <p className="mt-3 text-sm text-gray-600">All categories have already been processed.</p>
+                      <p className="mt-3 text-sm text-[var(--muted)]">All categories have already been processed.</p>
                     ) : (
                       <div className="mt-3 space-y-4">
                         {processableItems.map((item) => {
@@ -1000,10 +1000,10 @@ export default function AdminRequestsPage() {
                           const weightRecorded = item.actualCollectedWeight !== null;
 
                           return (
-                            <div key={categoryId} className="rounded-lg border border-gray-200 bg-white p-3">
-                              <p className="text-xs font-semibold text-gray-900">
+                            <div key={categoryId} className="rounded-lg border border-[var(--border)] bg-white p-3">
+                              <p className="text-xs font-semibold text-[var(--foreground)]">
                                 {item.wasteCategory?.name ?? "Unknown category"}
-                                <span className="ml-2 font-normal text-gray-500">
+                                <span className="ml-2 font-normal text-[var(--muted)]">
                                   recorded: {weightRecorded ? `${item.actualCollectedWeight} ${item.unit}` : "not recorded"}
                                 </span>
                               </p>
@@ -1032,7 +1032,7 @@ export default function AdminRequestsPage() {
                                       })
                                     }
                                     disabled={busy || !weightRecorded}
-                                    className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 disabled:bg-gray-100"
+                                    className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-[var(--foreground)] disabled:bg-gray-100"
                                   />
                                 </div>
                                 <div>
@@ -1054,7 +1054,7 @@ export default function AdminRequestsPage() {
                                       })
                                     }
                                     disabled={busy || !weightRecorded}
-                                    className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 disabled:bg-gray-100"
+                                    className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-[var(--foreground)] disabled:bg-gray-100"
                                   />
                                 </div>
                                 <div>
@@ -1075,7 +1075,7 @@ export default function AdminRequestsPage() {
                                       })
                                     }
                                     disabled={busy || !weightRecorded}
-                                    className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 disabled:bg-gray-100"
+                                    className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-[var(--foreground)] disabled:bg-gray-100"
                                   />
                                 </div>
                                 <div>
@@ -1096,7 +1096,7 @@ export default function AdminRequestsPage() {
                                       })
                                     }
                                     disabled={busy || !weightRecorded}
-                                    className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 disabled:bg-gray-100"
+                                    className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-[var(--foreground)] disabled:bg-gray-100"
                                   />
                                 </div>
                               </div>
@@ -1116,9 +1116,9 @@ export default function AdminRequestsPage() {
                 )}
 
                 {canCalculateFee && (
-                  <div className="rounded-xl border border-gray-200 bg-gray-50 p-4">
-                    <p className="text-sm font-semibold text-gray-900">Calculate fee</p>
-                    <p className="mt-1 text-xs text-gray-600">
+                  <div className="rounded-xl border border-[var(--border)] bg-[var(--surface-muted)] p-4">
+                    <p className="text-sm font-semibold text-[var(--foreground)]">Calculate fee</p>
+                    <p className="mt-1 text-xs text-[var(--muted)]">
                       Available after collection and before payment starts. Requires a recorded actual
                       weight and configured price for every category.
                     </p>
@@ -1151,16 +1151,16 @@ export default function AdminRequestsPage() {
                 )}
 
                 {!canRecordWeights && !canProcessItems && !canCalculateFee && !canComplete && (
-                  <p className="rounded-lg bg-gray-50 p-3 text-xs text-gray-600">
+                  <p className="rounded-lg bg-[var(--surface-muted)] p-3 text-xs text-[var(--muted)]">
                     No collection workflow action is available in this request state.
                   </p>
                 )}
               </div>
 
-              <div className="space-y-4 border-t border-gray-200 pt-4">
+              <div className="space-y-4 border-t border-[var(--border)] pt-4">
                 <div>
-                  <p className="text-sm font-semibold text-gray-900">Review, assignment, and reassignment</p>
-                  <p className="mt-1 text-xs text-gray-500">
+                  <p className="text-sm font-semibold text-[var(--foreground)]">Review, assignment, and reassignment</p>
+                  <p className="mt-1 text-xs text-[var(--muted)]">
                     Backend enforces workflow rules. Approve/reject is only for pending/requested requests. Assignment is allowed for pending/approved requests; reassignment is only for assigned requests and only to an active operator.
                   </p>
 
@@ -1181,7 +1181,7 @@ export default function AdminRequestsPage() {
                       <p className="mt-1 text-xs text-red-800">A rejection reason is required. Rejection is blocked after collection/payment by backend rules.</p>
                       <label htmlFor="admin-reject-reason" className="mt-3 mb-1 block text-xs font-medium text-red-900">Rejection reason</label>
                       <textarea id="admin-reject-reason" value={rejectReason} onChange={(e) => setRejectReason(e.target.value)} rows={3} maxLength={1000} disabled={busy}
-                        className="w-full rounded-lg border border-red-200 bg-white px-3 py-2 text-sm text-gray-900 outline-none focus:border-red-500 focus:ring-2 focus:ring-red-100 disabled:bg-gray-50"
+                        className="w-full rounded-lg border border-red-200 bg-white px-3 py-2 text-sm text-[var(--foreground)] outline-none focus:border-red-500 focus:ring-2 focus:ring-red-100 disabled:bg-[var(--surface-muted)]"
                         placeholder="Explain why this request is being rejected..." />
                       <button type="button" onClick={() => void handleReject()} disabled={busy || rejectReason.trim().length < 5}
                         className="mt-3 rounded-lg bg-red-700 px-4 py-2 text-sm font-semibold text-white hover:bg-red-800 disabled:cursor-not-allowed disabled:opacity-60">
@@ -1194,36 +1194,36 @@ export default function AdminRequestsPage() {
                     <label htmlFor="admin-operator-select" className="mb-1 block text-sm font-medium text-gray-700">Active operator</label>
                     {operatorsError ? <p className="mt-2 text-sm text-red-600">{operatorsError}</p> : (
                       <select id="admin-operator-select" value={operatorId} onChange={(e) => setOperatorId(e.target.value)} disabled={(!canAssign && !canApprove) || busy}
-                        className="mt-1 w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm text-gray-900 disabled:bg-gray-50">
+                        className="mt-1 w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm text-[var(--foreground)] disabled:bg-[var(--surface-muted)]">
                         <option value="">Select operator</option>
                         {(operators ?? []).map((op) => <option key={op.id} value={op.id}>{op.name} ({op.email})</option>)}
                       </select>
                     )}
-                    {!operatorsError && (operators?.length ?? 0) === 0 && <p className="mt-2 text-xs text-gray-500">No active operators available.</p>}
+                    {!operatorsError && (operators?.length ?? 0) === 0 && <p className="mt-2 text-xs text-[var(--muted)]">No active operators available.</p>}
                     <div className="mt-3 flex flex-wrap gap-2">
                       {showAssign && <button type="button" onClick={() => void handleAssign()} disabled={!operatorId || busy}
                         className={PRIMARY_BUTTON}>{actionBusy === "assign" ? "Assigning..." : "Assign operator"}</button>}
                       {showReassign && <button type="button" onClick={() => void handleReassign()} disabled={!operatorId || busy}
                         className="rounded-lg bg-blue-700 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-800 disabled:cursor-not-allowed disabled:opacity-60">{actionBusy === "reassign" ? "Reassigning..." : "Reassign operator"}</button>}
-                      {!canAssign && !canApprove && <p className="text-xs text-gray-500">Assignment/reassignment is not available in this request state.</p>}
+                      {!canAssign && !canApprove && <p className="text-xs text-[var(--muted)]">Assignment/reassignment is not available in this request state.</p>}
                     </div>
                   </div>
                 </div>
 
-                <form onSubmit={handleFinalAmount} className="border-t border-gray-200 pt-4">
-                  <p className="text-sm font-semibold text-gray-900">Set final amount (legacy/manual)</p>
-                  <p className="mt-1 text-xs text-gray-500">
+                <form onSubmit={handleFinalAmount} className="border-t border-[var(--border)] pt-4">
+                  <p className="text-sm font-semibold text-[var(--foreground)]">Set final amount (legacy/manual)</p>
+                  <p className="mt-1 text-xs text-[var(--muted)]">
                     Backend enforces collected/unpaid rules. This manual override does not update the
                     backend fee snapshot above; use Calculate fee to keep them in sync. No payment status
                     is changed by this action.
                   </p>
                   <div className="mt-3 flex gap-2">
                     <input type="number" min="0" step="0.01" value={finalAmount} onChange={(e) => setFinalAmount(e.target.value)} disabled={!canSetFinalAmount || busy}
-                      className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm text-gray-900 disabled:bg-gray-50" placeholder="e.g. 1500" />
+                      className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm text-[var(--foreground)] disabled:bg-[var(--surface-muted)]" placeholder="e.g. 1500" />
                     <button type="submit" disabled={!canSetFinalAmount || busy}
                       className={SECONDARY_BUTTON}>{actionBusy === "amount" ? "Saving..." : "Save"}</button>
                   </div>
-                  {!canSetFinalAmount && <p className="mt-2 text-xs text-gray-500">A manual final amount can only be set for a collected, unpaid request.</p>}
+                  {!canSetFinalAmount && <p className="mt-2 text-xs text-[var(--muted)]">A manual final amount can only be set for a collected, unpaid request.</p>}
                 </form>
               </div>
             </div>
