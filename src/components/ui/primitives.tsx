@@ -114,3 +114,7 @@ export function ActionLink({ href, children }: { href: string; children: ReactNo
 export function PrimaryLink({ href, children }: { href: string; children: ReactNode }) {
   return <Link href={href} className="inline-flex items-center justify-center rounded-lg bg-[var(--primary)] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[var(--primary-hover)]">{children}</Link>;
 }
+
+export function StatusBadge({ label, tone }: { label: string; tone: string }) {
+  return <span className={`inline-flex items-center rounded-full px-2.5 py-1 text-xs font-semibold ring-1 ring-inset ring-black/5 ${tone}`}>{label}</span>;
+}

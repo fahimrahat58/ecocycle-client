@@ -1,139 +1,131 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { Icons } from "@/components/ui/icons";
 
 export const metadata: Metadata = {
   title: "Services | EcoCycle",
-  description:
-    "Implemented EcoCycle workflows: multi-category requests, service-area pickup details, operator assignment, collected-weight records, processing results, backend fees, Stripe test-mode checkout, and notifications.",
+  description: "Explore EcoCycle services for waste pickup requests, tracking, operator collection, and responsible recycling processing.",
 };
 
-const SERVICES = [
+const services = [
   {
-    title: "Multi-category collection requests",
-    description:
-      "Customers can submit one request with multiple active waste categories and a quantity and unit for each item, along with waste details, pickup address, and preferred pickup time.",
-    href: "/dashboard/requests/new",
-    cta: "Create a request",
+    icon: <Icons.file size={24} />,
+    title: "Waste pickup requests",
+    text: "Customers can submit multi-category collection requests with preferred schedule, service area, and pickup details.",
+    points: ["Multiple waste categories per request", "Preferred pickup date & time", "Service-area based availability"],
   },
   {
-    title: "Service-area based pickup details",
-    description:
-      "Requests include a service area chosen from the active service areas configured in the platform, together with the pickup address supplied by the customer.",
-    href: "/login",
-    cta: "Log in to continue",
+    icon: <Icons.clock size={24} />,
+    title: "Request tracking",
+    text: "Every request moves through clear statuses so customers always know what is happening next.",
+    points: ["Real-time status visibility", "Payment and completion tracking", "Notifications for important updates"],
   },
   {
-    title: "Operator assignment and status workflow",
-    description:
-      "Administrators review requests and assign operators. Operators and administrators update the request through the collection statuses recorded in the application.",
-    href: "/login",
-    cta: "Open your dashboard",
+    icon: <Icons.truck size={24} />,
+    title: "Operator collection",
+    text: "Verified operators receive assignments, confirm schedules, collect waste, and record actual collected weights.",
+    points: ["Assigned request workflow", "Schedule confirmation", "Actual collected weight records"],
   },
   {
-    title: "Collected-weight recording",
-    description:
-      "Operators record the actual collected weight for request items. That recorded weight is used in the fee information prepared by the backend.",
-    href: "/login",
-    cta: "Log in",
+    icon: <Icons.recycle size={24} />,
+    title: "Recycling & processing",
+    text: "Collected materials are processed with recorded outcomes so recycling impact is transparent and measurable.",
+    points: ["Recyclable vs non-recyclable outcomes", "Processing completion records", "Customer-visible recycling results"],
   },
   {
-    title: "Recycling processing results",
-    description:
-      "Administrators record processing results for collected items, including recyclable and non-recyclable quantities and processing notes where available.",
-    href: "/about",
-    cta: "See the process",
+    icon: <Icons.wallet size={24} />,
+    title: "Transparent pricing & payment",
+    text: "Fees are calculated from collected category pricing and actual data, with secure online payment for customers.",
+    points: ["Category-based pricing", "Final amount before payment", "Secure Stripe checkout"],
   },
   {
-    title: "Backend fee calculation and Stripe checkout",
-    description:
-      "Fees are calculated from configured category prices and recorded collection data. Where Stripe test-mode is configured, the platform creates a checkout session for the calculated amount.",
-    href: "/login",
-    cta: "Review payments",
+    icon: <Icons.message size={24} />,
+    title: "EcoCycle Assistant",
+    text: "A built-in assistant helps users understand platform features, request flow, and recycling guidance.",
+    points: ["EcoCycle-specific answers", "Practical recycling tips", "Available inside the dashboard"],
   },
-  {
-    title: "Notifications",
-    description:
-      "Notifications are recorded as requests progress so users can check updates in the notifications area of their dashboard.",
-    href: "/login",
-    cta: "Log in to view notices",
-  },
-] as const;
+];
 
 export default function ServicesPage() {
   return (
-    <main className="flex-1 bg-[#f4f8f5]">
-      <section className="mx-auto max-w-7xl px-4 py-14 sm:px-6 lg:px-8">
-        <div className="rounded-2xl border border-green-100 bg-white p-8 shadow-sm sm:p-10">
-          <p className="text-sm font-semibold uppercase tracking-wide text-green-700">
-            Services
-          </p>
-          <h1 className="mt-3 text-4xl font-bold tracking-tight text-gray-900 sm:text-5xl">
-            Implemented recycling collection workflows
-          </h1>
-          <p className="mt-6 max-w-3xl text-lg leading-8 text-gray-600">
-            These are the workflows the current EcoCycle application supports.
-            Availability depends on the active categories, service areas,
-            accounts, and payment configuration present in the system.
-          </p>
-          <div className="mt-7 flex flex-wrap gap-3">
-            <Link
-              href="/waste-categories"
-              className="rounded-lg bg-green-700 px-5 py-3 font-semibold text-white transition hover:bg-green-800"
-            >
-              Browse waste categories
-            </Link>
-            <Link
-              href="/about"
-              className="rounded-lg border border-green-200 px-5 py-3 font-semibold text-green-700 transition hover:bg-green-50"
-            >
-              Learn how it works
-            </Link>
+    <main className="flex-1 bg-[var(--background)]">
+      <section className="border-b border-[var(--border)] bg-[linear-gradient(135deg,#f3f9f6_0%,#ffffff_55%,#eef7f2_100%)]">
+        <div className="eco-container py-16 lg:py-20">
+          <div className="max-w-3xl">
+            <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[var(--primary)]">Our services</p>
+            <h1 className="mt-4 text-4xl font-bold tracking-tight text-[var(--foreground)] sm:text-5xl">Everything EcoCycle does — in one connected workflow.</h1>
+            <p className="mt-6 text-base leading-8 text-[var(--muted)]">
+              EcoCycle covers the full lifecycle of waste collection and recycling. From the moment a customer submits a request to the moment materials are processed, every step is tracked and managed.
+            </p>
           </div>
         </div>
+      </section>
 
-        <div className="mt-8 grid gap-6 md:grid-cols-2 lg:grid-cols-3">
-          {SERVICES.map((service) => (
-            <section
-              key={service.title}
-              className="flex flex-col rounded-2xl border border-gray-200 bg-white p-6 shadow-sm"
-            >
-              <h2 className="text-xl font-bold text-gray-900">
-                {service.title}
-              </h2>
-              <p className="mt-3 flex-1 text-sm leading-6 text-gray-600">
-                {service.description}
-              </p>
-              <Link
-                href={service.href}
-                className="mt-5 inline-flex w-fit rounded-lg bg-green-50 px-4 py-2 text-sm font-semibold text-green-700 transition hover:bg-green-100"
-              >
-                {service.cta}
-              </Link>
-            </section>
-          ))}
-        </div>
-
-        <section className="mt-8 rounded-2xl border border-gray-200 bg-white p-8 shadow-sm">
-          <h2 className="text-2xl font-bold text-gray-900">Get started</h2>
-          <p className="mt-3 max-w-3xl leading-7 text-gray-600">
-            Review the active categories, then sign in to submit a collection
-            request and follow its status in your dashboard.
-          </p>
-          <div className="mt-6 flex flex-wrap gap-3">
-            <Link
-              href="/waste-categories"
-              className="rounded-lg bg-green-700 px-5 py-3 font-semibold text-white transition hover:bg-green-800"
-            >
-              View active categories
-            </Link>
-            <Link
-              href="/dashboard/requests/new"
-              className="rounded-lg border border-green-200 px-5 py-3 font-semibold text-green-700 transition hover:bg-green-50"
-            >
-              New collection request
-            </Link>
+      <section className="py-16 sm:py-20">
+        <div className="eco-container">
+          <div className="grid gap-6 md:grid-cols-2 xl:grid-cols-3">
+            {services.map((s) => (
+              <article key={s.title} className="eco-card flex flex-col p-6">
+                <span className="inline-flex h-12 w-12 items-center justify-center rounded-xl bg-[var(--primary-soft)] text-[var(--primary)]">{s.icon}</span>
+                <h2 className="mt-5 text-xl font-semibold text-[var(--foreground)]">{s.title}</h2>
+                <p className="mt-2 text-sm leading-6 text-[var(--muted)]">{s.text}</p>
+                <ul className="mt-5 space-y-2.5">
+                  {s.points.map((p) => (
+                    <li key={p} className="flex items-start gap-2.5 text-sm text-gray-700">
+                      <span className="mt-0.5 text-[var(--primary)]"><Icons.checkCircle size={16} /></span>
+                      <span>{p}</span>
+                    </li>
+                  ))}
+                </ul>
+              </article>
+            ))}
           </div>
-        </section>
+        </div>
+      </section>
+
+      <section className="border-y border-[var(--border)] bg-white py-16 sm:py-20">
+        <div className="eco-container grid gap-10 lg:grid-cols-[1fr_1fr] lg:items-center">
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[var(--primary)]">How the workflow connects</p>
+            <h2 className="mt-3 text-3xl font-bold tracking-tight text-[var(--foreground)]">One platform, three roles, one clear process.</h2>
+            <p className="mt-4 text-base leading-7 text-[var(--muted)]">EcoCycle is designed so each role sees what they need — no confusion, no missing handoffs.</p>
+            <div className="mt-8 space-y-4">
+              {[
+                { role: "Customers", text: "Request pickups, track status, pay securely, and view recycling results." },
+                { role: "Operators", text: "See assigned jobs, confirm schedules, collect waste, and record real weights." },
+                { role: "Administrators", text: "Manage categories, service areas, approvals, pricing, operators, and processing outcomes." },
+              ].map((r) => (
+                <div key={r.role} className="flex gap-4 rounded-xl border border-[var(--border)] bg-[var(--surface-muted)] p-4">
+                  <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-white text-[var(--primary)] shadow-sm"><Icons.user size={18} /></span>
+                  <div>
+                    <p className="font-semibold text-[var(--foreground)]">{r.role}</p>
+                    <p className="mt-1 text-sm leading-6 text-[var(--muted)]">{r.text}</p>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+          <div className="overflow-hidden rounded-[1.5rem] border border-[var(--border)] shadow-sm">
+            <img src="https://images.unsplash.com/photo-1604187351574-c75ca79f5807?auto=format&fit=crop&w=1200&q=80" alt="Waste bins ready for organized collection" className="h-[340px] w-full object-cover sm:h-[440px]" />
+          </div>
+        </div>
+      </section>
+
+      <section className="py-16 sm:py-20">
+        <div className="eco-container">
+          <div className="rounded-[1.75rem] border border-[#1a4a39] bg-[linear-gradient(135deg,#123c2d_0%,#1a5a42_100%)] px-8 py-12 text-white sm:px-12">
+            <div className="flex flex-col gap-6 lg:flex-row lg:items-center lg:justify-between">
+              <div>
+                <h2 className="text-2xl font-bold tracking-tight sm:text-3xl">Need a pickup? We make it simple.</h2>
+                <p className="mt-3 max-w-2xl text-sm leading-7 text-emerald-50/80">Create an account, choose your waste categories, and schedule a collection in minutes.</p>
+              </div>
+              <div className="flex flex-wrap gap-3">
+                <Link href="/dashboard/requests/new" className="inline-flex items-center justify-center rounded-xl bg-white px-6 py-3.5 text-sm font-semibold text-[#123c2d] hover:bg-emerald-50">Request pickup</Link>
+                <Link href="/waste-categories" className="inline-flex items-center justify-center rounded-xl border border-white/25 bg-white/5 px-6 py-3.5 text-sm font-semibold text-white hover:bg-white/10">View categories</Link>
+              </div>
+            </div>
+          </div>
+        </div>
       </section>
     </main>
   );

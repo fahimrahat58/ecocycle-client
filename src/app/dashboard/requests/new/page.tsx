@@ -28,7 +28,7 @@ import {
 import { formatAmount } from "@/lib/request-display";
 
 const INPUT_CLASSES =
-  "w-full rounded-lg border border-gray-300 px-4 py-3 text-gray-900 outline-none focus:border-green-600 focus:ring-2 focus:ring-green-100";
+  "w-full rounded-xl border border-gray-300 bg-white px-4 py-3 text-sm text-gray-900 outline-none focus:border-[var(--primary)] focus:ring-4 focus:ring-[var(--ring)]";
 
 export default function NewCollectionRequestPage() {
   const { call, isCustomer } = useCustomerApi();
@@ -288,7 +288,7 @@ export default function NewCollectionRequestPage() {
         noValidate
         className="max-w-3xl space-y-6 rounded-2xl border border-gray-200 bg-white p-6 shadow-sm"
       >
-        <fieldset className="rounded-xl border border-gray-200 bg-gray-50 p-4">
+        <fieldset className="rounded-xl border border-[var(--border)] bg-[var(--surface-muted)] p-4">
           <legend className="px-1 text-sm font-semibold text-gray-900">
             Waste categories <span className="text-red-600">*</span>
           </legend>
@@ -313,7 +313,7 @@ export default function NewCollectionRequestPage() {
                   className="rounded-xl border border-gray-200 bg-white p-4"
                 >
                   <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                    <p className="text-sm font-semibold text-gray-900">
+                    <p className="text-sm font-semibold text-[var(--foreground)]">
                       Item {index + 1}
                     </p>
                     <button

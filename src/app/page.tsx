@@ -4,35 +4,18 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { apiRequest } from "@/lib/api";
 import type { ActiveCategory, Pagination } from "@/lib/customer-api";
-import {
-  EmptyState,
-  ErrorState,
-  LoadingState,
-} from "@/components/customer/feedback";
+import { Icons } from "@/components/ui/icons";
+import { EmptyState, ErrorState } from "@/components/customer/feedback";
 
-type ActiveCategoriesResponse = {
-  success: boolean;
-  message: string;
-  data: {
-    categories: ActiveCategory[];
-    pagination: Pagination;
-  };
-};
-
+type ActiveCategoriesResponse = { success: boolean; message: string; data: { categories: ActiveCategory[]; pagination: Pagination } };
 type PreviewStatus = "loading" | "ready" | "error";
 
-const priceFormatter = new Intl.NumberFormat("en-US", {
-  minimumFractionDigits: 0,
-  maximumFractionDigits: 2,
-});
+const priceFormatter = new Intl.NumberFormat("en-US", { minimumFractionDigits: 0, maximumFractionDigits: 2 });
 
-const WORKFLOW_STEPS = [
-  "Submit a request with categories, quantities, location, and pickup time",
-  "An administrator reviews the request and assigns an operator",
-  "The operator records collection and collected weight",
-  "An administrator records processing results and calculates the fee",
-  "Payment is offered through Stripe test-mode checkout where configured",
-] as const;
+function safeImage(url?: string) {
+  if (!url) return null;
+  try { const p = new URL(url); return p.protocol === "http:" || p.protocol === "https:" ? p.href : null; } catch { return null; }
+}
 
 export default function Home() {
   const [status, setStatus] = useState<PreviewStatus>("loading");
@@ -41,197 +24,222 @@ export default function Home() {
 
   useEffect(() => {
     let cancelled = false;
-
-    async function loadPreview() {
+    async function load() {
       setStatus("loading");
-
       try {
-        const payload = await apiRequest<ActiveCategoriesResponse>(
-          "/categories/active?page=1&limit=6",
-        );
-
-        if (cancelled) {
-          return;
-        }
-
-        setCategories(
-          Array.isArray(payload.data?.categories) ? payload.data.categories : [],
-        );
+        const payload = await apiRequest<ActiveCategoriesResponse>("/categories/active?page=1&limit=6");
+        if (cancelled) return;
+        setCategories(Array.isArray(payload.data?.categories) ? payload.data.categories : []);
         setStatus("ready");
       } catch {
-        if (cancelled) {
-          return;
-        }
-
-        setCategories([]);
-        setStatus("error");
+        if (!cancelled) { setCategories([]); setStatus("error"); }
       }
     }
-
-    void loadPreview();
-
-    return () => {
-      cancelled = true;
-    };
+    void load();
+    return () => { cancelled = true; };
   }, [reloadToken]);
 
   return (
-    <main className="flex-1 bg-[#f4f8f5]">
-      <section className="overflow-hidden border-b border-green-100 bg-gradient-to-br from-green-50 via-white to-emerald-50">
-        <div className="mx-auto grid max-w-7xl gap-10 px-4 py-16 sm:px-6 lg:grid-cols-[1.2fr_0.8fr] lg:items-center lg:px-8 lg:py-24">
+    <main className="flex-1 bg-[var(--background)]">
+      {/* Hero */}
+      <section className="relative overflow-hidden border-b border-[var(--border)] bg-[linear-gradient(135deg,#f3f9f6_0%,#ffffff_45%,#eef7f2_100%)]">
+        <div className="eco-grid-bg pointer-events-none absolute inset-0 opacity-60" />
+        <div className="eco-container relative grid gap-12 py-16 lg:grid-cols-2 lg:items-center lg:py-24">
           <div>
-            <p className="text-sm font-semibold uppercase tracking-wide text-green-700">
-              Recycling collection platform
-            </p>
-            <h1 className="mt-4 text-4xl font-bold tracking-tight text-gray-900 sm:text-5xl lg:text-6xl">
-              Request collection. Track the workflow. Review the result.
+            <span className="inline-flex items-center gap-2 rounded-full border border-[#cfe3d8] bg-white/80 px-3 py-1.5 text-xs font-semibold uppercase tracking-[0.16em] text-[var(--primary)] shadow-sm">
+              <span className="h-1.5 w-1.5 rounded-full bg-[var(--primary)]" /> Smart waste collection & recycling
+            </span>
+            <h1 className="mt-6 max-w-2xl text-4xl font-bold tracking-tight text-[var(--foreground)] sm:text-5xl lg:text-6xl">
+              Cleaner communities start with <span className="text-[var(--primary)]">smarter collection.</span>
             </h1>
-            <p className="mt-6 max-w-2xl text-lg leading-8 text-gray-600">
-              EcoCycle lets customers submit recycling collection requests with
-              categories, quantities, location, and pickup time. Administrators
-              review and assign operators, operators record collection, and
-              administrators record processing results and fees.
+            <p className="mt-6 max-w-xl text-base leading-8 text-[var(--muted)] sm:text-lg">
+              EcoCycle makes recycling simple — request pickups, track collection in real time, and see the real outcome of your waste. Transparent for customers, efficient for operators, controlled for admins.
             </p>
-
-            <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:flex-wrap">
-              <Link
-                href="/dashboard/requests/new"
-                className="rounded-lg bg-green-700 px-5 py-3 text-center font-semibold text-white transition hover:bg-green-800"
-              >
-                Start a collection request
+            <div className="mt-8 flex flex-col gap-3 sm:flex-row">
+              <Link href="/dashboard/requests/new" className="inline-flex items-center justify-center gap-2 rounded-xl bg-[var(--primary)] px-6 py-3.5 text-sm font-semibold text-white shadow-sm hover:bg-[var(--primary-hover)]">
+                Request waste pickup <Icons.arrowRight size={16} />
               </Link>
-              <Link
-                href="/waste-categories"
-                className="rounded-lg border border-green-200 bg-white px-5 py-3 text-center font-semibold text-green-700 transition hover:bg-green-50"
-              >
-                Browse waste categories
+              <Link href="/services" className="inline-flex items-center justify-center gap-2 rounded-xl border border-[var(--border-strong)] bg-white px-6 py-3.5 text-sm font-semibold text-[var(--foreground)] hover:bg-[var(--surface-muted)]">
+                Explore services
               </Link>
-              <Link
-                href="/services"
-                className="rounded-lg px-5 py-3 text-center font-semibold text-gray-700 underline decoration-green-300 underline-offset-4 transition hover:text-green-700"
-              >
-                See implemented services
-              </Link>
+            </div>
+            <div className="mt-10 flex flex-wrap gap-x-8 gap-y-4 text-sm text-[var(--muted)]">
+              <div className="flex items-center gap-2"><span className="flex h-8 w-8 items-center justify-center rounded-full bg-[var(--primary-soft)] text-[var(--primary)]"><Icons.checkCircle size={16} /></span>Track every request</div>
+              <div className="flex items-center gap-2"><span className="flex h-8 w-8 items-center justify-center rounded-full bg-[var(--primary-soft)] text-[var(--primary)]"><Icons.checkCircle size={16} /></span>Role-based dashboards</div>
+              <div className="flex items-center gap-2"><span className="flex h-8 w-8 items-center justify-center rounded-full bg-[var(--primary-soft)] text-[var(--primary)]"><Icons.checkCircle size={16} /></span>Transparent processing</div>
             </div>
           </div>
 
-          <div className="rounded-2xl border border-green-100 bg-white p-6 shadow-sm sm:p-8">
-            <h2 className="text-xl font-bold text-gray-900">
-              How a request moves through EcoCycle
-            </h2>
-            <ol className="mt-5 space-y-4">
-              {WORKFLOW_STEPS.map((step, index) => (
-                <li key={step} className="flex gap-3">
-                  <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-green-100 text-xs font-bold text-green-700">
-                    {index + 1}
-                  </span>
-                  <span className="text-sm leading-6 text-gray-600">{step}</span>
-                </li>
-              ))}
-            </ol>
-            <p className="mt-6 border-t border-gray-100 pt-4 text-sm text-gray-500">
-              Payment availability depends on Stripe test-mode configuration.
-            </p>
+          <div className="relative">
+            <div className="absolute -inset-4 -z-0 rounded-[2rem] bg-[#dfeee7]/60 blur-2xl" />
+            <div className="relative overflow-hidden rounded-[1.75rem] border border-[var(--border)] bg-white p-3 shadow-[var(--shadow-md)]">
+              <img src="https://images.unsplash.com/photo-1532996122724-e3c354a0b15b?auto=format&fit=crop&w=1200&q=80" alt="Sorted recyclable materials ready for responsible collection" className="h-[280px] w-full rounded-[1.1rem] object-cover sm:h-[380px] lg:h-[460px]" />
+              <div className="absolute bottom-7 left-7 right-7 grid gap-3 sm:grid-cols-2">
+                <div className="rounded-2xl border border-white/70 bg-white/92 p-4 shadow-sm backdrop-blur">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-[var(--muted)]">End-to-end workflow</p>
+                  <p className="mt-1 text-sm font-semibold text-[var(--foreground)]">Request ? Collect ? Process ? Pay</p>
+                </div>
+                <div className="rounded-2xl border border-[#cfe3d8] bg-[#123c2d]/92 p-4 text-white shadow-sm backdrop-blur">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-emerald-100/80">Built for impact</p>
+                  <p className="mt-1 text-sm font-semibold">Make recycling visible and accountable.</p>
+                </div>
+              </div>
+            </div>
           </div>
         </div>
       </section>
 
-      <section className="mx-auto max-w-7xl px-4 py-14 sm:px-6 lg:px-8">
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-          <div>
-            <p className="text-sm font-semibold uppercase tracking-wide text-green-700">
-              Active categories
-            </p>
-            <h2 className="mt-2 text-3xl font-bold text-gray-900">
-              Categories available to request
-            </h2>
-            <p className="mt-3 max-w-2xl text-sm leading-6 text-gray-600">
-              This preview is loaded from the active categories API. If the
-              backend is unavailable, no placeholder categories are shown.
-            </p>
+      {/* Categories preview */}
+      <section className="py-16 sm:py-20">
+        <div className="eco-container">
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+            <div className="max-w-2xl">
+              <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[var(--primary)]">Waste categories</p>
+              <h2 className="mt-3 text-3xl font-bold tracking-tight text-[var(--foreground)] sm:text-4xl">What we collect</h2>
+              <p className="mt-3 text-base leading-7 text-[var(--muted)]">Browse the active categories configured by EcoCycle administrators. Every card below comes from live platform data.</p>
+            </div>
+            <Link href="/waste-categories" className="inline-flex items-center gap-2 self-start rounded-lg border border-[var(--border)] bg-white px-4 py-2.5 text-sm font-semibold text-[var(--foreground)] hover:bg-[var(--surface-muted)]">View all categories <Icons.arrowRight size={15} /></Link>
           </div>
-          <Link
-            href="/waste-categories"
-            className="shrink-0 rounded-lg border border-green-200 bg-white px-4 py-2 text-sm font-semibold text-green-700 transition hover:bg-green-50"
-          >
-            View all categories
-          </Link>
-        </div>
 
-        <div className="mt-8">
-          {status === "loading" && (
-            <LoadingState label="Loading active categories..." />
-          )}
-
-          {status === "error" && (
-            <ErrorState
-              message="Category preview is unavailable right now. Please try again later."
-              onRetry={() => setReloadToken((value) => value + 1)}
-            />
-          )}
-
-          {status === "ready" && categories.length === 0 && (
-            <EmptyState
-              title="No active categories yet"
-              description="No active categories were returned by the API. Check the full category page later for updates."
-              action={
-                <Link
-                  href="/waste-categories"
-                  className="rounded-lg bg-green-700 px-4 py-2 text-sm font-semibold text-white hover:bg-green-800"
-                >
-                  Open waste categories
-                </Link>
-              }
-            />
-          )}
-
-          {status === "ready" && categories.length > 0 && (
-            <ul className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-              {categories.map((category) => {
-                const price =
-                  typeof category.pricePerUnit === "number" &&
-                  Number.isFinite(category.pricePerUnit)
-                    ? category.pricePerUnit
-                    : null;
-                const acceptedWaste = Array.isArray(category.acceptedWaste)
-                  ? category.acceptedWaste
-                  : [];
-
-                return (
-                  <li
-                    key={category.id}
-                    className="rounded-2xl border border-gray-200 bg-white p-6 shadow-sm"
-                  >
-                    <h3 className="text-lg font-bold text-gray-900">
-                      {category.name}
-                    </h3>
-                    {category.description && (
-                      <p className="mt-2 line-clamp-3 text-sm leading-6 text-gray-600">
-                        {category.description}
-                      </p>
-                    )}
-                    {acceptedWaste.length > 0 && (
-                      <div className="mt-4 flex flex-wrap gap-2">
-                        {acceptedWaste.slice(0, 6).map((item) => (
-                          <span
-                            key={item}
-                            className="rounded-full bg-green-50 px-3 py-1 text-xs font-medium text-green-700"
-                          >
-                            {item}
-                          </span>
-                        ))}
+          <div className="mt-10">
+            {status === "loading" && (
+              <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">{[1,2,3].map((i) => <div key={i} className="eco-card overflow-hidden"><div className="h-44 animate-pulse bg-gray-100" /><div className="space-y-3 p-5"><div className="h-4 w-2/3 animate-pulse rounded bg-gray-100" /><div className="h-3 w-full animate-pulse rounded bg-gray-100" /><div className="h-3 w-4/5 animate-pulse rounded bg-gray-100" /></div></div>)}</div>
+            )}
+            {status === "error" && <ErrorState message="We couldn't load categories right now. Please check your connection and try again." onRetry={() => setReloadToken((v) => v + 1)} />}
+            {status === "ready" && categories.length === 0 && (
+              <EmptyState title="No active categories yet" description="Categories will appear here once an administrator adds them. You can still explore how EcoCycle works." action={<Link href="/services" className="rounded-lg bg-[var(--primary)] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[var(--primary-hover)]">Explore services</Link>} />
+            )}
+            {status === "ready" && categories.length > 0 && (
+              <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+                {categories.map((category) => {
+                  const image = safeImage(category.imageUrl);
+                  const price = typeof category.pricePerUnit === "number" && Number.isFinite(category.pricePerUnit) ? category.pricePerUnit : null;
+                  return (
+                    <article key={category.id} className="eco-card group flex flex-col overflow-hidden">
+                      <div className="relative h-48 overflow-hidden bg-[#edf5f1]">
+                        {image ? <img src={image} alt={category.name} className="h-full w-full object-cover transition duration-300 group-hover:scale-[1.02]" onError={(e) => { e.currentTarget.style.display = "none"; }} /> : <div className="flex h-full items-center justify-center text-[var(--primary)]/50"><Icons.recycle size={40} /></div>}
+                        {price !== null && <span className="absolute left-4 top-4 rounded-full bg-white/95 px-3 py-1 text-xs font-semibold text-[var(--primary)] shadow-sm">{priceFormatter.format(price)} / unit</span>}
                       </div>
-                    )}
-                    {price !== null && (
-                      <p className="mt-4 text-sm font-semibold text-green-700">
-                        Configured price per unit: {priceFormatter.format(price)}
-                      </p>
-                    )}
-                  </li>
-                );
-              })}
-            </ul>
-          )}
+                      <div className="flex flex-1 flex-col p-5">
+                        <h3 className="text-lg font-semibold text-[var(--foreground)]">{category.name}</h3>
+                        <p className="mt-2 line-clamp-2 text-sm leading-6 text-[var(--muted)]">{category.description || "Accepted recyclable materials handled through the EcoCycle collection workflow."}</p>
+                        <div className="mt-5 flex items-center justify-between gap-3">
+                          <span className="text-xs font-medium text-[var(--muted)]">{Array.isArray(category.acceptedWaste) && category.acceptedWaste.length > 0 ? `${category.acceptedWaste.length} accepted items` : "Active category"}</span>
+                          <Link href="/waste-categories" className="text-sm font-semibold text-[var(--primary)] hover:underline">Learn more</Link>
+                        </div>
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </div>
+      </section>
+
+      {/* Why choose us */}
+      <section className="border-y border-[var(--border)] bg-white py-16 sm:py-20">
+        <div className="eco-container">
+          <div className="mx-auto max-w-2xl text-center">
+            <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[var(--primary)]">Why choose EcoCycle</p>
+            <h2 className="mt-3 text-3xl font-bold tracking-tight text-[var(--foreground)] sm:text-4xl">A platform built for real recycling operations</h2>
+            <p className="mt-4 text-base leading-7 text-[var(--muted)]">Not just a request form — EcoCycle manages the full lifecycle from pickup to processing with clarity for everyone involved.</p>
+          </div>
+          <div className="mt-12 grid gap-6 md:grid-cols-2 lg:grid-cols-4">
+            {[
+              { icon: <Icons.truck size={22} />, title: "Easy pickup requests", text: "Submit multi-category requests with preferred schedule and service area in a few guided steps." },
+              { icon: <Icons.clock size={22} />, title: "Real-time tracking", text: "Follow every status update from review and assignment to collection, payment, and completion." },
+              { icon: <Icons.shield size={22} />, title: "Transparent workflow", text: "Role-based dashboards keep customers, operators, and admins aligned with clear responsibilities." },
+              { icon: <Icons.recycle size={22} />, title: "Responsible recycling", text: "Collected weights and processing results are recorded so recycling outcomes are visible, not assumed." },
+            ].map((f) => (
+              <div key={f.title} className="eco-card p-6">
+                <span className="inline-flex h-12 w-12 items-center justify-center rounded-xl bg-[var(--primary-soft)] text-[var(--primary)]">{f.icon}</span>
+                <h3 className="mt-5 text-lg font-semibold text-[var(--foreground)]">{f.title}</h3>
+                <p className="mt-2 text-sm leading-6 text-[var(--muted)]">{f.text}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* How it works */}
+      <section className="py-16 sm:py-20">
+        <div className="eco-container">
+          <div className="grid gap-12 lg:grid-cols-[0.9fr_1.1fr] lg:items-start">
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[var(--primary)]">How it works</p>
+              <h2 className="mt-3 text-3xl font-bold tracking-tight text-[var(--foreground)] sm:text-4xl">From request to recycled — in five clear steps</h2>
+              <p className="mt-4 text-base leading-7 text-[var(--muted)]">EcoCycle keeps the process structured so nothing gets lost between request, pickup, and processing.</p>
+              <div className="mt-8 rounded-2xl border border-[var(--border)] bg-[#123c2d] p-6 text-white">
+                <p className="text-sm font-semibold text-emerald-100">Ready to make a difference?</p>
+                <p className="mt-2 text-sm leading-6 text-emerald-50/80">Create your account and schedule your first pickup in minutes.</p>
+                <Link href="/register" className="mt-5 inline-flex items-center gap-2 rounded-lg bg-white px-4 py-2.5 text-sm font-semibold text-[#123c2d] hover:bg-emerald-50">Create free account <Icons.arrowRight size={15} /></Link>
+              </div>
+            </div>
+            <ol className="space-y-4">
+              {[
+                { title: "Submit a collection request", desc: "Choose waste categories, quantities, service area, and your preferred pickup time." },
+                { title: "Admin reviews & assigns", desc: "An administrator reviews the request, approves it, and assigns a verified operator." },
+                { title: "Operator collects the waste", desc: "The operator confirms the schedule, collects materials, and records actual weights." },
+                { title: "Fee calculated & payment made", desc: "The final fee is calculated from collected data and the customer pays securely online." },
+                { title: "Waste is processed & recycled", desc: "Processing results are recorded, showing recyclable and non-recyclable outcomes." },
+              ].map((step, i) => (
+                <li key={step.title} className="eco-card flex gap-4 p-5">
+                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[var(--primary-soft)] text-sm font-bold text-[var(--primary)]">{i + 1}</span>
+                  <div>
+                    <h3 className="font-semibold text-[var(--foreground)]">{step.title}</h3>
+                    <p className="mt-1 text-sm leading-6 text-[var(--muted)]">{step.desc}</p>
+                  </div>
+                </li>
+              ))}
+            </ol>
+          </div>
+        </div>
+      </section>
+
+      {/* Awareness / impact */}
+      <section className="border-y border-[var(--border)] bg-white py-16 sm:py-20">
+        <div className="eco-container grid gap-10 lg:grid-cols-2 lg:items-center">
+          <div className="overflow-hidden rounded-[1.5rem] border border-[var(--border)] shadow-sm">
+            <img src="https://images.unsplash.com/photo-1542601906990-b4d3fb778b09?auto=format&fit=crop&w=1200&q=80" alt="Green plants representing environmental renewal" className="h-[320px] w-full object-cover sm:h-[420px]" />
+          </div>
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[var(--primary)]">Recycling awareness</p>
+            <h2 className="mt-3 text-3xl font-bold tracking-tight text-[var(--foreground)] sm:text-4xl">Small actions, measurable environmental impact</h2>
+            <p className="mt-4 text-base leading-7 text-[var(--muted)]">Proper sorting and timely collection reduce landfill pressure, conserve resources, and keep recyclable materials in use. EcoCycle helps communities turn good intentions into organized action.</p>
+            <div className="mt-8 grid gap-4 sm:grid-cols-2">
+              {[
+                { k: "Reduce", v: "Less waste sent to landfills through proper collection." },
+                { k: "Recover", v: "Valuable materials returned to the recycling stream." },
+                { k: "Track", v: "See actual collected and processed quantities." },
+                { k: "Improve", v: "Build better habits with a simple, guided workflow." },
+              ].map((item) => (
+                <div key={item.k} className="rounded-xl border border-[var(--border)] bg-[var(--surface-muted)] p-4">
+                  <p className="text-sm font-semibold text-[var(--primary)]">{item.k}</p>
+                  <p className="mt-1 text-sm leading-6 text-[var(--muted)]">{item.v}</p>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Final CTA */}
+      <section className="py-16 sm:py-20">
+        <div className="eco-container">
+          <div className="overflow-hidden rounded-[1.75rem] border border-[#1a4a39] bg-[linear-gradient(135deg,#123c2d_0%,#1a5a42_100%)] px-8 py-12 text-white sm:px-12">
+            <div className="grid gap-8 lg:grid-cols-[1fr_auto] lg:items-center">
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-[0.18em] text-emerald-100/80">Start today</p>
+                <h2 className="mt-3 text-3xl font-bold tracking-tight sm:text-4xl">Make waste collection simpler for everyone.</h2>
+                <p className="mt-4 max-w-2xl text-base leading-7 text-emerald-50/80">Join EcoCycle to schedule pickups, track progress, and support responsible recycling in your community.</p>
+              </div>
+              <div className="flex flex-col gap-3 sm:flex-row lg:flex-col">
+                <Link href="/register" className="inline-flex items-center justify-center rounded-xl bg-white px-6 py-3.5 text-sm font-semibold text-[#123c2d] hover:bg-emerald-50">Create an account</Link>
+                <Link href="/waste-categories" className="inline-flex items-center justify-center rounded-xl border border-white/25 bg-white/5 px-6 py-3.5 text-sm font-semibold text-white hover:bg-white/10">Browse categories</Link>
+              </div>
+            </div>
+          </div>
         </div>
       </section>
     </main>

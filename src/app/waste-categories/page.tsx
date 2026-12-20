@@ -1,353 +1,127 @@
 "use client";
 
+import { useCallback, useMemo, useState, type ReactNode } from "react";
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
-import { apiRequest } from "@/lib/api";
-import type { ActiveCategory, Pagination } from "@/lib/customer-api";
-import {
-  EmptyState,
-  ErrorState,
-  LoadingState,
-} from "@/components/customer/feedback";
+import { useCustomerApi } from "@/hooks/use-customer-api";
+import { useCustomerResource } from "@/hooks/use-customer-resource";
+import { listActiveCategories, type ActiveCategory } from "@/lib/customer-api";
+import { EmptyState, ErrorState, LoadingState } from "@/components/customer/feedback";
+import { Icons } from "@/components/ui/icons";
 
-type CategoryListResponse = {
-  success: boolean;
-  message: string;
-  data: {
-    categories: ActiveCategory[];
-    pagination: Pagination;
-  };
-};
+const priceFormatter = new Intl.NumberFormat("en-US", { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+const PAGE_SIZE = 12;
 
-type SortOption = "name-asc" | "name-desc" | "price-asc" | "price-desc";
-type LoadStatus = "loading" | "ready" | "error";
-
-const priceFormatter = new Intl.NumberFormat("en-US", {
-  minimumFractionDigits: 0,
-  maximumFractionDigits: 2,
-});
-
-function getConfiguredPrice(category: ActiveCategory): number | null {
-  const price = category.pricePerUnit;
-  return typeof price === "number" && Number.isFinite(price) ? price : null;
+function safeImage(url?: string) {
+  if (!url) return null;
+  try { const parsed = new URL(url); return parsed.protocol === "http:" || parsed.protocol === "https:" ? parsed.href : null; } catch { return null; }
 }
 
-function getSafeImageUrl(value: string | undefined): string | null {
-  if (!value) {
-    return null;
-  }
-
-  try {
-    const parsed = new URL(value);
-    return parsed.protocol === "http:" || parsed.protocol === "https:"
-      ? parsed.href
-      : null;
-  } catch {
-    return null;
-  }
-}
-
-function compareNames(a: ActiveCategory, b: ActiveCategory): number {
-  return a.name.localeCompare(b.name, "en", { sensitivity: "base" });
-}
-
-export default function WasteCategoriesPage() {
-  const [status, setStatus] = useState<LoadStatus>("loading");
-  const [categories, setCategories] = useState<ActiveCategory[]>([]);
+export default function WasteCategoriesPage(): ReactNode {
+  const { call } = useCustomerApi();
+  const [page, setPage] = useState(1);
+  const [searchInput, setSearchInput] = useState("");
   const [search, setSearch] = useState("");
-  const [sort, setSort] = useState<SortOption>("name-asc");
-  const [reloadToken, setReloadToken] = useState(0);
 
-  useEffect(() => {
-    let cancelled = false;
+  const loadCategories = useCallback(async () => listActiveCategories(call), [call]);
+  const { state, refetch } = useCustomerResource<ActiveCategory[]>(`active-categories:all`, loadCategories);
 
-    async function loadAllCategories() {
-      setStatus("loading");
+  const all = useMemo(() => (state.status === "success" ? state.data ?? [] : []), [state]);
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return all;
+    return all.filter((c) => c.name.toLowerCase().includes(q) || c.description?.toLowerCase().includes(q) || c.acceptedWaste?.some((w) => w.toLowerCase().includes(q)));
+  }, [all, search]);
 
-      try {
-        const loaded: ActiveCategory[] = [];
-
-        const firstPage = await apiRequest<CategoryListResponse>(
-          "/categories/active?page=1&limit=100",
-        );
-
-        if (cancelled) {
-          return;
-        }
-
-        const firstCategories = Array.isArray(firstPage.data?.categories)
-          ? firstPage.data.categories
-          : [];
-        loaded.push(...firstCategories);
-
-        const totalPages = Math.max(
-          1,
-          Number(firstPage.data?.pagination?.totalPages) || 1,
-        );
-
-        for (let page = 2; page <= totalPages; page += 1) {
-          const nextPage = await apiRequest<CategoryListResponse>(
-            `/categories/active?page=${page}&limit=100`,
-          );
-
-          if (cancelled) {
-            return;
-          }
-
-          const nextCategories = Array.isArray(nextPage.data?.categories)
-            ? nextPage.data.categories
-            : [];
-          loaded.push(...nextCategories);
-        }
-
-        if (cancelled) {
-          return;
-        }
-
-        setCategories(loaded);
-        setStatus("ready");
-      } catch {
-        if (cancelled) {
-          return;
-        }
-
-        setCategories([]);
-        setStatus("error");
-      }
-    }
-
-    void loadAllCategories();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [reloadToken]);
-
-  const visibleCategories = useMemo(() => {
-    const query = search.trim().toLocaleLowerCase();
-
-    const filtered = categories.filter((category) => {
-      if (!query) {
-        return true;
-      }
-
-      const acceptedWaste = Array.isArray(category.acceptedWaste)
-        ? category.acceptedWaste
-        : [];
-
-      return [category.name, category.description, ...acceptedWaste].some(
-        (value) =>
-          typeof value === "string" && value.toLocaleLowerCase().includes(query),
-      );
-    });
-
-    const sorted = [...filtered];
-
-    switch (sort) {
-      case "name-desc":
-        sorted.sort((a, b) => compareNames(b, a));
-        break;
-      case "price-asc":
-        sorted.sort((a, b) => {
-          const aPrice = getConfiguredPrice(a) ?? Number.POSITIVE_INFINITY;
-          const bPrice = getConfiguredPrice(b) ?? Number.POSITIVE_INFINITY;
-          return aPrice - bPrice || compareNames(a, b);
-        });
-        break;
-      case "price-desc":
-        sorted.sort((a, b) => {
-          const aPrice = getConfiguredPrice(a) ?? Number.NEGATIVE_INFINITY;
-          const bPrice = getConfiguredPrice(b) ?? Number.NEGATIVE_INFINITY;
-          return bPrice - aPrice || compareNames(a, b);
-        });
-        break;
-      default:
-        sorted.sort(compareNames);
-        break;
-    }
-
-    return sorted;
-  }, [categories, search, sort]);
+  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  const safePage = Math.min(page, totalPages);
+  const categories = filtered.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
 
   return (
-    <main className="flex-1 bg-[#f4f8f5]">
-      <section className="mx-auto max-w-7xl px-4 py-14 sm:px-6 lg:px-8">
-        <div className="rounded-2xl border border-green-100 bg-white p-8 shadow-sm sm:p-10">
-          <p className="text-sm font-semibold uppercase tracking-wide text-green-700">
-            Waste categories
+    <main className="flex-1 bg-[var(--background)]">
+      <section className="border-b border-[var(--border)] bg-[linear-gradient(135deg,#f3f9f6_0%,#ffffff_55%,#eef7f2_100%)]">
+        <div className="eco-container py-14 lg:py-18">
+          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[var(--primary)]">Waste categories</p>
+          <h1 className="mt-4 max-w-3xl text-4xl font-bold tracking-tight text-[var(--foreground)] sm:text-5xl">Find the right category for your recyclables.</h1>
+          <p className="mt-5 max-w-2xl text-base leading-8 text-[var(--muted)]">
+            Browse active waste categories configured by EcoCycle. Pricing shown is the rate per unit used when calculating collection fees.
           </p>
-          <h1 className="mt-3 text-4xl font-bold tracking-tight text-gray-900 sm:text-5xl">
-            Active waste categories
-          </h1>
-          <p className="mt-6 max-w-3xl text-lg leading-8 text-gray-600">
-            These categories are loaded from the active categories API. Search
-            and sorting run only on the records returned by that API.
-          </p>
+
+          <form className="mt-8 flex max-w-2xl flex-col gap-3 sm:flex-row" onSubmit={(e) => { e.preventDefault(); setPage(1); setSearch(searchInput.trim()); }}>
+            <label htmlFor="category-search" className="sr-only">Search categories</label>
+            <div className="relative flex-1">
+              <span className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-gray-400"><Icons.search size={18} /></span>
+              <input id="category-search" type="text" value={searchInput} onChange={(e) => setSearchInput(e.target.value)} placeholder="Search by category name..."
+                className="w-full rounded-xl border border-gray-300 bg-white py-3 pl-11 pr-4 text-sm text-gray-900 outline-none focus:border-[var(--primary)] focus:ring-4 focus:ring-[var(--ring)]" />
+            </div>
+            <button type="submit" className="rounded-xl bg-[var(--primary)] px-5 py-3 text-sm font-semibold text-white hover:bg-[var(--primary-hover)]">Search</button>
+            {search && <button type="button" onClick={() => { setSearchInput(""); setSearch(""); setPage(1); }} className="rounded-xl border border-[var(--border)] bg-white px-5 py-3 text-sm font-semibold text-gray-700 hover:bg-[var(--surface-muted)]">Clear</button>}
+          </form>
         </div>
+      </section>
 
-        <div className="mt-8 grid gap-4 rounded-2xl border border-gray-200 bg-white p-5 shadow-sm sm:grid-cols-[1fr_auto] sm:items-end">
-          <div>
-            <label
-              htmlFor="category-search"
-              className="mb-2 block text-sm font-medium text-gray-700"
-            >
-              Search categories
-            </label>
-            <input
-              id="category-search"
-              type="search"
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-              placeholder="Name, description, or accepted waste"
-              className="w-full rounded-lg border border-gray-300 px-4 py-3 text-gray-900 outline-none focus:border-green-600 focus:ring-2 focus:ring-green-100"
-            />
-          </div>
-
-          <div>
-            <label
-              htmlFor="category-sort"
-              className="mb-2 block text-sm font-medium text-gray-700"
-            >
-              Sort by
-            </label>
-            <select
-              id="category-sort"
-              value={sort}
-              onChange={(event) => setSort(event.target.value as SortOption)}
-              className="w-full rounded-lg border border-gray-300 bg-white px-4 py-3 text-gray-900 outline-none focus:border-green-600 focus:ring-2 focus:ring-green-100 sm:min-w-56"
-            >
-              <option value="name-asc">Name (A–Z)</option>
-              <option value="name-desc">Name (Z–A)</option>
-              <option value="price-asc">Price (low to high)</option>
-              <option value="price-desc">Price (high to low)</option>
-            </select>
-          </div>
-        </div>
-
-        <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <p className="text-sm text-gray-600" aria-live="polite">
-            {status === "ready"
-              ? `Showing ${visibleCategories.length} of ${categories.length} active categories`
-              : status === "loading"
-                ? "Loading active categories..."
-                : "No categories loaded"}
-          </p>
-          <Link
-            href="/dashboard/requests/new"
-            className="w-fit rounded-lg bg-green-700 px-4 py-2 text-sm font-semibold text-white transition hover:bg-green-800"
-          >
-            Request collection
-          </Link>
-        </div>
-
-        <div className="mt-6">
-          {status === "loading" && (
-            <LoadingState label="Loading all active categories..." />
-          )}
-
-          {status === "error" && (
-            <ErrorState
-              message="We couldn't load active categories right now. Please try again later."
-              onRetry={() => setReloadToken((value) => value + 1)}
-            />
-          )}
-
-          {status === "ready" && categories.length === 0 && (
+      <section className="py-12 sm:py-16">
+        <div className="eco-container">
+          {state.status === "loading" && <LoadingState label="Loading waste categories..." />}
+          {state.status === "error" && <ErrorState message={state.error ?? "Unable to load categories."} onRetry={() => void refetch()} />}
+          {state.status === "success" && categories.length === 0 && (
             <EmptyState
-              title="No active categories"
-              description="The API did not return any active categories. Check back later for updates."
-              action={
-                <Link
-                  href="/services"
-                  className="rounded-lg bg-green-700 px-4 py-2 text-sm font-semibold text-white hover:bg-green-800"
-                >
-                  View services
-                </Link>
-              }
+              title={search ? "No categories match your search" : "No active categories yet"}
+              description={search ? "Try a different name, or clear the search to see all active categories." : "Categories will appear here once an administrator adds them."}
+              action={search ? <button type="button" onClick={() => { setSearchInput(""); setSearch(""); setPage(1); }} className="rounded-lg border border-[var(--border)] bg-white px-4 py-2.5 text-sm font-semibold text-gray-700 hover:bg-[var(--surface-muted)]">Clear search</button> : <Link href="/services" className="rounded-lg bg-[var(--primary)] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[var(--primary-hover)]">Explore services</Link>}
             />
           )}
 
-          {status === "ready" &&
-            categories.length > 0 &&
-            visibleCategories.length === 0 && (
-              <EmptyState
-                title="No matching categories"
-                description="Try a different search term. Sorting and search use only the loaded categories."
-                action={
-                  <button
-                    type="button"
-                    onClick={() => setSearch("")}
-                    className="rounded-lg bg-green-700 px-4 py-2 text-sm font-semibold text-white hover:bg-green-800"
-                  >
-                    Clear search
-                  </button>
-                }
-              />
-            )}
+          {state.status === "success" && categories.length > 0 && (
+            <>
+              <div className="mb-6 flex items-center justify-between gap-4">
+                <p className="text-sm text-[var(--muted)]">Showing <span className="font-semibold text-[var(--foreground)]">{categories.length}</span> of {filtered.length} {search ? `result${filtered.length === 1 ? "" : "s"} for "${search}"` : "active categories"}</p>
+              </div>
 
-          {status === "ready" && visibleCategories.length > 0 && (
-            <ul className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-              {visibleCategories.map((category) => {
-                const imageUrl = getSafeImageUrl(category.imageUrl);
-                const acceptedWaste = Array.isArray(category.acceptedWaste)
-                  ? category.acceptedWaste
-                  : [];
-                const price = getConfiguredPrice(category);
-
-                return (
-                  <li
-                    key={category.id}
-                    className="flex flex-col overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm"
-                  >
-                    {imageUrl && (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img
-                        src={imageUrl}
-                        alt={category.name}
-                        className="h-44 w-full bg-gray-50 object-cover"
-                        onError={(event) => {
-                          event.currentTarget.style.display = "none";
-                        }}
-                      />
-                    )}
-                    <div className="flex flex-1 flex-col p-6">
-                      <h2 className="text-xl font-bold text-gray-900">
-                        {category.name}
-                      </h2>
-                      {category.description && (
-                        <p className="mt-2 text-sm leading-6 text-gray-600">
-                          {category.description}
-                        </p>
-                      )}
-
-                      {acceptedWaste.length > 0 && (
-                        <div className="mt-4">
-                          <p className="text-xs font-semibold uppercase tracking-wide text-gray-500">
-                            Accepted waste
-                          </p>
-                          <div className="mt-2 flex flex-wrap gap-2">
-                            {acceptedWaste.map((item) => (
-                              <span
-                                key={item}
-                                className="rounded-full bg-green-50 px-3 py-1 text-xs font-medium text-green-700"
-                              >
-                                {item}
-                              </span>
-                            ))}
-                          </div>
+              <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+                {categories.map((category: ActiveCategory) => {
+                  const image = safeImage(category.imageUrl);
+                  const price = typeof category.pricePerUnit === "number" && Number.isFinite(category.pricePerUnit) ? category.pricePerUnit : null;
+                  return (
+                    <article key={category.id} className="eco-card group flex flex-col overflow-hidden">
+                      <div className="relative h-44 overflow-hidden bg-[#edf5f1]">
+                        {image ? <img src={image} alt={category.name} className="h-full w-full object-cover transition duration-300 group-hover:scale-[1.02]" onError={(e) => { e.currentTarget.style.display = "none"; e.currentTarget.nextElementSibling?.classList.remove("hidden"); }} /> : null}
+                        <div className={`flex h-full items-center justify-center text-[var(--primary)]/45 ${image ? "hidden" : ""}`}><Icons.recycle size={42} /></div>
+                        {price !== null && <span className="absolute left-4 top-4 rounded-full bg-white/95 px-3 py-1 text-xs font-semibold text-[var(--primary)] shadow-sm">{priceFormatter.format(price)} / unit</span>}
+                      </div>
+                      <div className="flex flex-1 flex-col p-5">
+                        <div className="flex items-start justify-between gap-3">
+                          <h2 className="text-lg font-semibold text-[var(--foreground)]">{category.name}</h2>
+                          <span className="inline-flex shrink-0 rounded-full bg-[var(--primary-soft)] px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wide text-[var(--primary)]">Active</span>
                         </div>
-                      )}
+                        <p className="mt-2 line-clamp-3 text-sm leading-6 text-[var(--muted)]">{category.description || "Recyclable materials handled through the EcoCycle collection workflow."}</p>
+                        <div className="mt-4 flex-1">
+                          <p className="text-xs font-semibold uppercase tracking-wide text-gray-500">Accepted items</p>
+                          {Array.isArray(category.acceptedWaste) && category.acceptedWaste.length > 0 ? (
+                            <div className="mt-2 flex flex-wrap gap-1.5">
+                              {category.acceptedWaste.slice(0, 4).map((item) => <span key={item} className="rounded-full bg-[var(--surface-muted)] px-2.5 py-1 text-[11px] text-gray-700 ring-1 ring-inset ring-[var(--border)]">{item}</span>)}
+                              {category.acceptedWaste.length > 4 && <span className="rounded-full bg-[var(--surface-muted)] px-2.5 py-1 text-[11px] text-[var(--muted)]">+{category.acceptedWaste.length - 4} more</span>}
+                            </div>
+                          ) : (
+                            <p className="mt-2 text-sm text-[var(--muted)]">See request form for details.</p>
+                          )}
+                        </div>
+                        <div className="mt-5 border-t border-[var(--border)] pt-4">
+                          <Link href="/dashboard/requests/new" className="inline-flex items-center gap-1.5 text-sm font-semibold text-[var(--primary)] hover:underline">Request pickup <Icons.arrowRight size={14} /></Link>
+                        </div>
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
 
-                      {price !== null && (
-                        <p className="mt-4 text-sm font-semibold text-green-700">
-                          Configured price per unit: {priceFormatter.format(price)}
-                        </p>
-                      )}
-                    </div>
-                  </li>
-                );
-              })}
-            </ul>
+              {totalPages > 1 && (
+                <div className="mt-10 flex items-center justify-center gap-3">
+                  <button type="button" disabled={safePage <= 1} onClick={() => setPage((p) => Math.max(1, p - 1))} className="rounded-lg border border-[var(--border)] bg-white px-4 py-2 text-sm font-semibold text-gray-700 hover:bg-[var(--surface-muted)] disabled:cursor-not-allowed disabled:opacity-50">Previous</button>
+                  <span className="text-sm text-[var(--muted)]">Page <span className="font-semibold text-[var(--foreground)]">{safePage}</span> of {totalPages}</span>
+                  <button type="button" disabled={safePage >= totalPages} onClick={() => setPage((p) => p + 1)} className="rounded-lg border border-[var(--border)] bg-white px-4 py-2 text-sm font-semibold text-gray-700 hover:bg-[var(--surface-muted)] disabled:cursor-not-allowed disabled:opacity-50">Next</button>
+                </div>
+              )}
+            </>
           )}
         </div>
       </section>

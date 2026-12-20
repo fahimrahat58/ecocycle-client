@@ -8,263 +8,159 @@ import PayNowButton from "@/components/customer/pay-now-button";
 import { ErrorState, LoadingState, StatusBadge } from "@/components/customer/feedback";
 import { useCustomerApi } from "@/hooks/use-customer-api";
 import { useCustomerResource } from "@/hooks/use-customer-resource";
-import {
-  getCustomerRequest,
-  type CollectionRequest,
-} from "@/lib/customer-api";
-import {
-  canCancelRequest,
-  canPayRequest,
-  collectionStatusTone,
-  formatAmount,
-  formatCollectionStatus,
-  formatDate,
-  formatPaymentStatus,
-  paymentStatusTone,
-} from "@/lib/request-display";
+import { getCustomerRequest, type CollectionRequest } from "@/lib/customer-api";
+import { canCancelRequest, canPayRequest, collectionStatusTone, formatAmount, formatCollectionStatus, formatDate, formatPaymentStatus, formatRequestItemLine, paymentStatusTone } from "@/lib/request-display";
+import { SectionCard, MiniEmpty } from "@/components/ui/primitives";
+import { Icons } from "@/components/ui/icons";
 
-interface RequestDetailsProps {
-  requestId: string;
+interface RequestDetailsProps { requestId: string; }
+
+function Detail({ label, value }: { label: string; value: React.ReactNode }) {
+  return (
+    <div>
+      <p className="text-xs font-semibold uppercase tracking-wide text-[var(--muted)]">{label}</p>
+      <p className="mt-1.5 text-sm text-[var(--foreground)]">{value || "—"}</p>
+    </div>
+  );
 }
 
 export default function RequestDetails({ requestId }: RequestDetailsProps) {
   const { call, session, isCustomer } = useCustomerApi();
-
-  const loadRequest = useCallback(
-    async () => getCustomerRequest(call, requestId),
-    [call, requestId],
-  );
-  const { state, refetch } = useCustomerResource<CollectionRequest>(
-    `customer-request:${session?.user?.id ?? "anonymous"}:${requestId}`,
-    loadRequest,
-    isCustomer,
-  );
-  const request = state.status === "success" ? state.data ?? null : null;
-  const loading = state.status === "loading";
-  const error = state.status === "error" ? state.error ?? "" : "";
+  const loadRequest = useCallback(async () => getCustomerRequest(call, requestId), [call, requestId]);
+  const { state, refetch } = useCustomerResource<CollectionRequest>(`customer-request:${session?.user?.id ?? "anon"}:${requestId}`, loadRequest, isCustomer);
+  const request = state.status === "success" ? state.data : null;
 
   return (
     <DashboardShell
       title="Request details"
-      description="View the latest collection and payment information for this request."
-      actions={
-        <Link
-          href="/dashboard/requests"
-          className="rounded-lg border border-gray-300 bg-white px-5 py-2.5 text-sm font-semibold text-gray-700 hover:bg-gray-50"
-        >
-          Back to requests
-        </Link>
-      }
+      description="Track status, schedule, pricing, and recycling outcome for this pickup request."
+      actions={<Link href="/dashboard/requests" className="inline-flex items-center rounded-lg border border-[var(--border)] bg-white px-4 py-2.5 text-sm font-semibold text-[var(--foreground)] hover:bg-[var(--surface-muted)]">Back to requests</Link>}
     >
-      {error ? (
-        <ErrorState message={error} onRetry={() => void refetch()} />
-      ) : loading || !request ? (
-        <LoadingState label="Loading request details..." />
-      ) : (
-        <div className="space-y-6">
-          <section className="rounded-2xl border border-gray-200 bg-white p-6 shadow-sm">
-            <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-              <div>
-                <p className="text-xs text-gray-500">Request ID</p>
-                <p className="break-all font-mono text-sm font-semibold text-gray-800">
-                  {request.id}
-                </p>
-              </div>
+      {state.status === "loading" && <LoadingState label="Loading request details..." />}
+      {state.status === "error" && <ErrorState message={state.error ?? "Unable to load this request."} onRetry={() => void refetch()} />}
 
-              <div className="flex flex-wrap gap-2">
-                <StatusBadge
-                  label={formatCollectionStatus(request.collectionStatus)}
-                  tone={collectionStatusTone(request.collectionStatus)}
-                />
-                <StatusBadge
-                  label={formatPaymentStatus(request.paymentStatus)}
-                  tone={paymentStatusTone(request.paymentStatus)}
-                />
-              </div>
-            </div>
-
-            <dl className="mt-6 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-              <div>
-                <dt className="text-sm text-gray-500">Waste category</dt>
-                <dd className="mt-1 font-medium text-gray-800">
-                  {request.wasteCategory?.name ?? "Category unavailable"}
-                  {request.items && request.items.length > 1 ? (
-                    <span className="text-gray-500"> (+{request.items.length - 1} more)</span>
-                  ) : null}
-                </dd>
-              </div>
-
-              <div>
-                <dt className="text-sm text-gray-500">Service area</dt>
-                <dd className="mt-1 font-medium text-gray-800">
-                  {request.serviceArea?.name ?? "Not specified"}
-                  {request.serviceArea?.description ? (
-                    <span className="text-gray-500"> ({request.serviceArea.description})</span>
-                  ) : null}
-                </dd>
-              </div>
-
-              <div>
-                <dt className="text-sm text-gray-500">Collection address</dt>
-                <dd className="mt-1 font-medium text-gray-800">
-                  {request.pickupAddress}
-                </dd>
-              </div>
-
-              <div>
-                <dt className="text-sm text-gray-500">Quantity</dt>
-                <dd className="mt-1 font-medium text-gray-800">
-                  {request.quantity} {request.unit}
-                </dd>
-              </div>
-
-              <div>
-                <dt className="text-sm text-gray-500">Preferred date</dt>
-                <dd className="mt-1 font-medium text-gray-800">
-                  {formatDate(request.preferredPickupDate)}
-                </dd>
-              </div>
-
-              <div>
-                <dt className="text-sm text-gray-500">Preferred time</dt>
-                <dd className="mt-1 font-medium text-gray-800">
-                  {request.preferredPickupTime}
-                </dd>
-              </div>
-
-              <div>
-                <dt className="text-sm text-gray-500">Final amount</dt>
-                <dd className="mt-1 font-medium text-gray-800">
-                  {formatAmount(request.finalAmount)}
-                </dd>
-              </div>
-
-              <div>
-                <dt className="text-sm text-gray-500">Created</dt>
-                <dd className="mt-1 font-medium text-gray-800">
-                  {formatDate(request.createdAt)}
-                </dd>
-              </div>
-
-              <div>
-                <dt className="text-sm text-gray-500">Last updated</dt>
-                <dd className="mt-1 font-medium text-gray-800">
-                  {formatDate(request.updatedAt)}
-                </dd>
-              </div>
-            </dl>
-
-            <div className="mt-6 border-t pt-6">
-              <p className="text-sm text-gray-500">Waste description</p>
-              <p className="mt-1 whitespace-pre-wrap text-gray-800">
-                {request.wasteDetails}
-              </p>
-            </div>
-
-            {request.items && request.items.length > 0 && (
-              <div className="mt-6 border-t pt-6">
-                <p className="text-sm font-medium text-gray-900">Requested categories & processing</p>
-                <div className="mt-3 overflow-x-auto">
-                  <table className="min-w-full text-sm">
-                    <thead>
-                      <tr className="border-b text-left text-gray-500">
-                        <th className="py-2 pr-3">Category</th>
-                        <th className="py-2 pr-3">Requested</th>
-                        <th className="py-2 pr-3">Actual collected</th>
-                        <th className="py-2 pr-3">Recyclable</th>
-                        <th className="py-2 pr-3">Non-recyclable</th>
-                        <th className="py-2 pr-3">Processing</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {request.items.map((item, idx) => (
-                        <tr key={`${item.wasteCategory?.id ?? "cat"}-${idx}`} className="border-b last:border-0">
-                          <td className="py-2 pr-3 text-gray-800">{item.wasteCategory?.name ?? "Category"}</td>
-                          <td className="py-2 pr-3 text-gray-700">{item.quantity} {item.unit}</td>
-                          <td className="py-2 pr-3 text-gray-700">{item.actualCollectedWeight ?? "—"} {item.actualCollectedWeight !== null ? item.unit : ""}</td>
-                          <td className="py-2 pr-3 text-gray-700">{item.recyclableQuantity ?? "—"}</td>
-                          <td className="py-2 pr-3 text-gray-700">{item.nonRecyclableQuantity ?? "—"}</td>
-                          <td className="py-2 pr-3 text-gray-700">
-                            {item.processingStatus === "PROCESSED" ? "Processed" : "Not processed"}
-                            {item.recyclingCenterName ? <span className="text-gray-500"> ({item.recyclingCenterName})</span> : null}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
+      {state.status === "success" && request && (() => {
+        const feeAmount = request.finalAmount ?? request.estimatedAmount;
+        const items = request.items ?? [];
+        return (
+          <div className="space-y-6">
+            <div className="eco-card p-6">
+              <div className="flex flex-col gap-5 lg:flex-row lg:items-start lg:justify-between">
+                <div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <StatusBadge label={formatCollectionStatus(request.collectionStatus)} tone={collectionStatusTone(request.collectionStatus)} />
+                    <StatusBadge label={formatPaymentStatus(request.paymentStatus)} tone={paymentStatusTone(request.paymentStatus)} />
+                  </div>
+                  <h2 className="mt-4 text-2xl font-bold tracking-tight text-[var(--foreground)]">{items[0]?.wasteCategory?.name ? `${items[0].wasteCategory.name}${items.length > 1 ? ` +${items.length - 1} more` : ""}` : (request.wasteCategory?.name ?? "Collection request")}</h2>
+                  <p className="mt-1 text-sm text-[var(--muted)]">Request ID: <span className="font-medium text-gray-700">{request.id}</span></p>
+                  <p className="mt-1 text-sm text-[var(--muted)]">Created {formatDate(request.createdAt)}</p>
                 </div>
-                {request.items.some((i) => i.processingNotes) && (
-                  <div className="mt-3 text-sm text-gray-600">
-                    {request.items.filter((i) => i.processingNotes).map((i, idx) => (
-                      <p key={idx}><span className="font-medium">{i.wasteCategory?.name ?? "Category"}:</span> {i.processingNotes}</p>
-                    ))}
+                <div className="flex flex-col items-start gap-3 lg:items-end">
+                  <div className="rounded-xl bg-[var(--surface-muted)] px-4 py-3 text-left lg:text-right">
+                    <p className="text-xs font-semibold uppercase tracking-wide text-[var(--muted)]">{request.finalAmount !== null && request.finalAmount !== undefined ? "Final amount" : "Estimated amount"}</p>
+                    <p className="mt-1 text-2xl font-bold text-[var(--foreground)]">{formatAmount(feeAmount)}</p>
+                  </div>
+                  <div className="flex flex-wrap gap-3">
+                    {canPayRequest(request) && <PayNowButton requestId={request.id} />}
+                    {canCancelRequest(request) && <CancelRequestButton requestId={request.id} onCancelled={() => void refetch()} />}
+                  </div>
+                </div>
+              </div>
+
+              {request.collectionStatus === "REJECTED" && request.rejectionReason && (
+                <div className="mt-5 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+                  <p className="font-semibold">Rejection reason</p>
+                  <p className="mt-1">{request.rejectionReason}</p>
+                </div>
+              )}
+              {request.collectionStatus === "CANCELLED" && (request as { cancellationReason?: string }).cancellationReason && (
+                <div className="mt-5 rounded-xl border border-gray-200 bg-gray-50 px-4 py-3 text-sm text-gray-700">
+                  <p className="font-semibold">Cancellation reason</p>
+                  <p className="mt-1">{(request as { cancellationReason?: string }).cancellationReason}</p>
+                </div>
+              )}
+            </div>
+
+            <div className="grid gap-6 lg:grid-cols-2">
+              <SectionCard title="Pickup details" description="Where and when the collection was requested.">
+                <div className="grid gap-5 sm:grid-cols-2">
+                  <Detail label="Service area" value={request.serviceArea?.name ?? "—"} />
+                  <Detail label="Preferred schedule" value={`${formatDate(request.preferredPickupDate)}${request.preferredPickupTime ? `, ${request.preferredPickupTime}` : ""}`} />
+                  <Detail label="Confirmed schedule" value={request.confirmedPickupDate ? `${formatDate(request.confirmedPickupDate)}${request.confirmedPickupTime ? `, ${request.confirmedPickupTime}` : ""}` : "Not confirmed yet"} />
+                  <Detail label="Actual collection time" value={request.actualWasteRecordedAt ? formatDate(request.actualWasteRecordedAt) : "Not recorded"} />
+                  <div className="sm:col-span-2"><Detail label="Pickup address" value={request.pickupAddress} /></div>
+                  {request.additionalNotes && <div className="sm:col-span-2"><Detail label="Notes" value={request.additionalNotes} /></div>}
+                </div>
+              </SectionCard>
+
+              <SectionCard title="Payment & totals" description="Fee and collection summary.">
+                <div className="grid gap-5 sm:grid-cols-2">
+                  <Detail label="Estimated fee" value={formatAmount(request.estimatedAmount)} />
+                  <Detail label="Final fee" value={formatAmount(request.finalAmount)} />
+                  <Detail label="Payment status" value={formatPaymentStatus(request.paymentStatus)} />
+                  <Detail label="Collection status" value={formatCollectionStatus(request.collectionStatus)} />
+                </div>
+                {canPayRequest(request) && (
+                  <div className="mt-5 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+                    Payment is due. Use the <span className="font-semibold">Pay now</span> button above to complete secure checkout.
                   </div>
                 )}
-              </div>
-            )}
+              </SectionCard>
+            </div>
 
-            {request.feeCalculation && (
-              <div className="mt-6 border-t pt-6">
-                <p className="text-sm font-medium text-gray-900">Fee calculation (backend)</p>
-                <p className="mt-1 text-sm text-gray-600">Total: {formatAmount(request.feeCalculation.totalAmount)} {request.feeCalculation.currency} (based on actual collected weight)</p>
-                <div className="mt-3 overflow-x-auto">
-                  <table className="min-w-full text-sm">
-                    <thead>
-                      <tr className="border-b text-left text-gray-500">
-                        <th className="py-2 pr-3">Category</th>
-                        <th className="py-2 pr-3">Actual weight</th>
-                        <th className="py-2 pr-3">Price/unit</th>
-                        <th className="py-2 pr-3">Line total</th>
+            <SectionCard title="Waste items" description="Categories and quantities included in this request.">
+              {items.length > 0 ? (
+                <div className="overflow-x-auto rounded-xl border border-[var(--border)]">
+                  <table className="min-w-full divide-y divide-[var(--border)]">
+                    <thead className="bg-[var(--surface-muted)]">
+                      <tr>
+                        <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-[var(--muted)]">Category</th>
+                        <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-[var(--muted)]">Requested</th>
+                        <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-[var(--muted)]">Actual collected</th>
+                        <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-[var(--muted)]">Processing</th>
                       </tr>
                     </thead>
-                    <tbody>
-                      {request.feeCalculation.lineItems.map((li, idx) => (
-                        <tr key={`${li.wasteCategoryId}-${idx}`} className="border-b last:border-0">
-                          <td className="py-2 pr-3 text-gray-800">{li.categoryName}</td>
-                          <td className="py-2 pr-3 text-gray-700">{li.actualCollectedWeight} {li.unit}</td>
-                          <td className="py-2 pr-3 text-gray-700">{formatAmount(li.pricePerUnit)}</td>
-                          <td className="py-2 pr-3 text-gray-700">{formatAmount(li.lineTotal)}</td>
+                    <tbody className="divide-y divide-[var(--border)] bg-white">
+                      {items.map((item, index) => (
+                        <tr key={`${item.wasteCategory?.id ?? "item"}-${index}`}>
+                          <td className="px-4 py-3 text-sm font-medium text-[var(--foreground)]">{item.wasteCategory?.name ?? "Category"}</td>
+                          <td className="px-4 py-3 text-sm text-gray-700">{formatRequestItemLine(item)}</td>
+                          <td className="px-4 py-3 text-sm text-gray-700">{typeof item.actualCollectedWeight === "number" ? `${item.actualCollectedWeight} ${item.unit}` : "—"}</td>
+                          <td className="px-4 py-3 text-sm text-gray-700">{item.processingStatus === "PROCESSED" ? "Processed" : "Not processed"}</td>
                         </tr>
                       ))}
                     </tbody>
                   </table>
                 </div>
-              </div>
-            )}
+              ) : <MiniEmpty title="No item details" description="This request does not have itemized category details." />}
+            </SectionCard>
 
-            {request.additionalNotes && (
-              <div className="mt-4">
-                <p className="text-sm text-gray-500">Additional notes</p>
-                <p className="mt-1 whitespace-pre-wrap text-gray-800">
-                  {request.additionalNotes}
-                </p>
-              </div>
-            )}
-
-            {request.paymentStatus === undefined && (
-              <p className="mt-6 rounded-lg bg-gray-50 p-3 text-sm text-gray-600">
-                Payment status is not available from the current API. A Stripe
-                redirect is not used as payment confirmation.
-              </p>
-            )}
-          </section>
-
-          {(canPayRequest(request) || canCancelRequest(request)) && (
-            <section className="flex flex-wrap items-center gap-4 rounded-2xl border border-gray-200 bg-white p-6 shadow-sm">
-              {canPayRequest(request) && (
-                <PayNowButton requestId={request.id} label="Pay final amount" />
+            <SectionCard title="Recycling result" description="Outcome recorded after collection and processing.">
+              {items.some((i) => i.processingStatus === "PROCESSED") ? (
+                <div className="space-y-3">
+                  {items.filter((i) => i.processingStatus === "PROCESSED").map((item, idx) => (
+                    <div key={idx} className="rounded-xl border border-[var(--border)] bg-[var(--surface-muted)] p-4">
+                      <p className="font-medium text-[var(--foreground)]">{item.wasteCategory?.name ?? "Category"}</p>
+                      <div className="mt-3 grid gap-4 sm:grid-cols-3 text-sm">
+                        <div><p className="text-xs uppercase tracking-wide text-[var(--muted)]">Recyclable</p><p className="mt-1 font-medium">{typeof item.recyclableQuantity === "number" ? `${item.recyclableQuantity} ${item.unit}` : "—"}</p></div>
+                        <div><p className="text-xs uppercase tracking-wide text-[var(--muted)]">Non-recyclable</p><p className="mt-1 font-medium">{typeof item.nonRecyclableQuantity === "number" ? `${item.nonRecyclableQuantity} ${item.unit}` : "—"}</p></div>
+                        <div><p className="text-xs uppercase tracking-wide text-[var(--muted)]">Processed at</p><p className="mt-1 font-medium">{item.processedAt ? formatDate(item.processedAt) : "—"}</p></div>
+                      </div>
+                      {item.processingNotes && <p className="mt-3 text-sm text-[var(--muted)]">Notes: {item.processingNotes}</p>}
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="rounded-xl border border-dashed border-[var(--border)] bg-[var(--surface-muted)] px-5 py-8 text-center">
+                  <span className="mx-auto inline-flex h-10 w-10 items-center justify-center rounded-full bg-white text-[var(--primary)] shadow-sm"><Icons.recycle size={18} /></span>
+                  <p className="mt-3 text-sm font-medium text-[var(--foreground)]">No recycling result yet</p>
+                  <p className="mt-1 text-sm text-[var(--muted)]">Results will appear after the request is collected, paid, and processed.</p>
+                </div>
               )}
-
-              {canCancelRequest(request) && (
-                <CancelRequestButton
-                  requestId={request.id}
-                  onCancelled={() => void refetch()}
-                />
-              )}
-            </section>
-          )}
-        </div>
-      )}
+            </SectionCard>
+          </div>
+        );
+      })()}
     </DashboardShell>
   );
 }

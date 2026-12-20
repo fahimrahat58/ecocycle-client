@@ -1,0 +1,289 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { authClient } from "@/lib/auth-client";
+import { Icons } from "@/components/ui/icons";
+import { listMyNotifications, markAllNotificationsRead, markNotificationRead, notificationTargetHref, type AppNotification } from "@/lib/notification-api";
+import type { ApiRequestOptions } from "@/lib/api";
+import { ApiRequestError, apiRequest } from "@/lib/api";
+
+export type NavItem = { href: string; label: string; icon: keyof typeof Icons; badge?: number };
+
+type Role = "CUSTOMER" | "OPERATOR" | "ADMIN";
+
+export function DashboardFrame({
+  role,
+  title,
+  description,
+  actions,
+  navItems,
+  children,
+}: {
+  role: Role;
+  title: string;
+  description?: string;
+  actions?: ReactNode;
+  navItems: NavItem[];
+  children: ReactNode;
+}) {
+  const router = useRouter();
+  const pathname = usePathname();
+  const { data: session, isPending } = authClient.useSession();
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(false);
+  const [notifOpen, setNotifOpen] = useState(false);
+  const [notifications, setNotifications] = useState<AppNotification[]>([]);
+  const [unreadCount, setUnreadCount] = useState(0);
+  const [notifLoading, setNotifLoading] = useState(false);
+  const profileRef = useRef<HTMLDivElement>(null);
+  const notifRef = useRef<HTMLDivElement>(null);
+
+  const allowed = !isPending && session?.user?.role === role;
+
+  useEffect(() => {
+    if (!isPending && !allowed) router.replace(role === "CUSTOMER" ? "/login" : "/login");
+  }, [allowed, isPending, role, router]);
+
+  useEffect(() => { setMobileOpen(false); setProfileOpen(false); setNotifOpen(false); }, [pathname]);
+  useEffect(() => {
+    function onDoc(e: MouseEvent) {
+      const t = e.target as Node;
+      if (profileRef.current && !profileRef.current.contains(t)) setProfileOpen(false);
+      if (notifRef.current && !notifRef.current.contains(t)) setNotifOpen(false);
+    }
+    document.addEventListener("mousedown", onDoc);
+    return () => document.removeEventListener("mousedown", onDoc);
+  }, []);
+
+  const call = useMemo(() => async <T,>(endpoint: string, options: ApiRequestOptions = {}): Promise<T> => {
+    const tokenResult = await authClient.token();
+    if (tokenResult.error || !tokenResult.data?.token) {
+      router.replace("/login");
+      throw new ApiRequestError(401, "Your session has expired. Please log in again.");
+    }
+    try {
+      return await apiRequest<T>(endpoint, { ...options, token: tokenResult.data.token });
+    } catch (error) {
+      if (error instanceof ApiRequestError && error.status === 401) {
+        await authClient.signOut().catch(() => undefined);
+        router.replace("/login");
+      }
+      throw error;
+    }
+  }, [router]);
+
+  const refreshNotifications = async (openPanel = false) => {
+    if (!allowed) return;
+    try {
+      if (openPanel) setNotifLoading(true);
+      const data = await listMyNotifications(call, { page: 1, limit: 6, unreadOnly: "false" });
+      setNotifications(data.notifications ?? []);
+      setUnreadCount(data.unreadCount ?? 0);
+    } catch {
+      // best-effort
+    } finally {
+      if (openPanel) setNotifLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!allowed) return;
+    void refreshNotifications();
+    const id = window.setInterval(() => { void refreshNotifications(); }, 60000);
+    return () => window.clearInterval(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [allowed, pathname]);
+
+  if (isPending || !session || !allowed) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-[var(--background)]">
+        <div className="eco-card flex items-center gap-3 px-6 py-4 text-sm text-[var(--muted)]">
+          <span className="h-4 w-4 animate-spin rounded-full border-2 border-[var(--border)] border-t-[var(--primary)]" />
+          Loading dashboard...
+        </div>
+      </div>
+    );
+  }
+
+  const isActive = (href: string) => {
+    const roots: Record<Role, string> = { CUSTOMER: "/dashboard", OPERATOR: "/operator/dashboard", ADMIN: "/admin/dashboard" };
+    if (href === roots[role]) return pathname === href;
+    return pathname === href || pathname.startsWith(`${href}/`);
+  };
+  const initials = (session.user.name || session.user.email || "U").trim().slice(0, 1).toUpperCase();
+  const roleLabel = role === "CUSTOMER" ? "Customer" : role === "OPERATOR" ? "Operator" : "Admin";
+  const profileHref = role === "CUSTOMER" ? "/dashboard/profile" : role === "OPERATOR" ? "/operator/dashboard" : "/admin/dashboard";
+
+  async function handleLogout() {
+    await authClient.signOut();
+    router.replace("/login");
+    router.refresh();
+  }
+
+  async function handleMarkRead(id: string) {
+    try { await markNotificationRead(call, id); await refreshNotifications(true); } catch { /* ignore */ }
+  }
+  async function handleMarkAllRead() {
+    try { await markAllNotificationsRead(call); await refreshNotifications(true); } catch { /* ignore */ }
+  }
+
+  const NavLinks = ({ mobile = false }: { mobile?: boolean }) => (
+    <nav aria-label={`${roleLabel} navigation`} className="flex flex-1 flex-col gap-1">
+      {navItems.map((item) => {
+        const Icon = Icons[item.icon];
+        const active = isActive(item.href);
+        return (
+          <Link key={item.href} href={item.href} aria-current={active ? "page" : undefined}
+            onClick={() => mobile && setMobileOpen(false)}
+            className={`group flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium ${active ? "bg-[var(--primary-soft)] text-[var(--primary)]" : "text-[var(--muted)] hover:bg-[var(--surface-muted)] hover:text-[var(--foreground)]"}`}>
+            <span className={`inline-flex h-8 w-8 items-center justify-center rounded-lg ${active ? "bg-white text-[var(--primary)] shadow-sm" : "bg-transparent text-current"}`}><Icon size={18} /></span>
+            <span className="flex-1">{item.label}</span>
+            {typeof item.badge === "number" && item.badge > 0 && (
+              <span className="inline-flex min-w-5 items-center justify-center rounded-full bg-[var(--primary)] px-1.5 py-0.5 text-[10px] font-semibold text-white">{item.badge > 99 ? "99+" : item.badge}</span>
+            )}
+          </Link>
+        );
+      })}
+    </nav>
+  );
+
+  const sidebar = (
+    <div className="flex h-full flex-col">
+      <div className="flex h-[72px] items-center gap-2.5 border-b border-[var(--border)] px-5">
+        <Link href="/" className="flex items-center gap-2.5">
+          <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[var(--primary)] text-white"><Icons.leaf size={18} /></span>
+          <div>
+            <p className="text-base font-bold tracking-tight text-[var(--foreground)]">EcoCycle</p>
+            <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[var(--muted)]">{roleLabel} portal</p>
+          </div>
+        </Link>
+      </div>
+      <div className="flex-1 overflow-y-auto px-3 py-4">
+        <NavLinks />
+      </div>
+      <div className="border-t border-[var(--border)] p-4">
+        <div className="flex items-center gap-3 rounded-xl bg-[var(--surface-muted)] p-3">
+          <span className="flex h-9 w-9 items-center justify-center rounded-full bg-[var(--primary-soft)] text-xs font-bold text-[var(--primary)]">{initials}</span>
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-sm font-semibold text-[var(--foreground)]">{session.user.name || "User"}</p>
+            <p className="truncate text-xs text-[var(--muted)]">{roleLabel}</p>
+          </div>
+        </div>
+        <button type="button" onClick={handleLogout} className="mt-3 flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-sm font-medium text-red-700 hover:bg-red-50">
+          <Icons.logout size={17} /> Sign out
+        </button>
+      </div>
+    </div>
+  );
+
+  return (
+    <div className="min-h-screen bg-[var(--background)]">
+      <aside className="fixed inset-y-0 left-0 z-30 hidden w-[280px] border-r border-[var(--border)] bg-white lg:block">{sidebar}</aside>
+
+      {mobileOpen && (
+        <div className="fixed inset-0 z-50 lg:hidden">
+          <button type="button" aria-label="Close navigation" className="absolute inset-0 bg-[#183126]/30" onClick={() => setMobileOpen(false)} />
+          <aside className="absolute inset-y-0 left-0 w-[min(86vw,320px)] border-r border-[var(--border)] bg-white shadow-xl">
+            <button type="button" aria-label="Close menu" onClick={() => setMobileOpen(false)} className="absolute right-3 top-4 inline-flex h-9 w-9 items-center justify-center rounded-lg border border-[var(--border)] text-gray-600 hover:bg-[var(--surface-muted)]"><Icons.close size={18} /></button>
+            {sidebar}
+          </aside>
+        </div>
+      )}
+
+      <div className="lg:pl-[280px]">
+        <header className="sticky top-0 z-20 border-b border-[var(--border)]/80 bg-white/92 backdrop-blur-md">
+          <div className="flex min-h-[72px] items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
+            <div className="flex items-center gap-3">
+              <button type="button" className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-[var(--border)] text-[var(--foreground)] hover:bg-[var(--surface-muted)] lg:hidden" aria-label="Open menu" onClick={() => setMobileOpen(true)}><Icons.menu /></button>
+              <div className="hidden sm:block">
+                <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[var(--muted)]">{roleLabel} dashboard</p>
+                <p className="text-sm font-medium text-[var(--foreground)]">{session.user.name || session.user.email}</p>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2 sm:gap-3">
+              <div className="relative" ref={notifRef}>
+                <button type="button" aria-label="Open notifications" aria-haspopup="menu" aria-expanded={notifOpen}
+                  onClick={() => { const next = !notifOpen; setNotifOpen(next); setProfileOpen(false); if (next) void refreshNotifications(true); }}
+                  className="relative inline-flex h-10 w-10 items-center justify-center rounded-lg border border-[var(--border)] bg-white text-[var(--muted)] hover:bg-[var(--surface-muted)] hover:text-[var(--foreground)]">
+                  <Icons.bell size={19} />
+                  {unreadCount > 0 && <span className="absolute -right-1 -top-1 inline-flex min-w-5 items-center justify-center rounded-full bg-[var(--primary)] px-1 py-0.5 text-[10px] font-semibold text-white ring-2 ring-white">{unreadCount > 99 ? "99+" : unreadCount}</span>}
+                </button>
+                {notifOpen && (
+                  <div role="menu" className="absolute right-0 mt-2 w-[min(92vw,380px)] rounded-2xl border border-[var(--border)] bg-white shadow-xl">
+                    <div className="flex items-center justify-between gap-3 border-b border-[var(--border)] px-4 py-3">
+                      <div>
+                        <p className="text-sm font-semibold text-[var(--foreground)]">Notifications</p>
+                        <p className="text-xs text-[var(--muted)]">{unreadCount} unread</p>
+                      </div>
+                      {unreadCount > 0 && <button type="button" onClick={() => void handleMarkAllRead()} className="text-xs font-semibold text-[var(--primary)] hover:underline">Mark all read</button>}
+                    </div>
+                    <div className="max-h-[360px] overflow-y-auto p-2">
+                      {notifLoading ? <p className="px-3 py-6 text-center text-sm text-[var(--muted)]">Loading notifications...</p>
+                        : notifications.length === 0 ? <p className="px-3 py-6 text-center text-sm text-[var(--muted)]">No notifications yet.</p>
+                        : notifications.map((n) => {
+                          const href = notificationTargetHref(role, n);
+                          const inner = (
+                            <div className={`rounded-xl px-3 py-3 ${n.isRead ? "hover:bg-[var(--surface-muted)]" : "bg-[#f3f9f6] hover:bg-[#edf6f1]"}`}>
+                              <div className="flex items-start justify-between gap-3">
+                                <p className={`text-sm ${n.isRead ? "font-medium text-gray-800" : "font-semibold text-[var(--foreground)]"}`}>{n.title}</p>
+                                {!n.isRead && <span className="mt-1 h-2 w-2 shrink-0 rounded-full bg-[var(--primary)]" />}
+                              </div>
+                              <p className="mt-1 line-clamp-2 text-xs leading-5 text-[var(--muted)]">{n.message}</p>
+                              <div className="mt-2 flex items-center justify-between gap-3">
+                                <span className="text-[11px] text-gray-400">{new Date(n.createdAt).toLocaleDateString()}</span>
+                                {!n.isRead && <button type="button" onClick={(e) => { e.preventDefault(); e.stopPropagation(); void handleMarkRead(n.id); }} className="text-[11px] font-semibold text-[var(--primary)] hover:underline">Mark read</button>}
+                              </div>
+                            </div>
+                          );
+                          return href ? <Link key={n.id} href={href} onClick={() => setNotifOpen(false)} className="block">{inner}</Link> : <div key={n.id}>{inner}</div>;
+                        })}
+                    </div>
+                    <div className="border-t border-[var(--border)] p-2">
+                      <Link href={role === "CUSTOMER" ? "/dashboard/notifications" : role === "OPERATOR" ? "/operator/dashboard/notifications" : "/admin/dashboard/notifications"} onClick={() => setNotifOpen(false)} className="block rounded-lg px-3 py-2 text-center text-sm font-semibold text-[var(--primary)] hover:bg-[var(--surface-muted)]">View all notifications</Link>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              <div className="relative" ref={profileRef}>
+                <button type="button" onClick={() => { setProfileOpen((v) => !v); setNotifOpen(false); }} aria-haspopup="menu" aria-expanded={profileOpen}
+                  className="flex items-center gap-2 rounded-lg border border-[var(--border)] bg-white py-1.5 pl-1.5 pr-2.5 hover:bg-[var(--surface-muted)]">
+                  <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[var(--primary-soft)] text-xs font-bold text-[var(--primary)]">{initials}</span>
+                  <span className="hidden max-w-[120px] truncate text-sm font-medium text-[var(--foreground)] md:block">{session.user.name || "Account"}</span>
+                </button>
+                {profileOpen && (
+                  <div role="menu" className="absolute right-0 mt-2 w-56 rounded-xl border border-[var(--border)] bg-white p-1.5 shadow-lg">
+                    <div className="mb-1 border-b border-[var(--border)] px-3 py-2.5">
+                      <p className="truncate text-sm font-semibold text-[var(--foreground)]">{session.user.name || "User"}</p>
+                      <p className="truncate text-xs text-[var(--muted)]">{session.user.email}</p>
+                    </div>
+                    <Link role="menuitem" href={profileHref} onClick={() => setProfileOpen(false)} className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm text-gray-700 hover:bg-[var(--surface-muted)]"><Icons.user size={16} />{role === "CUSTOMER" ? "Profile" : "Dashboard home"}</Link>
+                    <Link role="menuitem" href="/" onClick={() => setProfileOpen(false)} className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm text-gray-700 hover:bg-[var(--surface-muted)]"><Icons.home size={16} />Public website</Link>
+                    <button type="button" role="menuitem" onClick={handleLogout} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm text-red-700 hover:bg-red-50"><Icons.logout size={16} />Logout</button>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        </header>
+
+        <main className="px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
+          <div className="mx-auto max-w-7xl">
+            <div className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[var(--primary)]">{roleLabel} workspace</p>
+                <h1 className="mt-2 text-2xl font-bold tracking-tight text-[var(--foreground)] sm:text-3xl">{title}</h1>
+                {description && <p className="mt-2 max-w-3xl text-sm leading-6 text-[var(--muted)]">{description}</p>}
+              </div>
+              {actions && <div className="flex flex-wrap gap-3">{actions}</div>}
+            </div>
+            {children}
+          </div>
+        </main>
+      </div>
+    </div>
+  );
+}

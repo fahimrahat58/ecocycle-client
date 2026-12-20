@@ -1,10 +1,11 @@
-﻿"use client";
+"use client";
 
-import { useEffect } from "react";
 import type { ReactNode } from "react";
-import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
-import { authClient } from "@/lib/auth-client";
+import { usePathname } from "next/navigation";
+import { useAdminApi } from "@/hooks/use-admin-api";
+import { DashboardFrame } from "@/components/layout/dashboard-frame";
+import { listMyNotifications } from "@/lib/notification-api";
+import { useEffect, useState } from "react";
 
 interface AdminShellProps {
   title: string;
@@ -13,108 +14,41 @@ interface AdminShellProps {
   children: ReactNode;
 }
 
-const NAV_ITEMS = [
-  { href: "/admin/dashboard", label: "Overview" },
-  { href: "/admin/dashboard/categories", label: "Categories" },
-  { href: "/admin/dashboard/service-areas", label: "Service Areas" },
-  { href: "/admin/dashboard/operators", label: "Operators" },
-  { href: "/admin/dashboard/requests", label: "Requests" },
-  { href: "/admin/dashboard/payments", label: "Payments" },
-  { href: "/admin/dashboard/notifications", label: "Notifications" },
-] as const;
-
-export default function AdminShell({
-  title,
-  description,
-  actions,
-  children,
-}: AdminShellProps) {
-  const router = useRouter();
+export default function AdminShell({ title, description, actions, children }: AdminShellProps) {
+  const { call, isAdmin } = useAdminApi();
   const pathname = usePathname();
-  const { data: session, isPending } = authClient.useSession();
-  const isAdmin = session?.user?.role === "ADMIN";
+  const [unread, setUnread] = useState(0);
 
   useEffect(() => {
-    if (!isPending && !isAdmin) {
-      router.replace("/login");
+    let active = true;
+    async function load() {
+      if (!isAdmin) return;
+      try {
+        const data = await listMyNotifications(call, { page: 1, limit: 1, unreadOnly: "true" });
+        if (active) setUnread(data.unreadCount ?? 0);
+      } catch { /* ignore */ }
     }
-  }, [isAdmin, isPending, router]);
-
-  const handleLogout = async () => {
-    await authClient.signOut();
-    router.replace("/login");
-    router.refresh();
-  };
-
-  if (isPending || !session || !isAdmin) {
-    return (
-      <div className="flex min-h-screen items-center justify-center bg-gray-50">
-        <p className="text-gray-600" role="status">
-          Loading dashboard...
-        </p>
-      </div>
-    );
-  }
-
-  const isActive = (href: string) =>
-    href === "/admin/dashboard"
-      ? pathname === "/admin/dashboard"
-      : pathname === href || pathname.startsWith(`${href}/`);
+    void load();
+    return () => { active = false; };
+  }, [call, isAdmin, pathname]);
 
   return (
-    <div className="min-h-screen bg-gray-50">
-      <header className="border-b bg-white">
-        <div className="mx-auto flex max-w-7xl flex-col gap-4 px-5 py-4 lg:flex-row lg:items-center lg:justify-between">
-          <Link href="/admin/dashboard" className="text-2xl font-bold text-green-700">
-            EcoCycle
-          </Link>
-          <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:gap-5">
-            <nav aria-label="Admin dashboard" className="flex flex-wrap gap-2">
-              {NAV_ITEMS.map((item) => (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  aria-current={isActive(item.href) ? "page" : undefined}
-                  className={`rounded-lg px-3 py-2 text-sm font-medium ${
-                    isActive(item.href)
-                      ? "bg-green-50 text-green-700"
-                      : "text-gray-600 hover:bg-gray-100"
-                  }`}
-                >
-                  {item.label}
-                </Link>
-              ))}
-            </nav>
-            <div className="flex items-center gap-4">
-              <div className="hidden text-right md:block">
-                <p className="font-semibold text-gray-800">
-                  {session.user.name || session.user.email}
-                </p>
-                <p className="text-xs text-gray-500">Admin</p>
-              </div>
-              <button
-                type="button"
-                onClick={handleLogout}
-                className="rounded-lg bg-red-50 px-4 py-2 text-sm font-semibold text-red-600 hover:bg-red-100"
-              >
-                Logout
-              </button>
-            </div>
-          </div>
-        </div>
-      </header>
-      <main className="mx-auto max-w-7xl px-5 py-10">
-        <div className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-          <div>
-            <p className="text-sm font-medium text-green-700">ADMIN DASHBOARD</p>
-            <h1 className="mt-2 text-3xl font-bold text-gray-900">{title}</h1>
-            {description && <p className="mt-2 text-gray-500">{description}</p>}
-          </div>
-          {actions && <div className="flex flex-wrap gap-3">{actions}</div>}
-        </div>
-        {children}
-      </main>
-    </div>
+    <DashboardFrame
+      role="ADMIN"
+      title={title}
+      description={description}
+      actions={actions}
+      navItems={[
+        { href: "/admin/dashboard", label: "Overview", icon: "chart" },
+        { href: "/admin/dashboard/requests", label: "Collection Requests", icon: "list" },
+        { href: "/admin/dashboard/categories", label: "Waste Categories", icon: "recycle" },
+        { href: "/admin/dashboard/operators", label: "Operators", icon: "truck" },
+        { href: "/admin/dashboard/service-areas", label: "Service Areas", icon: "mapPin" },
+        { href: "/admin/dashboard/payments", label: "Payments", icon: "wallet" },
+        { href: "/admin/dashboard/notifications", label: "Notifications", icon: "bell", badge: unread },
+      ]}
+    >
+      {children}
+    </DashboardFrame>
   );
 }
-
