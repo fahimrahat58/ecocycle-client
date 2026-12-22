@@ -388,7 +388,8 @@ function AdminRequestsPageContent() {
   useEffect(() => {
     if (!requestedRequestId || !isAdmin) return;
     if (selectedId === requestedRequestId) return;
-    void openDetail(requestedRequestId);
+    const t = window.setTimeout(() => { void openDetail(requestedRequestId); }, 0);
+    return () => window.clearTimeout(t);
   }, [isAdmin, openDetail, requestedRequestId, selectedId]);
 
   const onSearch = (e: React.FormEvent) => {
