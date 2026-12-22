@@ -447,7 +447,7 @@ function AdminRequestsPageContent() {
     ? detail.collectionStatus === "PENDING" || detail.collectionStatus === "ASSIGNED" || detail.collectionStatus === "APPROVED"
     : false;
   const showAssign = detail?.collectionStatus === "PENDING" || detail?.collectionStatus === "APPROVED";
-  const showReassign = detail?.collectionStatus === "ASSIGNED";
+  const showReassign = detail?.collectionStatus === "ASSIGNED" || detail?.collectionStatus === "IN_PROGRESS";
   const canRecordWeights = detail
     ? detail.collectionStatus === "IN_PROGRESS" ||
       detail.collectionStatus === "COLLECTED"
