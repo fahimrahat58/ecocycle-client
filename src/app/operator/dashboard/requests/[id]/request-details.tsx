@@ -8,6 +8,8 @@ import { useOperatorApi } from "@/hooks/use-operator-api";
 import { useCustomerResource } from "@/hooks/use-customer-resource";
 import { getApiMessage } from "@/lib/api";
 import {
+  calculateOperatorAssignmentFee,
+  completeOperatorAssignment,
   getOperatorAssignment,
   processOperatorRequestItems,
   recordOperatorCollectedWeights,
@@ -163,6 +165,8 @@ export default function OperatorRequestDetails({ requestId }: RequestDetailsProp
   const [scheduling, setScheduling] = useState(false);
   const [recordingWeights, setRecordingWeights] = useState(false);
   const [processingItems, setProcessingItems] = useState(false);
+  const [calculatingFee, setCalculatingFee] = useState(false);
+  const [completing, setCompleting] = useState(false);
   const [uploadingProof, setUploadingProof] = useState(false);
 
   const [scheduleDate, setScheduleDate] = useState("");
@@ -210,7 +214,7 @@ export default function OperatorRequestDetails({ requestId }: RequestDetailsProp
       ? processingDraftState.drafts
       : buildProcessingDrafts(request);
 
-  const busy = updating || scheduling || recordingWeights || processingItems || uploadingProof;
+  const busy = updating || scheduling || recordingWeights || processingItems || calculatingFee || completing || uploadingProof;
   const items = request?.items ?? [];
 
   const canSchedule = request
@@ -234,6 +238,15 @@ export default function OperatorRequestDetails({ requestId }: RequestDetailsProp
 
   const isPaid = request?.paymentStatus === "PAID";
   const paymentDue = amountDue > 0 && !isPaid;
+  const feeRecorded =
+    typeof request?.finalAmount === "number" ||
+    typeof request?.feeCalculation?.totalAmount === "number";
+  const canCalculateFee =
+    !!request &&
+    request.collectionStatus === "COLLECTED" &&
+    !feeRecorded &&
+    request.paymentStatus !== "PAID" &&
+    request.paymentStatus !== "PENDING";
   const canProcess =
     !!request &&
     isPaid &&
@@ -503,6 +516,41 @@ export default function OperatorRequestDetails({ requestId }: RequestDetailsProp
     }
   };
 
+  const handleCalculateFee = async () => {
+    if (!request || busy) return;
+    setCalculatingFee(true);
+    setActionError("");
+    setActionSuccess("");
+    try {
+      await calculateOperatorAssignmentFee(call, requestId);
+      await refetch();
+      setActionSuccess("Final fee confirmed. The customer has been notified to pay.");
+    } catch (caught) {
+      setActionError(getApiMessage(caught));
+      try { await refetch(); } catch { /* keep original error */ }
+    } finally {
+      setCalculatingFee(false);
+    }
+  };
+
+  const handleComplete = async () => {
+    if (!request || busy) return;
+    if (!window.confirm("Mark this request as completed? All categories must already be processed.")) return;
+    setCompleting(true);
+    setActionError("");
+    setActionSuccess("");
+    try {
+      await completeOperatorAssignment(call, requestId);
+      await refetch();
+      setActionSuccess("Collection request completed.");
+    } catch (caught) {
+      setActionError(getApiMessage(caught));
+      try { await refetch(); } catch { /* keep original error */ }
+    } finally {
+      setCompleting(false);
+    }
+  };
+
   const action = request ? getActionConfig(request.collectionStatus) : null;
 
   return (
@@ -511,7 +559,7 @@ export default function OperatorRequestDetails({ requestId }: RequestDetailsProp
       description="Review pickup details and complete the operator workflow for this assigned request."
       actions={
         <Link
-          href="/operator/dashboard/requests"
+          href="/operator/requests"
           className="rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-semibold text-gray-700 hover:bg-[var(--surface-muted)]"
         >
           Back to assignments
@@ -590,9 +638,22 @@ export default function OperatorRequestDetails({ requestId }: RequestDetailsProp
                 Payment is verified. Record recycling/processing results below for each collected category.
               </p>
             )}
-            {allProcessed && (
+            {allProcessed && request.collectionStatus !== "COMPLETED" && (
+              <div className="mt-6 flex flex-col gap-3 rounded-xl bg-emerald-50 px-4 py-3 text-sm text-emerald-800 sm:flex-row sm:items-center sm:justify-between">
+                <p>All categories have been processed. You can mark this request as completed.</p>
+                <button
+                  type="button"
+                  onClick={() => void handleComplete()}
+                  disabled={busy}
+                  className="self-start rounded-lg bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  {completing ? "Completing..." : "Mark completed"}
+                </button>
+              </div>
+            )}
+            {request.collectionStatus === "COMPLETED" && (
               <p className="mt-6 rounded-xl bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
-                All categories have been processed. Admin can complete the request when backend rules permit.
+                This collection request is completed.
               </p>
             )}
           </section>
@@ -894,10 +955,24 @@ export default function OperatorRequestDetails({ requestId }: RequestDetailsProp
               </div>
             </div>
 
+            {canCalculateFee && (
+              <div className="mt-4 flex flex-col gap-3 rounded-xl bg-orange-50 px-4 py-3 text-sm text-orange-800 sm:flex-row sm:items-center sm:justify-between">
+                <p>Confirm the final fee from recorded weights and saved unit prices. You cannot enter an arbitrary amount.</p>
+                <button
+                  type="button"
+                  onClick={() => void handleCalculateFee()}
+                  disabled={busy}
+                  className="self-start rounded-lg bg-orange-700 px-4 py-2 text-sm font-semibold text-white hover:bg-orange-800 disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  {calculatingFee ? "Calculating..." : "Confirm final fee"}
+                </button>
+              </div>
+            )}
+
             {request.feeCalculation && (
               <>
                 <p className="mt-4 text-sm text-[var(--muted)]">
-                  Final fee is calculated by admin from actual collected weights and saved category pricing.
+                  Final fee was calculated on the backend from actual collected weights and saved unit prices.
                 </p>
                 <div className="mt-4 overflow-x-auto">
                   <table className="min-w-full text-sm">
@@ -1060,8 +1135,9 @@ export default function OperatorRequestDetails({ requestId }: RequestDetailsProp
               <li>Confirm pickup schedule for assigned requests.</li>
               <li>Record actual collected weights and optional proof.</li>
               <li>Start/mark collection status as work progresses.</li>
-              <li>After admin sets the final fee and the customer pays, record recycling results.</li>
-              <li>Admins control pricing, payment verification, and final completion.</li>
+              <li>Confirm the backend-calculated final fee; the customer is notified to pay.</li>
+              <li>After payment is verified, record recycling results for each category.</li>
+              <li>When all categories are processed, mark the request as completed.</li>
             </ul>
           </section>
         </div>

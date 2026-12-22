@@ -60,7 +60,7 @@ export const notificationTargetHref = (role: "CUSTOMER" | "OPERATOR" | "ADMIN", 
     return `/dashboard/requests/${encodeURIComponent(n.relatedRequest)}`;
   }
   if (role === "CUSTOMER") return `/dashboard/requests/${encodeURIComponent(n.relatedRequest)}`;
-  if (role === "OPERATOR") return `/operator/dashboard/requests/${encodeURIComponent(n.relatedRequest)}`;
-  if (role === "ADMIN") return `/admin/dashboard/requests`; // admin request detail is inline; keep safe.
+  if (role === "OPERATOR") return `/operator/requests/${encodeURIComponent(n.relatedRequest)}`;
+  if (role === "ADMIN") return `/admin/dashboard/requests?requestId=${encodeURIComponent(n.relatedRequest)}`;
   return null;
 };

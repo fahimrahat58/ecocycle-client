@@ -46,6 +46,8 @@ interface ListAssignmentsParams {
   page: number;
   limit: number;
   status?: CollectionStatus;
+  search?: string;
+  sort?: "newest" | "oldest";
 }
 
 const buildQuery = (params: Record<string, string | number | undefined>) => {
@@ -69,6 +71,8 @@ export const listOperatorAssignments = async (
     page: params.page,
     limit: params.limit,
     status: params.status,
+    search: params.search,
+    sort: params.sort,
   });
 
   const response = await call<ApiEnvelope<OperatorAssignmentListData>>(
@@ -167,6 +171,8 @@ export interface OperatorAnalyticsCategory {
 export interface OperatorAnalytics {
   summary: {
     totalAssignments: number;
+    newAssignments: number;
+    scheduledAssignments: number;
     completedAssignments: number;
     collectedAssignments: number;
     inProgressAssignments: number;
@@ -195,6 +201,28 @@ export const scheduleOperatorAssignment = async (
   const response = await call<ApiEnvelope<OperatorAssignment>>(
     `/operator/collection-requests/${encodeURIComponent(requestId)}/schedule`,
     { method: "POST", body: JSON.stringify(input) },
+  );
+  return response.data;
+};
+
+export const calculateOperatorAssignmentFee = async (
+  call: OperatorApiCall,
+  requestId: string,
+): Promise<OperatorAssignment> => {
+  const response = await call<ApiEnvelope<OperatorAssignment>>(
+    `/operator/collection-requests/${encodeURIComponent(requestId)}/calculate-fee`,
+    { method: "POST", body: JSON.stringify({}) },
+  );
+  return response.data;
+};
+
+export const completeOperatorAssignment = async (
+  call: OperatorApiCall,
+  requestId: string,
+): Promise<OperatorAssignment> => {
+  const response = await call<ApiEnvelope<OperatorAssignment>>(
+    `/operator/collection-requests/${encodeURIComponent(requestId)}/complete`,
+    { method: "POST", body: JSON.stringify({}) },
   );
   return response.data;
 };

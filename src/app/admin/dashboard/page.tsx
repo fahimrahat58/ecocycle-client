@@ -12,6 +12,8 @@ import { StatCard, SectionCard, MiniEmpty, TableWrap, Th, Td, PrimaryLink } from
 import { Icons } from "@/components/ui/icons";
 import { SimpleBarChart, SimpleDonutChart, ChartLegend, CHART_COLORS } from "@/components/charts/simple-charts";
 
+const formatKg = (value: number) => `${value.toLocaleString(undefined, { maximumFractionDigits: 2 })} kg`;
+
 export default function AdminDashboardPage() {
   const { call, session, isAdmin } = useAdminApi();
   const userId = session?.user?.id ?? "anonymous";
@@ -22,7 +24,16 @@ export default function AdminDashboardPage() {
 
   const statusData = useMemo(() => (analytics?.statusBreakdown ?? []).filter((s) => s.count > 0).map((s) => ({ name: formatCollectionStatus(s.status), value: s.count })), [analytics]);
   const monthlyData = useMemo(() => (analytics?.monthlyRequests ?? []).map((m) => ({ month: m.month, requests: m.count })), [analytics]);
+  const monthlyRevenueData = useMemo(() => (analytics?.monthlyRevenue ?? []).map((m) => ({ month: m.month, revenue: m.amount })), [analytics]);
   const categoryData = useMemo(() => (analytics?.categoryBreakdown ?? []).slice(0, 6).map((c) => ({ name: c.categoryName, count: c.requestCount })), [analytics]);
+  const recycledData = useMemo(() => {
+    const recycled = analytics?.summary.totalRecycledWaste ?? 0;
+    const nonRecyclable = analytics?.summary.totalNonRecyclableWaste ?? 0;
+    return [
+      { name: "Recycled", value: recycled },
+      { name: "Non-recyclable", value: nonRecyclable },
+    ].filter((item) => item.value > 0);
+  }, [analytics]);
   const paymentLabel = (status: string) => status === 'SUCCEEDED' ? 'Succeeded' : status === 'PENDING' ? 'Pending' : status === 'FAILED' ? 'Failed' : status === 'CANCELLED' ? 'Cancelled' : status;
   const paymentData = useMemo(() => (analytics?.paymentBreakdown ?? []).filter((p) => p.count > 0).map((p) => ({ name: paymentLabel(p.status), value: p.count, amount: p.amount })), [analytics]);
 
@@ -32,10 +43,15 @@ export default function AdminDashboardPage() {
       {state.status === "error" && <div className="mb-6"><ErrorState message={state.error ?? "Unable to load analytics."} onRetry={() => void refetch()} /></div>}
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard label="Total requests" value={analytics?.summary.totalRequests ?? "ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â"} icon={<Icons.list size={20} />} tone="green" />
-        <StatCard label="Completed" value={analytics?.summary.completedRequests ?? "ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â"} icon={<Icons.checkCircle size={20} />} tone="blue" />
-        <StatCard label="Total revenue" value={analytics ? formatAmount(analytics.summary.totalRevenue) : "ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â"} icon={<Icons.wallet size={20} />} tone="slate" detail={analytics ? `${analytics.summary.paidRequests} paid requests` : undefined} />
-        <StatCard label="Active categories" value={analytics?.summary.activeCategories ?? "ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â"} icon={<Icons.tag size={20} />} tone="amber" detail={analytics ? `${analytics.summary.totalOperators} operators` : undefined} />
+        <StatCard label="Total customers" value={analytics?.summary.totalCustomers ?? "—"} icon={<Icons.users size={20} />} tone="green" />
+        <StatCard label="Total operators" value={analytics?.summary.totalOperators ?? "—"} icon={<Icons.users size={20} />} tone="blue" />
+        <StatCard label="Total requests" value={analytics?.summary.totalRequests ?? "—"} icon={<Icons.list size={20} />} tone="slate" />
+        <StatCard label="Pending requests" value={analytics?.summary.pendingRequests ?? "—"} icon={<Icons.clock size={20} />} tone="amber" />
+        <StatCard label="Scheduled pickups" value={analytics?.summary.scheduledRequests ?? "—"} icon={<Icons.calendar size={20} />} tone="green" />
+        <StatCard label="Completed requests" value={analytics?.summary.completedRequests ?? "—"} icon={<Icons.checkCircle size={20} />} tone="blue" />
+        <StatCard label="Total waste collected" value={analytics ? formatKg(analytics.summary.totalWasteCollected) : "—"} icon={<Icons.recycle size={20} />} tone="slate" />
+        <StatCard label="Total recycled waste" value={analytics ? formatKg(analytics.summary.totalRecycledWaste) : "—"} icon={<Icons.leaf size={20} />} tone="green" detail={analytics ? `${formatKg(analytics.summary.totalNonRecyclableWaste)} non-recyclable` : undefined} />
+        <StatCard label="Total revenue" value={analytics ? formatAmount(analytics.summary.totalRevenue) : "—"} icon={<Icons.wallet size={20} />} tone="amber" detail={analytics ? `${analytics.summary.paidRequests} paid requests` : undefined} />
       </div>
 
       <div className="mt-6 grid gap-6 xl:grid-cols-2">
@@ -50,6 +66,21 @@ export default function AdminDashboardPage() {
 
         <SectionCard title="Monthly requests" description="Request volume over recent months.">
           {monthlyData.length > 0 ? <SimpleBarChart data={monthlyData} xKey="month" yKey="requests" color="#1f7a55" /> : <MiniEmpty title="No monthly data yet" description="Monthly request trends will appear here." />}
+        </SectionCard>
+      </div>
+
+      <div className="mt-6 grid gap-6 xl:grid-cols-2">
+        <SectionCard title="Monthly revenue" description="Verified successful payment revenue over recent months.">
+          {monthlyRevenueData.some((d) => d.revenue > 0) ? <SimpleBarChart data={monthlyRevenueData} xKey="month" yKey="revenue" color="#d7a84a" /> : <MiniEmpty title="No revenue data yet" description="Monthly revenue appears after successful payments are recorded." />}
+        </SectionCard>
+
+        <SectionCard title="Recycled vs non-recycled waste" description="Processed waste totals from actual collection records.">
+          {recycledData.length > 0 ? (
+            <div className="grid gap-4 md:grid-cols-[1fr_auto] md:items-center">
+              <SimpleDonutChart data={recycledData} nameKey="name" valueKey="value" />
+              <ChartLegend items={recycledData.map((d, i) => ({ label: `${d.name} (${formatKg(d.value)})`, color: CHART_COLORS[i % CHART_COLORS.length] }))} />
+            </div>
+          ) : <MiniEmpty title="No recycling data yet" description="Recycled and non-recyclable totals appear after operators process collected waste." />}
         </SectionCard>
       </div>
 

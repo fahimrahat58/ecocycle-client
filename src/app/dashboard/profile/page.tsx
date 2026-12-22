@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
+import { useCallback, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import DashboardShell from "@/components/customer/dashboard-shell";
 import { ErrorState, LoadingState } from "@/components/customer/feedback";
 import { useCustomerApi } from "@/hooks/use-customer-api";
@@ -9,16 +9,18 @@ import { getApiMessage } from "@/lib/api";
 import {
   getCustomerProfile,
   updateCustomerProfile,
+  type CustomerApiCall,
   type CustomerProfile,
 } from "@/lib/customer-api";
 import { formatDate } from "@/lib/request-display";
 import {
   uploadFile,
-  UPLOAD_ACCEPTED_TYPES,
   UPLOAD_MAX_BYTES,
 } from "@/lib/upload-api";
 
 const PROFILE_IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"] as const;
+const INPUT_CLASSES =
+  "w-full rounded-xl border border-gray-300 bg-white px-4 py-3 text-sm text-gray-900 outline-none focus:border-[var(--primary)] focus:ring-4 focus:ring-[var(--ring)]";
 
 function Field({ label, value }: { label: string; value: React.ReactNode }) {
   return (
@@ -45,33 +47,28 @@ const readFileAsBase64 = (file: File): Promise<string> =>
     reader.readAsDataURL(file);
   });
 
-export default function CustomerProfilePage() {
-  const { call, session, isCustomer } = useCustomerApi();
-  const userId = session?.user?.id ?? "anonymous";
+// Form state is initialized directly from the loaded profile. The parent keys this
+// component by the profile's updatedAt so a successful save remounts it with fresh values.
+function ProfileEditor({
+  profile,
+  onSaved,
+  call,
+}: {
+  profile: CustomerProfile;
+  onSaved: () => void;
+  call: CustomerApiCall;
+}) {
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const loadProfile = useCallback(async (): Promise<CustomerProfile> => getCustomerProfile(call), [call]);
-  const { state, refetch } = useCustomerResource<CustomerProfile>(`customer-profile:${userId}`, loadProfile, isCustomer);
-  const profile = state.status === "success" ? state.data : null;
-
-  const [name, setName] = useState("");
-  const [phoneNumber, setPhoneNumber] = useState("");
-  const [image, setImage] = useState<string | null>(null);
+  const [name, setName] = useState(profile.name);
+  const [phoneNumber, setPhoneNumber] = useState(profile.phoneNumber ?? "");
+  const [image, setImage] = useState<string | null>(profile.image ?? null);
   const [imageFile, setImageFile] = useState<File | null>(null);
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState("");
   const [formSuccess, setFormSuccess] = useState("");
 
-  useEffect(() => {
-    if (profile) {
-      setName(profile.name);
-      setPhoneNumber(profile.phoneNumber ?? "");
-      setImage(profile.image ?? null);
-    }
-  }, [profile]);
-
   const handleImageChange = (event: ChangeEvent<HTMLInputElement>) => {
-    const selected = event.target.files?.[0] ?? null;
-    setImageFile(selected);
+    setImageFile(event.target.files?.[0] ?? null);
     setFormError("");
     setFormSuccess("");
   };
@@ -81,7 +78,6 @@ export default function CustomerProfilePage() {
     setFormError("");
     setFormSuccess("");
 
-    if (!profile) return;
     if (name.trim().length < 2) {
       setFormError("Name must be at least 2 characters.");
       return;
@@ -123,7 +119,7 @@ export default function CustomerProfilePage() {
       setImageFile(null);
       if (fileInputRef.current) fileInputRef.current.value = "";
       setFormSuccess("Profile updated successfully.");
-      await refetch();
+      onSaved();
     } catch (caught) {
       setFormError(getApiMessage(caught));
     } finally {
@@ -132,73 +128,89 @@ export default function CustomerProfilePage() {
   };
 
   return (
+    <div className="grid gap-6 lg:grid-cols-[0.9fr_1.1fr]">
+      <section className="eco-card p-6">
+        <div className="flex items-center gap-4">
+          {image ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={image} alt="Profile" className="h-16 w-16 rounded-2xl object-cover" />
+          ) : (
+            <span className="flex h-16 w-16 items-center justify-center rounded-2xl bg-[var(--primary-soft)] text-xl font-bold text-[var(--primary)]">
+              {(profile.name || profile.email || "U").trim().slice(0, 1).toUpperCase()}
+            </span>
+          )}
+          <div>
+            <h2 className="text-xl font-semibold text-[var(--foreground)]">{profile.name}</h2>
+            <p className="mt-1 text-sm text-[var(--muted)]">{profile.email}</p>
+            <span className="mt-2 inline-flex rounded-full bg-[var(--primary-soft)] px-2.5 py-1 text-xs font-semibold text-[var(--primary)]">{profile.role}</span>
+          </div>
+        </div>
+        <div className="mt-6 rounded-xl border border-[var(--border)] bg-[#f8fbf9] p-4 text-sm leading-6 text-[var(--muted)]">
+          Email and role are managed by your authenticated account and cannot be changed here.
+        </div>
+      </section>
+
+      <section className="eco-card p-6">
+        <h2 className="text-lg font-semibold text-[var(--foreground)]">Edit profile</h2>
+        <p className="mt-1 text-sm text-[var(--muted)]">Only your name, phone number, and profile image can be updated.</p>
+
+        <form onSubmit={handleSubmit} className="mt-6 space-y-4" noValidate>
+          <div>
+            <label htmlFor="profile-name" className="mb-1 block text-sm font-medium text-gray-700">Full name</label>
+            <input id="profile-name" value={name} onChange={(e) => setName(e.target.value)} className={INPUT_CLASSES} />
+          </div>
+          <div>
+            <label htmlFor="profile-phone" className="mb-1 block text-sm font-medium text-gray-700">Phone number</label>
+            <input id="profile-phone" value={phoneNumber} onChange={(e) => setPhoneNumber(e.target.value)} className={INPUT_CLASSES} />
+          </div>
+          <div>
+            <label htmlFor="profile-image" className="mb-1 block text-sm font-medium text-gray-700">Profile image</label>
+            <input id="profile-image" ref={fileInputRef} type="file" accept={PROFILE_IMAGE_TYPES.join(",")} onChange={handleImageChange} className={INPUT_CLASSES} />
+            <p className="mt-1 text-xs text-[var(--muted)]">JPEG, PNG, or WebP up to 5 MiB. Uploaded through the existing Cloudinary-backed uploads API.</p>
+          </div>
+          {formError && <p role="alert" className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{formError}</p>}
+          {formSuccess && <p role="status" className="rounded-lg border border-green-200 bg-green-50 px-3 py-2 text-sm text-green-700">{formSuccess}</p>}
+          <div className="flex gap-3">
+            <button type="submit" disabled={saving} className="rounded-lg bg-[var(--primary)] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[var(--primary-hover)] disabled:cursor-not-allowed disabled:opacity-60">
+              {saving ? "Saving..." : "Save changes"}
+            </button>
+            {image && (
+              <button type="button" onClick={() => { setImage(null); setImageFile(null); }} className="rounded-lg border border-[var(--border)] bg-white px-4 py-2.5 text-sm font-semibold text-gray-700 hover:bg-[var(--surface-muted)]">
+                Remove image
+              </button>
+            )}
+          </div>
+        </form>
+
+        <div className="mt-6 grid gap-4 border-t border-[var(--border)] pt-6 sm:grid-cols-2">
+          <Field label="Email address" value={profile.email} />
+          <Field label="Account status" value={profile.isActive ? "Active" : "Inactive"} />
+          <Field label="Member since" value={formatDate(profile.createdAt)} />
+          <Field label="Last updated" value={formatDate(profile.updatedAt)} />
+        </div>
+      </section>
+    </div>
+  );
+}
+
+export default function CustomerProfilePage() {
+  const { call, session, isCustomer } = useCustomerApi();
+  const userId = session?.user?.id ?? "anonymous";
+  const loadProfile = useCallback(async (): Promise<CustomerProfile> => getCustomerProfile(call), [call]);
+  const { state, refetch } = useCustomerResource<CustomerProfile>(`customer-profile:${userId}`, loadProfile, isCustomer);
+
+  return (
     <DashboardShell title="My profile" description="Update your contact details and profile image.">
       {state.status === "loading" && <LoadingState label="Loading profile..." />}
       {state.status === "error" && <ErrorState message={state.error ?? "Something went wrong."} onRetry={() => void refetch()} />}
 
-      {state.status === "success" && profile && (
-        <div className="grid gap-6 lg:grid-cols-[0.9fr_1.1fr]">
-          <section className="eco-card p-6">
-            <div className="flex items-center gap-4">
-              {image ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img src={image} alt="Profile" className="h-16 w-16 rounded-2xl object-cover" />
-              ) : (
-                <span className="flex h-16 w-16 items-center justify-center rounded-2xl bg-[var(--primary-soft)] text-xl font-bold text-[var(--primary)]">
-                  {(profile.name || profile.email || "U").trim().slice(0, 1).toUpperCase()}
-                </span>
-              )}
-              <div>
-                <h2 className="text-xl font-semibold text-[var(--foreground)]">{profile.name}</h2>
-                <p className="mt-1 text-sm text-[var(--muted)]">{profile.email}</p>
-                <span className="mt-2 inline-flex rounded-full bg-[var(--primary-soft)] px-2.5 py-1 text-xs font-semibold text-[var(--primary)]">{profile.role}</span>
-              </div>
-            </div>
-            <div className="mt-6 rounded-xl border border-[var(--border)] bg-[#f8fbf9] p-4 text-sm leading-6 text-[var(--muted)]">
-              Email and role are managed by your authenticated account and cannot be changed here.
-            </div>
-          </section>
-
-          <section className="eco-card p-6">
-            <h2 className="text-lg font-semibold text-[var(--foreground)]">Edit profile</h2>
-            <p className="mt-1 text-sm text-[var(--muted)]">Only your name, phone number, and profile image can be updated.</p>
-
-            <form onSubmit={handleSubmit} className="mt-6 space-y-4" noValidate>
-              <div>
-                <label htmlFor="profile-name" className="mb-1 block text-sm font-medium text-gray-700">Full name</label>
-                <input id="profile-name" value={name} onChange={(e) => setName(e.target.value)}
-                  className="w-full rounded-xl border border-gray-300 bg-white px-4 py-3 text-sm text-gray-900 outline-none focus:border-[var(--primary)] focus:ring-4 focus:ring-[var(--ring)]" />
-              </div>
-              <div>
-                <label htmlFor="profile-phone" className="mb-1 block text-sm font-medium text-gray-700">Phone number</label>
-                <input id="profile-phone" value={phoneNumber} onChange={(e) => setPhoneNumber(e.target.value)}
-                  className="w-full rounded-xl border border-gray-300 bg-white px-4 py-3 text-sm text-gray-900 outline-none focus:border-[var(--primary)] focus:ring-4 focus:ring-[var(--ring)]" />
-              </div>
-              <div>
-                <label htmlFor="profile-image" className="mb-1 block text-sm font-medium text-gray-700">Profile image</label>
-                <input id="profile-image" ref={fileInputRef} type="file" accept={PROFILE_IMAGE_TYPES.join(",")} onChange={handleImageChange}
-                  className="w-full rounded-xl border border-gray-300 bg-white px-4 py-3 text-sm text-gray-900 outline-none focus:border-[var(--primary)] focus:ring-4 focus:ring-[var(--ring)]" />
-                <p className="mt-1 text-xs text-[var(--muted)]">JPEG, PNG, or WebP up to 5 MiB. Uploaded through the existing Cloudinary-backed uploads API.</p>
-              </div>
-              {formError && <p role="alert" className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{formError}</p>}
-              {formSuccess && <p role="status" className="rounded-lg border border-green-200 bg-green-50 px-3 py-2 text-sm text-green-700">{formSuccess}</p>}
-              <div className="flex gap-3">
-                <button type="submit" disabled={saving}
-                  className="rounded-lg bg-[var(--primary)] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[var(--primary-hover)] disabled:cursor-not-allowed disabled:opacity-60">
-                  {saving ? "Saving..." : "Save changes"}
-                </button>
-                {image && <button type="button" onClick={() => { setImage(null); setImageFile(null); }} className="rounded-lg border border-[var(--border)] bg-white px-4 py-2.5 text-sm font-semibold text-gray-700 hover:bg-[var(--surface-muted)]">Remove image</button>}
-              </div>
-            </form>
-
-            <div className="mt-6 grid gap-4 border-t border-[var(--border)] pt-6 sm:grid-cols-2">
-              <Field label="Email address" value={profile.email} />
-              <Field label="Account status" value={profile.isActive ? "Active" : "Inactive"} />
-              <Field label="Member since" value={formatDate(profile.createdAt)} />
-              <Field label="Last updated" value={formatDate(profile.updatedAt)} />
-            </div>
-          </section>
-        </div>
+      {state.status === "success" && state.data && (
+        <ProfileEditor
+          key={`${state.data.id}:${state.data.updatedAt}`}
+          profile={state.data}
+          onSaved={() => void refetch()}
+          call={call}
+        />
       )}
     </DashboardShell>
   );

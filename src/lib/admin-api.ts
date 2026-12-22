@@ -97,6 +97,7 @@ export interface AdminCategorySummary {
 export interface AdminServiceAreaSummary {
   id: string;
   name: string;
+  cityOrDistrict?: string;
   description?: string;
   isActive: boolean;
 }
@@ -374,6 +375,17 @@ export const setAdminOperatorActive = async (call: AdminApiCall, id: string, isA
   return response.data;
 };
 
+export const deleteAdminOperator = async (
+  call: AdminApiCall,
+  id: string,
+): Promise<{ action: "deleted" | "deactivated"; operatorId: string; referenceCount: number }> => {
+  const response = await call<ApiEnvelope<{ action: "deleted" | "deactivated"; operatorId: string; referenceCount: number }>>(
+    `/admin/operators/${encodeURIComponent(id)}`,
+    { method: "DELETE" },
+  );
+  return response.data;
+};
+
 export const listAdminOperatorAssignments = async (
   call: AdminApiCall,
   operatorId: string,
@@ -563,6 +575,7 @@ export const rejectAdminCollectionRequest = async (
 export interface AdminServiceArea {
   id: string;
   name: string;
+  cityOrDistrict?: string;
   description?: string;
   isActive: boolean;
   createdAt: string;
@@ -576,6 +589,7 @@ export interface ServiceAreaListData {
 
 export interface ServiceAreaPayload {
   name: string;
+  cityOrDistrict?: string;
   description?: string;
   isActive?: boolean;
 }
@@ -678,16 +692,23 @@ export interface AdminAnalyticsPayment {
 
 export interface AdminAnalytics {
   summary: {
+    totalCustomers: number;
     totalRequests: number;
+    pendingRequests: number;
+    scheduledRequests: number;
     completedRequests: number;
     collectedRequests: number;
     paidRequests: number;
+    totalWasteCollected: number;
+    totalRecycledWaste: number;
+    totalNonRecyclableWaste: number;
     totalRevenue: number;
     totalOperators: number;
     activeCategories: number;
   };
   statusBreakdown: StatusCount[];
   monthlyRequests: MonthlyCount[];
+  monthlyRevenue: Array<{ month: string; amount: number }>;
   categoryBreakdown: AdminAnalyticsCategory[];
   paymentBreakdown: AdminAnalyticsPayment[];
 }

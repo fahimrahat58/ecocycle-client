@@ -8,6 +8,7 @@ import { FieldError } from "@/components/customer/feedback";
 import { useAdminApi } from "@/hooks/use-admin-api";
 import { createAdminCategory, type CategoryPayload } from "@/lib/admin-api";
 import { getApiFieldErrors, getApiMessage } from "@/lib/api";
+import { uploadFile } from "@/lib/upload-api";
 
 const FIELDS = ["name", "slug", "description", "acceptedWaste", "imageUrl", "pricePerUnit", "isActive"] as const;
 type Field = (typeof FIELDS)[number];
@@ -42,6 +43,22 @@ export default function NewCategoryPage() {
   const [errors, setErrors] = useState<Partial<Record<Field, string>>>({});
   const [submitError, setSubmitError] = useState("");
   const [saving, setSaving] = useState(false);
+  const [uploading, setUploading] = useState(false);
+
+  const handleImageUpload = async (file: File | null) => {
+    if (!file) return;
+    setErrors((e) => ({ ...e, imageUrl: undefined }));
+    setSubmitError("");
+    setUploading(true);
+    try {
+      const uploaded = await uploadFile(call, file);
+      setValues((v) => ({ ...v, imageUrl: uploaded.secureUrl }));
+    } catch (err) {
+      setErrors((e) => ({ ...e, imageUrl: getApiMessage(err) }));
+    } finally {
+      setUploading(false);
+    }
+  };
 
   const onChange = (field: keyof typeof values, value: string | boolean) => {
     setValues((v) => ({ ...v, [field]: value }));
@@ -110,9 +127,20 @@ export default function NewCategoryPage() {
             <FieldError id="acceptedWaste-error" message={errors.acceptedWaste} />
           </div>
           <div>
-            <label htmlFor="imageUrl" className="mb-1 block text-sm font-medium text-gray-700">Image URL</label>
-            <input id="imageUrl" value={values.imageUrl} onChange={(e) => onChange("imageUrl", e.target.value)} maxLength={500} required placeholder="https://..."
-              className="w-full rounded-lg border border-gray-300 px-4 py-2.5 text-sm outline-none focus:border-[var(--primary)] focus:ring-4 focus:ring-[var(--ring)]" />
+            <label htmlFor="imageUrl" className="mb-1 block text-sm font-medium text-gray-700">Category image (required)</label>
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-start">
+              <input id="imageUrl" value={values.imageUrl} onChange={(e) => onChange("imageUrl", e.target.value)} maxLength={500} required placeholder="https://..."
+                className="w-full rounded-lg border border-gray-300 px-4 py-2.5 text-sm outline-none focus:border-[var(--primary)] focus:ring-4 focus:ring-[var(--ring)]" />
+              <label className="inline-flex cursor-pointer items-center justify-center rounded-lg border border-gray-300 bg-white px-4 py-2.5 text-sm font-semibold text-gray-700 hover:bg-[var(--surface-muted)]">
+                {uploading ? "Uploading..." : "Upload image"}
+                <input type="file" accept="image/jpeg,image/png,image/webp" className="hidden" disabled={uploading}
+                  onChange={(e) => { const file = e.target.files?.[0] ?? null; void handleImageUpload(file); e.currentTarget.value = ""; }} />
+              </label>
+            </div>
+            <p className="mt-1 text-xs text-[var(--muted)]">Upload a JPG/PNG/WebP image (max 5 MB) or paste a valid image URL.</p>
+            {values.imageUrl && /^https?:\/\//i.test(values.imageUrl) && (
+              <img src={values.imageUrl} alt="Category preview" className="mt-3 h-24 w-24 rounded-xl border border-[var(--border)] object-cover" />
+            )}
             <FieldError id="imageUrl-error" message={errors.imageUrl} />
           </div>
           <div>

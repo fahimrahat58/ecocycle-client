@@ -9,6 +9,7 @@ import { useAdminApi } from "@/hooks/use-admin-api";
 import { useCustomerResource } from "@/hooks/use-customer-resource";
 import { getAdminCategory, updateAdminCategory, setAdminCategoryStatus, deleteAdminCategory, type AdminCategory } from "@/lib/admin-api";
 import { getApiFieldErrors, getApiMessage } from "@/lib/api";
+import { uploadFile } from "@/lib/upload-api";
 import { formatDate } from "@/lib/request-display";
 
 const FIELDS = ["name", "slug", "description", "acceptedWaste", "imageUrl", "pricePerUnit", "isActive"] as const;
@@ -34,6 +35,22 @@ function CategoryEditor({ category, onChanged }: { category: AdminCategory; onCh
   const [busy, setBusy] = useState<"save" | "toggle" | "delete" | null>(null);
   const [actionError, setActionError] = useState("");
   const [actionSuccess, setActionSuccess] = useState("");
+  const [uploading, setUploading] = useState(false);
+
+  const handleImageUpload = async (file: File | null) => {
+    if (!file) return;
+    setErrors((e) => ({ ...e, imageUrl: undefined }));
+    setActionError("");
+    setUploading(true);
+    try {
+      const uploaded = await uploadFile(call, file);
+      setValues((v) => ({ ...v, imageUrl: uploaded.secureUrl }));
+    } catch (err) {
+      setErrors((e) => ({ ...e, imageUrl: getApiMessage(err) }));
+    } finally {
+      setUploading(false);
+    }
+  };
 
   const onChange = (field: keyof typeof values, value: string | boolean) => {
     setValues((v) => ({ ...v, [field]: value }));
@@ -171,8 +188,16 @@ function CategoryEditor({ category, onChanged }: { category: AdminCategory; onCh
             <FieldError id="acceptedWaste-error" message={errors.acceptedWaste} />
           </div>
           <div>
-            <label htmlFor="imageUrl" className="mb-1 block text-sm font-medium text-gray-700">Image URL</label>
-            <input id="imageUrl" value={values.imageUrl} onChange={(e) => onChange("imageUrl", e.target.value)} maxLength={500} required className="w-full rounded-lg border border-gray-300 px-4 py-2.5 text-sm outline-none focus:border-green-600 focus:ring-2 focus:ring-green-100" />
+            <label htmlFor="imageUrl" className="mb-1 block text-sm font-medium text-gray-700">Category image (required)</label>
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-start">
+              <input id="imageUrl" value={values.imageUrl} onChange={(e) => onChange("imageUrl", e.target.value)} maxLength={500} required className="w-full rounded-lg border border-gray-300 px-4 py-2.5 text-sm outline-none focus:border-green-600 focus:ring-2 focus:ring-green-100" />
+              <label className="inline-flex cursor-pointer items-center justify-center rounded-lg border border-gray-300 bg-white px-4 py-2.5 text-sm font-semibold text-gray-700 hover:bg-[var(--surface-muted)]">
+                {uploading ? "Uploading..." : "Upload image"}
+                <input type="file" accept="image/jpeg,image/png,image/webp" className="hidden" disabled={uploading}
+                  onChange={(e) => { const file = e.target.files?.[0] ?? null; void handleImageUpload(file); e.currentTarget.value = ""; }} />
+              </label>
+            </div>
+            <p className="mt-1 text-xs text-[var(--muted)]">Upload a JPG/PNG/WebP image (max 5 MB) or keep/paste a valid image URL.</p>
             <FieldError id="imageUrl-error" message={errors.imageUrl} />
           </div>
           <div>
@@ -188,7 +213,7 @@ function CategoryEditor({ category, onChanged }: { category: AdminCategory; onCh
         </div>
 
         <div className="mt-6 flex flex-wrap gap-3">
-          <button type="submit" disabled={busy !== null} className="rounded-lg bg-green-700 px-5 py-2.5 text-sm font-semibold text-white hover:bg-green-800 disabled:cursor-not-allowed disabled:opacity-60">{busy === "save" ? "Saving..." : "Save changes"}</button>
+          <button type="submit" disabled={busy !== null || uploading} className="rounded-lg bg-green-700 px-5 py-2.5 text-sm font-semibold text-white hover:bg-green-800 disabled:cursor-not-allowed disabled:opacity-60">{busy === "save" ? "Saving..." : "Save changes"}</button>
           <button type="button" disabled={busy !== null} onClick={() => void onToggle()} className="rounded-lg border border-gray-300 bg-white px-5 py-2.5 text-sm font-semibold text-gray-700 hover:bg-[var(--surface-muted)] disabled:cursor-not-allowed disabled:opacity-60">{busy === "toggle" ? "Updating..." : (category.isActive ? "Deactivate" : "Activate")}</button>
           <button type="button" disabled={busy !== null} onClick={() => void onDelete()} className="rounded-lg bg-red-50 px-5 py-2.5 text-sm font-semibold text-red-700 hover:bg-red-100 disabled:cursor-not-allowed disabled:opacity-60">{busy === "delete" ? "Deleting..." : "Delete"}</button>
         </div>

@@ -40,7 +40,8 @@ export default function OperatorShell({ title, description, actions, children }:
       actions={actions}
       navItems={[
         { href: "/operator/dashboard", label: "Overview", icon: "home" },
-        { href: "/operator/dashboard/requests", label: "Assigned Requests", icon: "truck" },
+        { href: "/operator/requests", label: "Assigned Requests", icon: "truck" },
+        { href: "/operator/recycling", label: "Recycling", icon: "recycle" },
         { href: "/operator/dashboard/notifications", label: "Notifications", icon: "bell", badge: unread },
       ]}
     >

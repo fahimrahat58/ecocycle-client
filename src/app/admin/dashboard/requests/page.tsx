@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { Suspense, useCallback, useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import AdminShell from "@/components/admin/admin-shell";
 import { EmptyState, ErrorState, LoadingState, StatusBadge } from "@/components/customer/feedback";
 import { useAdminApi } from "@/hooks/use-admin-api";
@@ -280,8 +281,10 @@ function FeeSnapshot({ fee }: { fee: AdminFeeCalculation | null | undefined }) {
   );
 }
 
-export default function AdminRequestsPage() {
+function AdminRequestsPageContent() {
   const { call, session, isAdmin } = useAdminApi();
+  const searchParams = useSearchParams();
+  const requestedRequestId = searchParams.get("requestId");
   const [page, setPage] = useState(1);
   const [searchInput, setSearchInput] = useState("");
   const [search, setSearch] = useState("");
@@ -375,13 +378,18 @@ export default function AdminRequestsPage() {
     }
   }, [call, operators, operatorsError]);
 
-  const openDetail = (id: string) => {
+  const openDetail = useCallback(async (id: string) => {
     setSelectedId(id);
     setActionError("");
     setActionSuccess("");
-    void loadDetail(id);
-    void ensureOperators();
-  };
+    await Promise.all([loadDetail(id), ensureOperators()]);
+  }, [ensureOperators, loadDetail]);
+
+  useEffect(() => {
+    if (!requestedRequestId || !isAdmin) return;
+    if (selectedId === requestedRequestId) return;
+    void openDetail(requestedRequestId);
+  }, [isAdmin, openDetail, requestedRequestId, selectedId]);
 
   const onSearch = (e: React.FormEvent) => {
     e.preventDefault();
@@ -1231,5 +1239,13 @@ export default function AdminRequestsPage() {
         </aside>
       </div>
     </AdminShell>
+  );
+}
+
+export default function AdminRequestsPage() {
+  return (
+    <Suspense fallback={<AdminShell title="Collection requests" description="Review, filter, and inspect collection requests across the platform."><LoadingState label="Loading requests..." /></AdminShell>}>
+      <AdminRequestsPageContent />
+    </Suspense>
   );
 }

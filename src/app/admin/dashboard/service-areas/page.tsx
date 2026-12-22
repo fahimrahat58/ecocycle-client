@@ -18,7 +18,7 @@ import {
 
 type StatusFilter = "all" | "active" | "inactive";
 
-const emptyForm = { name: "", description: "", isActive: true };
+const emptyForm = { name: "", cityOrDistrict: "", description: "", isActive: true };
 
 export default function AdminServiceAreasPage() {
   const { call, session, isAdmin } = useAdminApi();
@@ -58,7 +58,12 @@ export default function AdminServiceAreasPage() {
 
   const startEdit = (area: AdminServiceArea) => {
     setEditingId(area.id);
-    setForm({ name: area.name, description: area.description ?? "", isActive: area.isActive });
+    setForm({
+      name: area.name,
+      cityOrDistrict: area.cityOrDistrict ?? "",
+      description: area.description ?? "",
+      isActive: area.isActive,
+    });
     setMessage("");
     setError("");
   };
@@ -75,7 +80,12 @@ export default function AdminServiceAreasPage() {
     setError("");
     setMessage("");
     try {
-      const payload = { name: form.name.trim(), description: form.description.trim() || undefined, isActive: form.isActive };
+      const payload = {
+        name: form.name.trim(),
+        cityOrDistrict: form.cityOrDistrict.trim() || undefined,
+        description: form.description.trim() || undefined,
+        isActive: form.isActive,
+      };
       if (editingId) {
         await updateAdminServiceArea(call, editingId, payload);
         setMessage("Service area updated.");
@@ -141,6 +151,11 @@ export default function AdminServiceAreasPage() {
                 className="w-full rounded-lg border border-gray-300 px-4 py-2.5 text-sm outline-none focus:border-[var(--primary)] focus:ring-4 focus:ring-[var(--ring)]" />
             </div>
             <div>
+              <label htmlFor="sa-city" className="mb-1 block text-sm font-medium text-gray-700">City or district (optional)</label>
+              <input id="sa-city" value={form.cityOrDistrict} onChange={(e) => setForm((p) => ({ ...p, cityOrDistrict: e.target.value }))} maxLength={100}
+                className="w-full rounded-lg border border-gray-300 px-4 py-2.5 text-sm outline-none focus:border-[var(--primary)] focus:ring-4 focus:ring-[var(--ring)]" />
+            </div>
+            <div>
               <label htmlFor="sa-desc" className="mb-1 block text-sm font-medium text-gray-700">Description (optional)</label>
               <textarea id="sa-desc" value={form.description} onChange={(e) => setForm((p) => ({ ...p, description: e.target.value }))} maxLength={500} rows={3}
                 className="w-full rounded-lg border border-gray-300 px-4 py-2.5 text-sm outline-none focus:border-[var(--primary)] focus:ring-4 focus:ring-[var(--ring)]" />
@@ -191,6 +206,7 @@ export default function AdminServiceAreasPage() {
                 <thead className="bg-[var(--surface-muted)] text-left text-[var(--muted)]">
                   <tr>
                     <th className="px-4 py-3 font-semibold">Name</th>
+                    <th className="px-4 py-3 font-semibold">City/District</th>
                     <th className="px-4 py-3 font-semibold">Status</th>
                     <th className="px-4 py-3 font-semibold">Description</th>
                     <th className="px-4 py-3 font-semibold">Actions</th>
@@ -200,6 +216,7 @@ export default function AdminServiceAreasPage() {
                   {data.serviceAreas.map((area) => (
                     <tr key={area.id}>
                       <td className="px-4 py-3 font-medium text-[var(--foreground)]">{area.name}</td>
+                      <td className="px-4 py-3 text-gray-700">{area.cityOrDistrict || "-"}</td>
                       <td className="px-4 py-3"><StatusBadge label={area.isActive ? "Active" : "Inactive"} tone={area.isActive ? "bg-[#e7f3ec] text-[#1f7a55]" : "bg-gray-100 text-[var(--muted)]"} /></td>
                       <td className="px-4 py-3 text-[var(--muted)]">{area.description || "-"}</td>
                       <td className="px-4 py-3">
