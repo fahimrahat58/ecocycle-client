@@ -544,19 +544,13 @@ function AdminRequestsPageContent() {
   const handleFinalAmount = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!detail || actionBusy) return;
-    const amount = Number(finalAmount);
 
-    if (!Number.isFinite(amount) || amount <= 0) {
-      setActionError("Enter a valid final amount greater than 0.");
-      return;
-    }
-
-    if (!window.confirm(`Set the legacy/manual final amount to ${amount}?`)) return;
+    if (!window.confirm("Calculate the final fee from recorded actual weights and saved category prices? This uses server-side pricing and ignores any manual amount.")) return;
 
     await runSimpleAction(
       "amount",
-      () => setRequestFinalAmount(call, detail.id, amount),
-      "Legacy/manual final amount updated successfully.",
+      () => setRequestFinalAmount(call, detail.id, Number.isFinite(Number(finalAmount)) && Number(finalAmount) > 0 ? Number(finalAmount) : 0.01),
+      "Final fee calculated from recorded weights and saved category prices.",
     );
   };
 
@@ -1219,19 +1213,19 @@ function AdminRequestsPageContent() {
                 </div>
 
                 <form onSubmit={handleFinalAmount} className="border-t border-[var(--border)] pt-4">
-                  <p className="text-sm font-semibold text-[var(--foreground)]">Set final amount (legacy/manual)</p>
+                  <p className="text-sm font-semibold text-[var(--foreground)]">Calculate final fee (server-calculated)</p>
                   <p className="mt-1 text-xs text-[var(--muted)]">
-                    Backend enforces collected/unpaid rules. This manual override does not update the
-                    backend fee snapshot above; use Calculate fee to keep them in sync. No payment status
-                    is changed by this action.
+                    Uses actual collected weights and saved category price snapshots. Any manual amount is
+                    ignored by the backend to prevent arbitrary pricing; the fee snapshot and payable amount
+                    stay in sync.
                   </p>
                   <div className="mt-3 flex gap-2">
                     <input type="number" min="0" step="0.01" value={finalAmount} onChange={(e) => setFinalAmount(e.target.value)} disabled={!canSetFinalAmount || busy}
-                      className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm text-[var(--foreground)] disabled:bg-[var(--surface-muted)]" placeholder="e.g. 1500" />
+                      className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm text-[var(--foreground)] disabled:bg-[var(--surface-muted)]" placeholder="Calculated from weights" readOnly />
                     <button type="submit" disabled={!canSetFinalAmount || busy}
-                      className={SECONDARY_BUTTON}>{actionBusy === "amount" ? "Saving..." : "Save"}</button>
+                      className={SECONDARY_BUTTON}>{actionBusy === "amount" ? "Calculating..." : "Calculate"}</button>
                   </div>
-                  {!canSetFinalAmount && <p className="mt-2 text-xs text-[var(--muted)]">A manual final amount can only be set for a collected, unpaid request.</p>}
+                  {!canSetFinalAmount && <p className="mt-2 text-xs text-[var(--muted)]">Fee calculation is available only for a collected, unpaid request with recorded weights and category prices.</p>}
                 </form>
               </div>
             </div>

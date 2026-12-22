@@ -43,8 +43,22 @@ function CategoryEditor({ category, onChanged }: { category: AdminCategory; onCh
     setActionError("");
     setUploading(true);
     try {
-      const uploaded = await uploadFile(call, file);
-      setValues((v) => ({ ...v, imageUrl: uploaded.secureUrl }));
+      const contentBase64 = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onerror = () => reject(new Error("Failed to read image file."));
+        reader.onload = () => {
+          const result = typeof reader.result === "string" ? reader.result : "";
+          const comma = result.indexOf(",");
+          resolve(comma >= 0 ? result.slice(comma + 1) : result);
+        };
+        reader.readAsDataURL(file);
+      });
+      const uploaded = await uploadFile(call, {
+        fileName: file.name,
+        mimeType: file.type,
+        contentBase64,
+      });
+      setValues((v) => ({ ...v, imageUrl: uploaded.url }));
     } catch (err) {
       setErrors((e) => ({ ...e, imageUrl: getApiMessage(err) }));
     } finally {
