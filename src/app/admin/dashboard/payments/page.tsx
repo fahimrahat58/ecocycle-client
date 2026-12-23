@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { useCallback, useState } from "react";
 import AdminShell from "@/components/admin/admin-shell";
@@ -155,7 +155,7 @@ export default function AdminPaymentsPage() {
         </div>
       </form>
 
-      {data && !loading && !error && <p className="mb-4 text-sm text-[var(--muted)]">{data.pagination.total} payment{data.pagination.total === 1 ? "" : "s"} Ã¢â‚¬Â¢ Page {data.pagination.page} of {data.pagination.totalPages}</p>}
+      {data && !loading && !error && <p className="mb-4 text-sm text-[var(--muted)]">{data.pagination.total} payment{data.pagination.total === 1 ? "" : "s"} · Page {data.pagination.page} of {data.pagination.totalPages}</p>}
 
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
         <div>

@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { useCallback, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import DashboardShell from "@/components/customer/dashboard-shell";
@@ -55,7 +55,7 @@ function ProfileEditor({
   call,
 }: {
   profile: CustomerProfile;
-  onSaved: () => void;
+  onSaved: (message: string) => void;
   call: CustomerApiCall;
 }) {
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -65,18 +65,15 @@ function ProfileEditor({
   const [imageFile, setImageFile] = useState<File | null>(null);
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState("");
-  const [formSuccess, setFormSuccess] = useState("");
 
   const handleImageChange = (event: ChangeEvent<HTMLInputElement>) => {
     setImageFile(event.target.files?.[0] ?? null);
     setFormError("");
-    setFormSuccess("");
   };
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setFormError("");
-    setFormSuccess("");
 
     if (name.trim().length < 2) {
       setFormError("Name must be at least 2 characters.");
@@ -118,8 +115,7 @@ function ProfileEditor({
       });
       setImageFile(null);
       if (fileInputRef.current) fileInputRef.current.value = "";
-      setFormSuccess("Profile updated successfully.");
-      onSaved();
+      onSaved("Profile updated successfully.");
     } catch (caught) {
       setFormError(getApiMessage(caught));
     } finally {
@@ -169,7 +165,6 @@ function ProfileEditor({
             <p className="mt-1 text-xs text-[var(--muted)]">JPEG, PNG, or WebP up to 5 MiB. Uploaded through the existing Cloudinary-backed uploads API.</p>
           </div>
           {formError && <p role="alert" className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{formError}</p>}
-          {formSuccess && <p role="status" className="rounded-lg border border-green-200 bg-green-50 px-3 py-2 text-sm text-green-700">{formSuccess}</p>}
           <div className="flex gap-3">
             <button type="submit" disabled={saving} className="rounded-lg bg-[var(--primary)] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[var(--primary-hover)] disabled:cursor-not-allowed disabled:opacity-60">
               {saving ? "Saving..." : "Save changes"}
@@ -197,10 +192,16 @@ export default function CustomerProfilePage() {
   const { call, session, isCustomer } = useCustomerApi();
   const userId = session?.user?.id ?? "anonymous";
   const loadProfile = useCallback(async (): Promise<CustomerProfile> => getCustomerProfile(call), [call]);
+  const [successMessage, setSuccessMessage] = useState("");
   const { state, refetch } = useCustomerResource<CustomerProfile>(`customer-profile:${userId}`, loadProfile, isCustomer);
 
   return (
     <DashboardShell title="My profile" description="Update your contact details and profile image.">
+      {successMessage && (
+        <p role="status" className="mb-4 rounded-lg border border-green-200 bg-green-50 px-3 py-2 text-sm text-green-700">
+          {successMessage}
+        </p>
+      )}
       {state.status === "loading" && <LoadingState label="Loading profile..." />}
       {state.status === "error" && <ErrorState message={state.error ?? "Something went wrong."} onRetry={() => void refetch()} />}
 
@@ -208,10 +209,18 @@ export default function CustomerProfilePage() {
         <ProfileEditor
           key={`${state.data.id}:${state.data.updatedAt}`}
           profile={state.data}
-          onSaved={() => void refetch()}
+          onSaved={(message) => {
+            setSuccessMessage(message);
+            void refetch();
+          }}
           call={call}
         />
       )}
     </DashboardShell>
   );
 }
+
+
+
+
+
