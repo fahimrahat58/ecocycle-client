@@ -19,7 +19,7 @@ function Detail({ label, value }: { label: string; value: React.ReactNode }) {
   return (
     <div>
       <p className="text-xs font-semibold uppercase tracking-wide text-[var(--muted)]">{label}</p>
-      <p className="mt-1.5 text-sm text-[var(--foreground)]">{value || "Ã¢â‚¬â€"}</p>
+      <p className="mt-1.5 text-sm text-[var(--foreground)]">{value || "-"}</p>
     </div>
   );
 }
@@ -79,7 +79,7 @@ export default function RequestDetails({ requestId }: RequestDetailsProps) {
             <div className="grid gap-6 lg:grid-cols-2">
               <SectionCard title="Pickup details" description="Where and when the collection was requested.">
                 <div className="grid gap-5 sm:grid-cols-2">
-                  <Detail label="Service area" value={request.serviceArea?.name ?? "Ã¢â‚¬â€"} />
+                  <Detail label="Service area" value={request.serviceArea?.name ?? "-"} />
                   <Detail label="Preferred schedule" value={`${formatDate(request.preferredPickupDate)}${request.preferredPickupTime ? `, ${request.preferredPickupTime}` : ""}`} />
                   <Detail label="Confirmed schedule" value={request.confirmedPickupDate ? `${formatDate(request.confirmedPickupDate)}${request.confirmedPickupTime ? `, ${request.confirmedPickupTime}` : ""}` : "Not confirmed yet"} />
                   <Detail label="Actual collection time" value={request.actualWasteRecordedAt ? formatDate(request.actualWasteRecordedAt) : "Not recorded"} />

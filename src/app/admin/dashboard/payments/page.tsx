@@ -189,10 +189,10 @@ export default function AdminPaymentsPage() {
                         </td>
                         <td className="px-4 py-3 align-top text-gray-700">
                           <p className="font-medium text-[var(--foreground)]">{p.customer?.name ?? "Unknown"}</p>
-                          <p className="text-xs text-[var(--muted)]">{p.customer?.email ?? "Ã¢â‚¬â€"}</p>
+                          <p className="text-xs text-[var(--muted)]">{p.customer?.email ?? "-"}</p>
                         </td>
                         <td className="px-4 py-3 align-top text-gray-700">
-                          <p className="font-mono text-xs text-[var(--muted)]">{p.collectionRequest?.id ?? "Ã¢â‚¬â€"}</p>
+                          <p className="font-mono text-xs text-[var(--muted)]">{p.collectionRequest?.id ?? "-"}</p>
                           <p className="mt-1 text-xs text-[var(--muted)]">{p.collectionRequest?.pickupAddress ?? "No request summary"}</p>
                         </td>
                         <td className="px-4 py-3 align-top text-gray-700">
@@ -204,7 +204,7 @@ export default function AdminPaymentsPage() {
                         <td className="px-4 py-3 align-top">
                           <div className="flex flex-col gap-2">
                             <StatusBadge label={PAYMENT_STATUS_LABELS[p.paymentStatus]} tone={PAYMENT_STATUS_TONES[p.paymentStatus]} />
-                            <p className="text-xs text-[var(--muted)]">Paid: {p.paidAt ? formatDate(p.paidAt) : "Ã¢â‚¬â€"}</p>
+                            <p className="text-xs text-[var(--muted)]">Paid: {p.paidAt ? formatDate(p.paidAt) : "-"}</p>
                           </div>
                         </td>
                       </tr>
@@ -242,7 +242,7 @@ export default function AdminPaymentsPage() {
               <p><span className="font-medium text-[var(--foreground)]">Customer:</span> {detail.customer?.name ?? "Unknown"} {detail.customer?.email ? `(${detail.customer.email})` : ""}</p>
               <p><span className="font-medium text-[var(--foreground)]">Amount:</span> {formatAmount(detail.amount)} {detail.currency}</p>
               <p><span className="font-medium text-[var(--foreground)]">Payment status:</span> {PAYMENT_STATUS_LABELS[detail.paymentStatus]}</p>
-              <p><span className="font-medium text-[var(--foreground)]">Paid at:</span> {detail.paidAt ? formatDate(detail.paidAt) : "Ã¢â‚¬â€"}</p>
+              <p><span className="font-medium text-[var(--foreground)]">Paid at:</span> {detail.paidAt ? formatDate(detail.paidAt) : "-"}</p>
               <p><span className="font-medium text-[var(--foreground)]">Created:</span> {formatDate(detail.createdAt)}</p>
               <p><span className="font-medium text-[var(--foreground)]">Updated:</span> {formatDate(detail.updatedAt)}</p>
               <div className="rounded-xl bg-[var(--surface-muted)] p-4">
@@ -250,8 +250,8 @@ export default function AdminPaymentsPage() {
                 {detail.collectionRequest ? (
                   <div className="mt-2 space-y-2">
                     <p><span className="font-medium text-[var(--foreground)]">Request ID:</span> <span className="font-mono text-xs">{detail.collectionRequest.id}</span></p>
-                    <p><span className="font-medium text-[var(--foreground)]">Pickup:</span> {detail.collectionRequest.pickupAddress ?? "Ã¢â‚¬â€"}</p>
-                    <p><span className="font-medium text-[var(--foreground)]">Preferred date:</span> {detail.collectionRequest.preferredPickupDate ? formatDate(detail.collectionRequest.preferredPickupDate) : "Ã¢â‚¬â€"}</p>
+                    <p><span className="font-medium text-[var(--foreground)]">Pickup:</span> {detail.collectionRequest.pickupAddress ?? "-"}</p>
+                    <p><span className="font-medium text-[var(--foreground)]">Preferred date:</span> {detail.collectionRequest.preferredPickupDate ? formatDate(detail.collectionRequest.preferredPickupDate) : "-"}</p>
                     <p><span className="font-medium text-[var(--foreground)]">Final amount:</span> {formatAmount(detail.collectionRequest.finalAmount)}</p>
                     <div className="flex flex-wrap gap-2 pt-1">
                       {detail.collectionRequest.collectionStatus && <StatusBadge label={formatCollectionStatus(detail.collectionRequest.collectionStatus)} tone={collectionStatusTone(detail.collectionRequest.collectionStatus)} />}

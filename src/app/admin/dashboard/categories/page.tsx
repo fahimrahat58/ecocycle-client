@@ -116,7 +116,7 @@ export default function AdminCategoriesPage() {
             <option value="inactive">Inactive</option>
           </select>
         </div>
-        {data && !loading && !error && <p className="text-sm text-[var(--muted)]">{data.pagination.total} categor{data.pagination.total === 1 ? "y" : "ies"} Ã‚Â· Page {data.pagination.page} of {data.pagination.totalPages}</p>}
+        {data && !loading && !error && <p className="text-sm text-[var(--muted)]">{data.pagination.total} categor{data.pagination.total === 1 ? "y" : "ies"} - Page {data.pagination.page} of {data.pagination.totalPages}</p>}
       </div>
 
       {actionSuccess && <div role="status" className="mb-4 rounded-2xl border border-green-200 bg-green-50 p-4 text-sm text-green-800">{actionSuccess}</div>}
@@ -142,7 +142,7 @@ export default function AdminCategoriesPage() {
                     <p className="mt-1 text-sm text-[var(--muted)]">Slug: <span className="font-mono">{cat.slug}</span></p>
                     <p className="mt-2 text-sm text-gray-700 line-clamp-2">{cat.description}</p>
                     <p className="mt-1 text-xs text-[var(--muted)]">Price per unit: {typeof cat.pricePerUnit === "number" ? cat.pricePerUnit : "Not set"}</p>
-                    <p className="mt-2 text-xs text-[var(--muted)]">Created {formatDate(cat.createdAt)} Ã‚Â· Updated {formatDate(cat.updatedAt)}</p>
+                    <p className="mt-2 text-xs text-[var(--muted)]">Created {formatDate(cat.createdAt)} - Updated {formatDate(cat.updatedAt)}</p>
                   </div>
                   <div className="flex flex-wrap gap-2">
                     <Link href={`/admin/dashboard/categories/${cat.id}`} className="rounded-lg border border-gray-300 px-4 py-2 text-sm font-semibold text-gray-700 hover:bg-[var(--surface-muted)]">View / Edit</Link>

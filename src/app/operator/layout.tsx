@@ -1,11 +1,36 @@
+import { Suspense } from "react";
 import { auth } from "@/lib/auth";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 
-export default async function OperatorLayout({ children }: { children: React.ReactNode }) {
+async function OperatorLayoutContent({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
   const session = await auth.api.getSession({ headers: await headers() });
   if (!session) redirect("/login");
-  const role = (session.user as { role?: string }).role;
-  if (role !== "OPERATOR") redirect(role === "ADMIN" ? "/admin/dashboard" : role === "CUSTOMER" ? "/dashboard" : "/access-denied");
+  const role = (session.user as { role?: string } | undefined)?.role;
+  if (role !== "OPERATOR") {
+    redirect(
+      role === "ADMIN"
+        ? "/admin/dashboard"
+        : role === "CUSTOMER"
+          ? "/dashboard"
+          : "/access-denied",
+    );
+  }
   return <>{children}</>;
+}
+
+export default function OperatorLayout({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
+  return (
+    <Suspense fallback={<div>Loading...</div>}>
+      <OperatorLayoutContent>{children}</OperatorLayoutContent>
+    </Suspense>
+  );
 }

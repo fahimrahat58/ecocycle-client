@@ -172,14 +172,14 @@ function ItemSummaryTable({ items }: { items: AdminRequestItem[] }) {
                 {item.quantity} {item.unit}
               </td>
               <td className="py-2 pr-3 text-gray-700">
-                {item.actualCollectedWeight ?? "Ã¢â‚¬â€"}
+                {item.actualCollectedWeight ?? "-"}
                 {item.actualCollectedWeight !== null ? ` ${item.unit}` : ""}
               </td>
               <td className="py-2 pr-3 text-gray-700">
-                {item.recyclableQuantity ?? "Ã¢â‚¬â€"}
+                {item.recyclableQuantity ?? "-"}
               </td>
               <td className="py-2 pr-3 text-gray-700">
-                {item.nonRecyclableQuantity ?? "Ã¢â‚¬â€"}
+                {item.nonRecyclableQuantity ?? "-"}
               </td>
               <td className="py-2 pr-3 text-gray-700">
                 <span
@@ -220,7 +220,7 @@ function ItemSummaryTable({ items }: { items: AdminRequestItem[] }) {
                 )}
                 {!item.processingNotes &&
                   !item.recyclingCenterName &&
-                  !item.collectionNotes && <span>Ã¢â‚¬â€</span>}
+                  !item.collectionNotes && <span>-</span>}
               </td>
             </tr>
           ))}
@@ -242,7 +242,7 @@ function FeeSnapshot({ fee }: { fee: AdminFeeCalculation | null | undefined }) {
         Total: <span className="font-semibold">{formatAmount(fee.totalAmount)} {fee.currency}</span>
       </p>
       <p className="mt-1 text-xs text-blue-700">
-        Calculated {formatDate(fee.calculatedAt)} Ã‚Â· {fee.basis === "MANUAL" ? "manual basis" : "actual collected weight"} Ã‚Â·
+        Calculated {formatDate(fee.calculatedAt)} -
         This snapshot is authoritative; the manual final amount below does not rewrite it.
       </p>
 
@@ -724,7 +724,7 @@ function AdminRequestsPageContent() {
             {REQUEST_PAYMENT_STATUSES.map((s) => <option key={s} value={s}>{formatPaymentStatus(s)}</option>)}
           </select>
         </div>
-        {data && !loading && !error && <div className="text-sm text-[var(--muted)]"><p>Sorted by request date (newest first)</p><p className="mt-1">{data.pagination.total} request{data.pagination.total === 1 ? "" : "s"} Ã¯Â¿Â½ Page {data.pagination.page} of {data.pagination.totalPages}</p></div>}
+        {data && !loading && !error && <div className="text-sm text-[var(--muted)]"><p>Sorted by request date (newest first)</p><p className="mt-1">{data.pagination.total} request{data.pagination.total === 1 ? "" : "s"} · Page {data.pagination.page} of {data.pagination.totalPages}</p></div>}
       </div>
 
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
@@ -760,7 +760,7 @@ function AdminRequestsPageContent() {
                         </td>
                         <td className="px-4 py-3 align-top text-gray-700">
                           <p className="font-medium text-[var(--foreground)]">{r.customer?.name ?? "Unknown"}</p>
-                          <p className="text-xs text-[var(--muted)]">{r.customer?.email ?? "Ã¢â‚¬â€"}</p>
+                          <p className="text-xs text-[var(--muted)]">{r.customer?.email ?? "-"}</p>
                         </td>
                         <td className="px-4 py-3 align-top text-gray-700">
                           <p className="font-medium text-[var(--foreground)]">{r.wasteCategory?.name ?? "Unknown category"}</p>
@@ -770,7 +770,7 @@ function AdminRequestsPageContent() {
                         </td>
                         <td className="px-4 py-3 align-top text-gray-700">
                           <p className="max-w-[16rem] truncate" title={r.pickupAddress}>{r.pickupAddress}</p>
-                          <p className="mt-1 text-xs text-[var(--muted)]">{formatDate(r.preferredPickupDate)} Ã¯Â¿Â½ {r.preferredPickupTime}</p>
+                          <p className="mt-1 text-xs text-[var(--muted)]">{formatDate(r.preferredPickupDate)} - {r.preferredPickupTime}</p>
                         </td>
                         <td className="px-4 py-3 align-top text-gray-700">
                           <p>Est: {formatAmount(r.estimatedAmount)}</p>
@@ -820,7 +820,7 @@ function AdminRequestsPageContent() {
                 <p><span className="font-medium text-[var(--foreground)]">Service area:</span> {detail.serviceArea?.name ?? "Not specified"}{detail.serviceArea?.description ? ` (${detail.serviceArea.description})` : ""}</p>
                 <p><span className="font-medium text-[var(--foreground)]">Assigned operator:</span> {detail.assignedOperator ? `${detail.assignedOperator.name} (${detail.assignedOperator.email})` : "Unassigned"}</p>
                 <p><span className="font-medium text-[var(--foreground)]">Pickup address:</span> {detail.pickupAddress}</p>
-                <p><span className="font-medium text-[var(--foreground)]">Preferred time:</span> {formatDate(detail.preferredPickupDate)} Ã¢â‚¬Â¢ {detail.preferredPickupTime}</p>
+                <p><span className="font-medium text-[var(--foreground)]">Preferred time:</span> {formatDate(detail.preferredPickupDate)} - {detail.preferredPickupTime}</p>
                 <p><span className="font-medium text-[var(--foreground)]">Requested quantity (legacy total):</span> {detail.quantity} {detail.unit}</p>
                 <p><span className="font-medium text-[var(--foreground)]">Estimated / Final:</span> {formatAmount(detail.estimatedAmount)} / {formatAmount(detail.finalAmount)}</p>
                 <p><span className="font-medium text-[var(--foreground)]">Created:</span> {formatDate(detail.createdAt)}</p>
@@ -926,7 +926,7 @@ function AdminRequestsPageContent() {
                                   htmlFor={`admin-weight-${detail.id}-${categoryId}`}
                                   className="mb-1 block text-xs font-medium text-gray-700"
                                 >
-                                  {item.wasteCategory?.name ?? "Unknown category"} Ã¢â‚¬â€ actual weight
+                                  {item.wasteCategory?.name ?? "Unknown category"} - actual weight
                                 </label>
                                 <input
                                   id={`admin-weight-${detail.id}-${categoryId}`}

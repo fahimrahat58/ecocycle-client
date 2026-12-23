@@ -127,7 +127,7 @@ export default function LoginPage() {
               Don&apos;t have an account? <Link href="/register" className="font-semibold text-[var(--primary)] hover:underline">Create one</Link>
             </p>
           </div>
-          <p className="mt-6 text-center text-xs text-[var(--muted)]"><Link href="/" className="hover:text-[var(--foreground)] hover:underline">? Back to home</Link></p>
+          <p className="mt-6 text-center text-xs text-[var(--muted)]"><Link href="/" className="hover:text-[var(--foreground)] hover:underline">Back to home?</Link></p>
         </div>
       </div>
     </main>
