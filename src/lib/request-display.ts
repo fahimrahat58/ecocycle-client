@@ -63,7 +63,18 @@ export const formatAmount = (amount: number | null | undefined): string => {
 };
 
 // Client-side visibility only. The backend always re-checks these rules.
-export const canCancelRequest = (request: CollectionRequest): boolean => request.collectionStatus === "PENDING";
+// Pre-collection statuses match the assignment (REQUESTED/APPROVED/SCHEDULED)
+// plus this codebase's PENDING/ASSIGNED aliases.
+const CANCELLABLE_STATUSES = new Set<CollectionStatus>([
+  "PENDING",
+  "REQUESTED",
+  "APPROVED",
+  "ASSIGNED",
+  "SCHEDULED",
+]);
+
+export const canCancelRequest = (request: CollectionRequest): boolean =>
+  CANCELLABLE_STATUSES.has(request.collectionStatus);
 
 export const canPayRequest = (request: CollectionRequest): boolean =>
   (request.collectionStatus === "COLLECTED" || request.collectionStatus === "AWAITING_PAYMENT") &&

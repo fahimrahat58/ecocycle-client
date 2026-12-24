@@ -36,7 +36,16 @@ export default function WasteCategoriesPage(): ReactNode {
           const next = await apiRequest<ApiEnvelope<CategoryListData>>(`/categories/active?page=${p}&limit=100`);
           cats.push(...(next.data?.categories ?? []));
         }
-        if (!cancelled) setState({ status: "ready", data: cats, error: "" });
+        if (!cancelled) {
+          setState({ status: "ready", data: cats, error: "" });
+          const slug = new URLSearchParams(window.location.search).get("category");
+          const match = slug ? cats.find((c) => c.slug === slug) : null;
+          if (match) {
+            setSearchInput(match.name);
+            setSearch(match.name);
+            setPage(1);
+          }
+        }
       } catch (e) {
         if (!cancelled) setState({ status: "error", data: [], error: e instanceof Error ? e.message : "Unable to load categories." });
       }

@@ -224,6 +224,30 @@ export default function Home() {
         </div>
       </section>
 
+      {/* Accountability & transparency (additional section) */}
+      <section className="py-16 sm:py-20">
+        <div className="eco-container">
+          <div className="max-w-2xl">
+            <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[var(--primary)]">Accountability</p>
+            <h2 className="mt-3 text-3xl font-bold tracking-tight text-[var(--foreground)] sm:text-4xl">Clear records from pickup to payment</h2>
+            <p className="mt-4 text-base leading-7 text-[var(--muted)]">Every stage of a collection is recorded in the platform, so customers, operators, and administrators work from the same facts.</p>
+          </div>
+          <div className="mt-10 grid gap-6 md:grid-cols-3">
+            {[
+              { icon: <Icons.clipboard size={22} />, title: "Verified quantities", text: "Operators record actual collected weights per category, with optional collection notes and proof images." },
+              { icon: <Icons.wallet size={22} />, title: "Server-calculated fees", text: "Final fees are computed from recorded weights and saved unit prices, never from arbitrary client-typed amounts." },
+              { icon: <Icons.bell size={22} />, title: "Timely updates", text: "In-app notifications keep customers informed about approval, scheduling, collection, fees, and payment status." },
+            ].map((item) => (
+              <div key={item.title} className="eco-card p-6">
+                <span className="inline-flex h-11 w-11 items-center justify-center rounded-xl bg-[#e9f5ee] text-[var(--primary)]">{item.icon}</span>
+                <h3 className="mt-5 text-lg font-semibold text-[var(--foreground)]">{item.title}</h3>
+                <p className="mt-2 text-sm leading-7 text-[var(--muted)]">{item.text}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
       {/* Final CTA */}
       <section className="py-16 sm:py-20">
         <div className="eco-container">

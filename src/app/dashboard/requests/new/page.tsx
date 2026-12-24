@@ -30,6 +30,18 @@ import { formatAmount } from "@/lib/request-display";
 const INPUT_CLASSES =
   "w-full rounded-xl border border-gray-300 bg-white px-4 py-3 text-sm text-gray-900 outline-none focus:border-[var(--primary)] focus:ring-4 focus:ring-[var(--ring)]";
 
+const safeImage = (url?: string) => {
+  if (!url) return null;
+  try {
+    const parsed = new URL(url);
+    return parsed.protocol === "http:" || parsed.protocol === "https:"
+      ? parsed.href
+      : null;
+  } catch {
+    return null;
+  }
+};
+
 export default function NewCollectionRequestPage() {
   const { call, isCustomer } = useCustomerApi();
 
@@ -44,11 +56,11 @@ export default function NewCollectionRequestPage() {
   const {
     state: categoriesState,
     refetch: refetchCategories,
-  } = useCustomerResource("active-categories", loadCategories, isCustomer);
+  } = useCustomerResource("active-categories", loadCategories, isCustomer, true);
   const {
     state: serviceAreasState,
     refetch: refetchServiceAreas,
-  } = useCustomerResource("active-service-areas", loadServiceAreas, isCustomer);
+  } = useCustomerResource("active-service-areas", loadServiceAreas, isCustomer, true);
   const categories =
     categoriesState.status === "success" ? categoriesState.data ?? [] : [];
   const serviceAreas =
@@ -226,29 +238,6 @@ export default function NewCollectionRequestPage() {
     );
   }
 
-  if (serviceAreas.length === 0) {
-    return (
-      <DashboardShell
-        title="New collection request"
-        description="Tell us what needs to be collected and when."
-      >
-        <EmptyState
-          title="No service areas available"
-          description="There are no active service areas right now. Please try again later."
-          action={
-            <button
-              type="button"
-              onClick={() => void refetchServiceAreas()}
-              className="rounded-lg bg-[var(--primary)] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[var(--primary-hover)]"
-            >
-              Retry
-            </button>
-          }
-        />
-      </DashboardShell>
-    );
-  }
-
   return (
     <DashboardShell
       title="New collection request"
@@ -296,6 +285,56 @@ export default function NewCollectionRequestPage() {
             Add one row per category ({values.items.length}/{MAX_REQUEST_ITEMS}). Each
             category can only be listed once.
           </p>
+
+          <div className="mt-4 grid gap-3 sm:grid-cols-2">
+            {categories.map((category) => {
+              const image = safeImage(category.imageUrl);
+              const hasPrice =
+                typeof category.pricePerUnit === "number" &&
+                Number.isFinite(category.pricePerUnit);
+
+              return (
+                <div
+                  key={category.id}
+                  className="flex gap-3 rounded-xl border border-gray-200 bg-white p-3"
+                >
+                  {image ? (
+                    <img
+                      src={image}
+                      alt={`${category.name} category`}
+                      className="h-14 w-14 shrink-0 rounded-lg border border-[var(--border)] object-cover"
+                    />
+                  ) : (
+                    <div className="h-14 w-14 shrink-0 rounded-lg border border-[var(--border)] bg-[var(--surface-muted)]" />
+                  )}
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-baseline justify-between gap-2">
+                      <p className="text-sm font-semibold text-[var(--foreground)]">
+                        {category.name}
+                      </p>
+                      <p className="text-xs font-medium text-[var(--muted)]">
+                        {hasPrice
+                          ? `${formatAmount(category.pricePerUnit)} per unit`
+                          : "Price not set"}
+                      </p>
+                    </div>
+                    {category.acceptedWaste.length > 0 && (
+                      <div className="mt-2 flex flex-wrap gap-1">
+                        {category.acceptedWaste.map((item) => (
+                          <span
+                            key={item}
+                            className="rounded-full bg-gray-100 px-2 py-0.5 text-[11px] text-gray-700"
+                          >
+                            {item}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
 
           <div className="mt-4 space-y-4">
             {values.items.map((item, index) => {
@@ -499,6 +538,23 @@ export default function NewCollectionRequestPage() {
           </select>
 
           <FieldError id="serviceArea-error" message={fieldErrors.serviceArea} />
+          {serviceAreas.length === 0 && (
+            <p
+              role="status"
+              className="mt-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800"
+            >
+              There are no active service areas right now. Active categories are
+              shown above, but a pickup cannot be submitted until a service area
+              is available.{" "}
+              <button
+                type="button"
+                onClick={() => void refetchServiceAreas()}
+                className="font-semibold underline"
+              >
+                Retry
+              </button>
+            </p>
+          )}
           <p className="mt-1 text-xs text-gray-500">
             Choose the active service area/city for pickup. Only active areas are listed.
           </p>

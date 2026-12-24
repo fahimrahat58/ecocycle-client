@@ -1,7 +1,10 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { apiRequest } from "@/lib/api";
+import type { ApiEnvelope, CategoryListData } from "@/lib/customer-api";
 import { Icons } from "@/components/ui/icons";
 
 const HIDDEN_PREFIXES = ["/dashboard", "/admin", "/operator", "/payment"] as const;
@@ -14,7 +17,21 @@ function XIcon() {
 
 export function PublicSiteFooter() {
   const pathname = usePathname();
-  if (HIDDEN_PREFIXES.some((p) => pathname.startsWith(p))) return null;
+  const hidden = HIDDEN_PREFIXES.some((p) => pathname.startsWith(p));
+  const [categories, setCategories] = useState<{ id: string; name: string; slug: string }[]>([]);
+
+  useEffect(() => {
+    if (hidden) return;
+    let cancelled = false;
+    apiRequest<ApiEnvelope<CategoryListData>>("/categories/active?page=1&limit=6")
+      .then((payload) => {
+        if (!cancelled) setCategories(payload.data?.categories?.slice(0, 6) ?? []);
+      })
+      .catch(() => undefined);
+    return () => { cancelled = true; };
+  }, [hidden]);
+
+  if (hidden) return null;
 
   return (
     <footer className="border-t border-[var(--border)] bg-[#123c2d] text-white">
@@ -59,16 +76,31 @@ export function PublicSiteFooter() {
             </ul>
           </div>
 
-          <div className="lg:col-span-4">
+          <div className="lg:col-span-2">
+            <h2 className="text-sm font-semibold text-white">Waste categories</h2>
+            <ul className="mt-4 space-y-3 text-sm text-emerald-50/78">
+              {categories.length === 0 ? (
+                <li><Link href="/waste-categories" className="hover:text-white">All categories</Link></li>
+              ) : (
+                categories.map((category) => (
+                  <li key={category.id}>
+                    <Link href={`/waste-categories?category=${encodeURIComponent(category.slug)}`} className="hover:text-white">{category.name}</Link>
+                  </li>
+                ))
+              )}
+            </ul>
+          </div>
+
+          <div className="lg:col-span-2">
             <h2 className="text-sm font-semibold text-white">Contact &amp; legal</h2>
             <ul className="mt-4 space-y-3 text-sm text-emerald-50/78">
               <li className="flex gap-3"><span className="mt-0.5 text-[#a7e3c6]"><Icons.mapPin size={16} /></span><span>Service availability depends on active service areas configured in EcoCycle.</span></li>
               <li className="flex gap-3"><span className="mt-0.5 text-[#a7e3c6]"><Icons.message size={16} /></span><a href="mailto:support@ecocycle.local" className="hover:text-white">support@ecocycle.local</a></li>
-              <li className="flex gap-3"><span className="mt-0.5 text-[#a7e3c6]"><Icons.clock size={16} /></span><span>Pickup scheduling follows the confirmed slots shown in your dashboard.</span></li>
+              <li className="flex gap-3"><span className="mt-0.5 text-[#a7e3c6]"><Icons.phone size={16} /></span><a href="tel:+15550102026" className="hover:text-white">+1 (555) 010-2026</a></li>
             </ul>
             <div className="mt-5 flex flex-wrap gap-x-5 gap-y-2 text-sm text-emerald-50/78">
-              <Link href="/about" className="hover:text-white">Privacy policy</Link>
-              <Link href="/about" className="hover:text-white">Terms &amp; conditions</Link>
+              <Link href="/privacy" className="hover:text-white">Privacy policy</Link>
+              <Link href="/terms" className="hover:text-white">Terms &amp; conditions</Link>
             </div>
           </div>
         </div>

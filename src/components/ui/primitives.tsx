@@ -103,8 +103,8 @@ export function TableWrap({ children }: { children: ReactNode }) {
 export function Th({ children, className = "" }: { children: ReactNode; className?: string }) {
   return <th className={`px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-[var(--muted)] ${className}`.trim()}>{children}</th>;
 }
-export function Td({ children, className = "" }: { children: ReactNode; className?: string }) {
-  return <td className={`px-4 py-3.5 text-sm text-gray-700 align-top ${className}`.trim()}>{children}</td>;
+export function Td({ children, className = "", colSpan }: { children: ReactNode; className?: string; colSpan?: number }) {
+  return <td colSpan={colSpan} className={`px-4 py-3.5 text-sm text-gray-700 align-top ${className}`.trim()}>{children}</td>;
 }
 
 export function ActionLink({ href, children }: { href: string; children: ReactNode }) {

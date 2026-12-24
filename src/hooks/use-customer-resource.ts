@@ -49,7 +49,10 @@ const commit = <T,>(
   }
 };
 
-const runLoader = <T,>(entry: ResourceEntry<T>): Promise<void> => {
+const runLoader = <T,>(
+  entry: ResourceEntry<T>,
+  background = false,
+): Promise<void> => {
   if (entry.inFlight) {
     return entry.inFlight;
   }
@@ -67,7 +70,10 @@ const runLoader = <T,>(entry: ResourceEntry<T>): Promise<void> => {
 
   const requestId = entry.activeRequest + 1;
   entry.activeRequest = requestId;
-  commit(entry, { status: "loading" });
+
+  if (!background) {
+    commit(entry, { status: "loading" });
+  }
 
   entry.inFlight = (async () => {
     try {
@@ -77,7 +83,7 @@ const runLoader = <T,>(entry: ResourceEntry<T>): Promise<void> => {
         commit(entry, { status: "success", data });
       }
     } catch (error) {
-      if (requestId === entry.activeRequest) {
+      if (requestId === entry.activeRequest && !background) {
         commit(entry, {
           status: "error",
           error: getApiMessage(error),
@@ -97,6 +103,7 @@ export function useCustomerResource<T>(
   key: string,
   loader: () => Promise<T>,
   enabled = true,
+  revalidateOnMount = false,
 ): {
   state: CustomerResourceState<T>;
   refetch: () => Promise<void>;
@@ -113,13 +120,19 @@ export function useCustomerResource<T>(
 
       if (entry.state.status === "loading" && !entry.inFlight) {
         void runLoader(entry);
+      } else if (
+        revalidateOnMount &&
+        entry.state.status !== "loading" &&
+        !entry.inFlight
+      ) {
+        void runLoader(entry, true);
       }
 
       return () => {
         entry.listeners.delete(onStoreChange);
       };
     },
-    [enabled, key, loader],
+    [enabled, key, loader, revalidateOnMount],
   );
 
   const getSnapshot = useCallback(

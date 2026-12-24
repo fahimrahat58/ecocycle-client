@@ -2,42 +2,19 @@ import { betterAuth } from "better-auth";
 import { mongodbAdapter } from "@better-auth/mongo-adapter";
 import { jwt } from "better-auth/plugins";
 import clientPromise from "./mongodb";
+import {
+  assertNoWildcardTrustedOriginEnv,
+  resolveTrustedOrigins,
+} from "./trusted-origins";
+
+assertNoWildcardTrustedOriginEnv();
 
 const client = await clientPromise;
 const database = client.db("ecocycle");
 
-const normalizeOrigin = (value: string | undefined): string | null => {
-  const trimmed = value?.trim();
-  if (!trimmed) return null;
-  try {
-    return new URL(trimmed).origin;
-  } catch {
-    return null;
-  }
-};
-
-const configuredOrigins = [
-  process.env.BETTER_AUTH_URL,
-  process.env.NEXT_PUBLIC_BETTER_AUTH_URL,
-  process.env.NEXT_PUBLIC_APP_URL,
-  process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : undefined,
-  process.env.VERCEL_PROJECT_PRODUCTION_URL
-    ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
-    : undefined,
-]
-  .map(normalizeOrigin)
-  .filter((origin): origin is string => Boolean(origin));
-
-const trustedOrigins = Array.from(
-  new Set([
-    ...configuredOrigins,
-    "http://localhost:3000",
-    "http://localhost:3001",
-    "http://127.0.0.1:3000",
-    "http://127.0.0.1:3001",
-    "https://*.vercel.app",
-  ]),
-);
+// Exact origins only: explicitly configured production/approved preview
+// origins plus localhost development. No wildcard *.vercel.app trust.
+const trustedOrigins = resolveTrustedOrigins();
 
 const isVercel = !!process.env.VERCEL;
 const baseURL = (

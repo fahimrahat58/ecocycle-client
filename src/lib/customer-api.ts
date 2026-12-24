@@ -336,9 +336,11 @@ export const startCustomerCheckout = async (
 
 export const PAYMENT_STATUSES = [
   "PENDING",
+  "PROCESSING",
   "SUCCEEDED",
   "FAILED",
   "CANCELLED",
+  "REFUNDED",
 ] as const;
 
 export type PaymentStatus = (typeof PAYMENT_STATUSES)[number];
@@ -357,6 +359,7 @@ export interface CustomerProfile {
 
 export interface CustomerPaymentRequestSummary {
   id: string;
+  requestNumber?: string | null;
   collectionStatus: CollectionStatus | null;
   finalAmount: number | null;
   wasteCategoryName: string | null;
@@ -365,9 +368,13 @@ export interface CustomerPaymentRequestSummary {
 
 export interface CustomerPayment {
   id: string;
+  transactionId: string;
+  paymentMethod: string;
   amount: number;
   currency: string;
   paymentStatus: PaymentStatus;
+  refundReason?: "REFUND" | "CHARGEBACK" | null;
+  refundedAt?: string | null;
   paidAt: string | null;
   createdAt: string;
   collectionRequest: CustomerPaymentRequestSummary | null;

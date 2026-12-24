@@ -709,6 +709,7 @@ export interface AdminAnalytics {
   statusBreakdown: StatusCount[];
   monthlyRequests: MonthlyCount[];
   monthlyRevenue: Array<{ month: string; amount: number }>;
+  monthlyWasteCollected: Array<{ month: string; amount: number }>;
   categoryBreakdown: AdminAnalyticsCategory[];
   paymentBreakdown: AdminAnalyticsPayment[];
 }

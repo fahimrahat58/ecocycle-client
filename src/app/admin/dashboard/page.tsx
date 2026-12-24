@@ -25,6 +25,7 @@ export default function AdminDashboardPage() {
   const statusData = useMemo(() => (analytics?.statusBreakdown ?? []).filter((s) => s.count > 0).map((s) => ({ name: formatCollectionStatus(s.status), value: s.count })), [analytics]);
   const monthlyData = useMemo(() => (analytics?.monthlyRequests ?? []).map((m) => ({ month: m.month, requests: m.count })), [analytics]);
   const monthlyRevenueData = useMemo(() => (analytics?.monthlyRevenue ?? []).map((m) => ({ month: m.month, revenue: m.amount })), [analytics]);
+  const monthlyWasteData = useMemo(() => (analytics?.monthlyWasteCollected ?? []).map((m) => ({ month: m.month, collected: m.amount })), [analytics]);
   const categoryData = useMemo(() => (analytics?.categoryBreakdown ?? []).slice(0, 6).map((c) => ({ name: c.categoryName, count: c.requestCount })), [analytics]);
   const recycledData = useMemo(() => {
     const recycled = analytics?.summary.totalRecycledWaste ?? 0;
@@ -84,7 +85,11 @@ export default function AdminDashboardPage() {
         </SectionCard>
       </div>
 
-      <div className="mt-6 grid gap-6 xl:grid-cols-2">
+      <div className="mt-6 grid gap-6 xl:grid-cols-3">
+        <SectionCard title="Monthly waste collected" description="Actual collected weight by request month.">
+          {monthlyWasteData.some((d) => d.collected > 0) ? <SimpleBarChart data={monthlyWasteData} xKey="month" yKey="collected" color="#5aa98a" /> : <MiniEmpty title="No monthly waste data yet" description="Monthly collection totals appear after operators record actual weights." />}
+        </SectionCard>
+
         <SectionCard title="Top categories" description="Most requested waste categories.">
           {categoryData.length > 0 ? <SimpleBarChart data={categoryData} xKey="name" yKey="count" color="#2f6f95" /> : <MiniEmpty title="No category data yet" description="Category breakdown will appear when requests include categories." />}
         </SectionCard>
