@@ -6,6 +6,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { authClient } from "@/lib/auth-client";
 import { getAuthErrorMessage } from "@/lib/auth-messages";
 import { Icons } from "@/components/ui/icons";
+import { ThemeToggle } from "@/components/theme-toggle";
 import { UserAvatar } from "@/components/ui/user-avatar";
 import { useToast } from "@/components/ui/toast";
 import { DashboardFrameSkeleton, Skeleton } from "@/components/ui/skeletons";
@@ -251,6 +252,7 @@ export function DashboardFrame({
             </div>
 
             <div className="flex items-center gap-2 sm:gap-3">
+              <ThemeToggle />
               <div className="relative" ref={notifRef}>
                 <button type="button" aria-label="Open notifications" aria-haspopup="menu" aria-expanded={notifOpen}
                   onClick={() => { const next = !notifOpen; setNotifOpen(next); setProfileOpen(false); if (next) void refreshNotifications(true); }}

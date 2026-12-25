@@ -18,6 +18,9 @@ const geistMono = Geist_Mono({
   subsets: ["latin"],
 });
 
+// Runs before body content paints so persisted dark mode applies without a flash.
+const themeInitScript = `(function(){try{if(window.localStorage.getItem("ecocycle-theme")==="dark"){document.documentElement.classList.add("dark");}else{document.documentElement.classList.remove("dark");}}catch(e){}})();`;
+
 export const metadata: Metadata = {
   title: "EcoCycle - Recycling Collection Platform",
   description:
@@ -29,8 +32,10 @@ export default function RootLayout({ children }: { children: ReactNode }) {
     <html
       lang="en"
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
+      suppressHydrationWarning
     >
       <body className="min-h-full flex flex-col">
+        <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
         <ToastProvider>
           <ConfirmDialogProvider>
             <Suspense fallback={null}>

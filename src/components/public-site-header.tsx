@@ -9,6 +9,7 @@ import { clearProfileUpdate, useEffectiveProfile } from "@/lib/profile-sync";
 import { useAuthSession } from "@/hooks/use-auth-session";
 import { getAuthErrorMessage } from "@/lib/auth-messages";
 import { Icons } from "@/components/ui/icons";
+import { ThemeToggle } from "@/components/theme-toggle";
 import { UserAvatar } from "@/components/ui/user-avatar";
 import { useToast } from "@/components/ui/toast";
 
@@ -109,7 +110,9 @@ export function PublicSiteHeader() {
             ))}
           </nav>
 
-          <div className="hidden items-center gap-3 lg:flex">
+          <div className="flex items-center gap-2 sm:gap-3">
+            <ThemeToggle />
+            <div className="hidden items-center gap-3 lg:flex">
             {!isPending && loggedIn ? (
               <>
                 <Link href={dash} className="rounded-lg border border-[var(--border)] bg-white px-4 py-2 text-sm font-semibold text-[var(--foreground)] hover:bg-[var(--surface-muted)]">Dashboard</Link>
@@ -138,12 +141,13 @@ export function PublicSiteHeader() {
                 <Link href="/register" className="rounded-lg bg-[var(--primary)] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[var(--primary-hover)]">Get started</Link>
               </>
             ) : <div className="h-10 w-24 animate-pulse rounded-lg bg-gray-100" />}
-          </div>
+            </div>
 
-          <button type="button" className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-[var(--border)] text-[var(--foreground)] hover:bg-[var(--surface-muted)] lg:hidden"
-            aria-label={mobileOpen ? "Close menu" : "Open menu"} aria-expanded={mobileOpen} onClick={() => setMobileOpen((v) => !v)}>
-            {mobileOpen ? <Icons.close /> : <Icons.menu />}
-          </button>
+            <button type="button" className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-[var(--border)] text-[var(--foreground)] hover:bg-[var(--surface-muted)] lg:hidden"
+              aria-label={mobileOpen ? "Close menu" : "Open menu"} aria-expanded={mobileOpen} onClick={() => setMobileOpen((v) => !v)}>
+              {mobileOpen ? <Icons.close /> : <Icons.menu />}
+            </button>
+          </div>
         </div>
 
         {mobileOpen && (
