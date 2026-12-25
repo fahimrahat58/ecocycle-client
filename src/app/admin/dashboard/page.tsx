@@ -92,13 +92,13 @@ export default function AdminDashboardPage() {
         </SectionCard>
 
         <SectionCard title="Monthly requests" description="Request volume over recent months.">
-          {monthlyData.some((d) => d.requests > 0) ? <SimpleBarChart data={monthlyData} xKey="month" yKey="requests" color="#1f7a55" /> : <MiniEmpty title="No monthly data yet" description="Monthly request trends will appear here once requests exist." />}
+          {monthlyData.some((d) => d.requests > 0) ? <SimpleBarChart data={monthlyData} xKey="month" yKey="requests" color={CHART_COLORS[0]} /> : <MiniEmpty title="No monthly data yet" description="Monthly request trends will appear here once requests exist." />}
         </SectionCard>
       </div>
 
       <div className="mt-6 grid gap-6 xl:grid-cols-2">
         <SectionCard title="Monthly revenue" description="Verified successful payment revenue over recent months.">
-          {monthlyRevenueData.some((d) => d.revenue > 0) ? <SimpleBarChart data={monthlyRevenueData} xKey="month" yKey="revenue" color="#d7a84a" /> : <MiniEmpty title="No revenue data yet" description="Monthly revenue appears after successful payments are recorded." />}
+          {monthlyRevenueData.some((d) => d.revenue > 0) ? <SimpleBarChart data={monthlyRevenueData} xKey="month" yKey="revenue" color={CHART_COLORS[2]} /> : <MiniEmpty title="No revenue data yet" description="Monthly revenue appears after successful payments are recorded." />}
         </SectionCard>
 
         <SectionCard title="Recycled vs non-recycled waste" description="Processed waste totals from actual collection records.">
@@ -113,11 +113,11 @@ export default function AdminDashboardPage() {
 
       <div className="mt-6 grid gap-6 xl:grid-cols-3">
         <SectionCard title="Monthly waste collected" description="Actual collected weight by request month.">
-          {monthlyWasteData.some((d) => d.collected > 0) ? <SimpleBarChart data={monthlyWasteData} xKey="month" yKey="collected" color="#5aa98a" /> : <MiniEmpty title="No monthly waste data yet" description="Monthly collection totals appear after operators record actual weights." />}
+          {monthlyWasteData.some((d) => d.collected > 0) ? <SimpleBarChart data={monthlyWasteData} xKey="month" yKey="collected" color={CHART_COLORS[1]} /> : <MiniEmpty title="No monthly waste data yet" description="Monthly collection totals appear after operators record actual weights." />}
         </SectionCard>
 
         <SectionCard title="Waste category distribution" description="Most requested waste categories.">
-          {categoryData.length > 0 ? <SimpleBarChart data={categoryData} xKey="name" yKey="count" color="#2f6f95" longLabels /> : <MiniEmpty title="No category data yet" description="Category breakdown will appear when requests include categories." />}
+          {categoryData.length > 0 ? <SimpleBarChart data={categoryData} xKey="name" yKey="count" color={CHART_COLORS[3]} longLabels /> : <MiniEmpty title="No category data yet" description="Category breakdown will appear when requests include categories." />}
         </SectionCard>
 
         <SectionCard title="Payment overview" description="Payment records by status (real payment data).">
@@ -141,7 +141,7 @@ export default function AdminDashboardPage() {
           {areaRows.length > 0 ? (
             <div className="space-y-5">
               {areaChartData.some((d) => d.collected > 0) && (
-                <SimpleBarChart data={areaChartData} xKey="name" yKey="collected" color="#2f6f95" longLabels />
+                <SimpleBarChart data={areaChartData} xKey="name" yKey="collected" color={CHART_COLORS[5]} longLabels />
               )}
               <TableWrap>
                 <table className="min-w-full divide-y divide-[var(--border)]">

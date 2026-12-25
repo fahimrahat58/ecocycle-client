@@ -16,7 +16,23 @@ import {
   Cell,
 } from "recharts";
 
-const COLORS = ["#1f7a55", "#5aa98a", "#a7d7c3", "#d7a84a", "#6aa6d8", "#8b8fc9"];
+const COLORS = ["#3B82F6", "#0D9488", "#D97706", "#8B5CF6", "#EC4899", "#0891B2"];
+const GRID_STROKE = "var(--chart-grid, #d9e7df)";
+const AXIS_TICK = { fontSize: 12, fontWeight: 500, fill: "var(--chart-tick, var(--muted, #5f7268))" };
+const AXIS_LINE = { stroke: "var(--border, #d9e7df)" };
+const TOOLTIP_CONTENT_STYLE = {
+  borderRadius: 12,
+  border: "1px solid var(--border-strong, #b9d2c5)",
+  backgroundColor: "var(--surface, #ffffff)",
+  boxShadow: "var(--shadow-md, 0 10px 30px rgba(17, 38, 29, 0.14))",
+  color: "var(--foreground, #183126)",
+  fontSize: 12,
+  padding: "10px 12px",
+};
+const TOOLTIP_LABEL_STYLE = { color: "var(--foreground, #183126)", fontWeight: 600, marginBottom: 4 };
+const TOOLTIP_ITEM_STYLE = { color: "var(--foreground, #183126)", padding: "2px 0" };
+const TOOLTIP_WRAPPER_STYLE = { outline: "none", zIndex: 20 };
+const BAR_TOOLTIP_CURSOR = { fill: "rgba(148, 163, 184, 0.12)" };
 
 function defaultTickFormatter(value: unknown): string {
   if (typeof value === "number") {
@@ -29,7 +45,7 @@ export function SimpleAreaChart({
   data,
   xKey,
   yKey,
-  color = "#1f7a55",
+  color = COLORS[0],
 }: {
   data: Record<string, unknown>[];
   xKey: string;
@@ -43,34 +59,38 @@ export function SimpleAreaChart({
         <AreaChart data={data} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
           <defs>
             <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
-              <stop offset="5%" stopColor={color} stopOpacity={0.25} />
-              <stop offset="95%" stopColor={color} stopOpacity={0} />
+              <stop offset="5%" stopColor={color} stopOpacity={0.3} />
+              <stop offset="95%" stopColor={color} stopOpacity={0.04} />
             </linearGradient>
           </defs>
-          <CartesianGrid strokeDasharray="3 3" stroke="var(--chart-grid, #e6efe9)" vertical={false} />
+          <CartesianGrid strokeDasharray="3 3" stroke={GRID_STROKE} vertical={false} />
           <XAxis
             dataKey={xKey}
-            tick={{ fontSize: 12, fill: "var(--chart-tick, #6b7f75)" }}
+            tick={AXIS_TICK}
             tickLine={false}
-            axisLine={{ stroke: "var(--chart-grid, #e6efe9)" }}
+            axisLine={AXIS_LINE}
           />
           <YAxis
-            tick={{ fontSize: 12, fill: "var(--chart-tick, #6b7f75)" }}
+            tick={AXIS_TICK}
             tickLine={false}
             axisLine={false}
             tickFormatter={defaultTickFormatter}
           />
           <Tooltip
-            contentStyle={{ borderRadius: 12, border: "1px solid var(--border, #d9e7df)", backgroundColor: "var(--surface, #ffffff)", color: "var(--foreground, #183126)", fontSize: 12 }}
-            labelStyle={{ color: "var(--foreground, #183126)" }}
+            contentStyle={TOOLTIP_CONTENT_STYLE}
+            labelStyle={TOOLTIP_LABEL_STYLE}
+            itemStyle={TOOLTIP_ITEM_STYLE}
+            wrapperStyle={TOOLTIP_WRAPPER_STYLE}
             formatter={(value) => [defaultTickFormatter(value), ""]}
           />
           <Area
             type="monotone"
             dataKey={yKey}
             stroke={color}
-            strokeWidth={2.2}
+            strokeWidth={2.5}
             fill={`url(#${gradientId})`}
+            dot={{ r: 3, fill: color, stroke: "var(--surface, #ffffff)", strokeWidth: 1.5 }}
+            activeDot={{ r: 5, fill: color, stroke: "var(--surface, #ffffff)", strokeWidth: 2 }}
           />
         </AreaChart>
       </ResponsiveContainer>
@@ -82,7 +102,7 @@ export function SimpleBarChart({
   data,
   xKey,
   yKey,
-  color = "#1f7a55",
+  color = COLORS[0],
   longLabels = false,
 }: {
   data: Record<string, unknown>[];
@@ -100,27 +120,30 @@ export function SimpleBarChart({
     <div className="h-72 w-full min-w-0">
       <ResponsiveContainer width="100%" height="100%">
         <BarChart data={data} margin={{ top: 8, right: 8, left: 0, bottom: longLabels ? 40 : 0 }}>
-          <CartesianGrid strokeDasharray="3 3" stroke="var(--chart-grid, #e6efe9)" vertical={false} />
+          <CartesianGrid strokeDasharray="3 3" stroke={GRID_STROKE} vertical={false} />
           <XAxis
             dataKey={xKey}
-            tick={{ fontSize: 12, fill: "var(--chart-tick, #6b7f75)" }}
+            tick={AXIS_TICK}
             tickLine={false}
-            axisLine={{ stroke: "var(--chart-grid, #e6efe9)" }}
+            axisLine={AXIS_LINE}
             interval={0}
             angle={longLabels ? -30 : 0}
             textAnchor={longLabels ? "end" : "middle"}
             height={longLabels ? 50 : 30}
           />
           <YAxis
-            tick={{ fontSize: 12, fill: "var(--chart-tick, #6b7f75)" }}
+            tick={AXIS_TICK}
             tickLine={false}
             axisLine={false}
             tickFormatter={defaultTickFormatter}
             allowDecimals={!integerDomain}
           />
           <Tooltip
-            contentStyle={{ borderRadius: 12, border: "1px solid var(--border, #d9e7df)", backgroundColor: "var(--surface, #ffffff)", color: "var(--foreground, #183126)", fontSize: 12 }}
-            labelStyle={{ color: "var(--foreground, #183126)" }}
+            contentStyle={TOOLTIP_CONTENT_STYLE}
+            labelStyle={TOOLTIP_LABEL_STYLE}
+            itemStyle={TOOLTIP_ITEM_STYLE}
+            wrapperStyle={TOOLTIP_WRAPPER_STYLE}
+            cursor={BAR_TOOLTIP_CURSOR}
             formatter={(value) => [defaultTickFormatter(value), ""]}
           />
           <Bar dataKey={yKey} fill={color} radius={[6, 6, 0, 0]} maxBarSize={48} />
@@ -152,15 +175,18 @@ export function SimpleDonutChart({
             innerRadius="40%"
             outerRadius="70%"
             paddingAngle={3}
-            stroke="none"
+            stroke="var(--surface, #ffffff)"
+            strokeWidth={2}
           >
             {data.map((_, i) => (
               <Cell key={`cell-${i}`} fill={COLORS[i % COLORS.length]} />
             ))}
           </Pie>
           <Tooltip
-            contentStyle={{ borderRadius: 12, border: "1px solid var(--border, #d9e7df)", backgroundColor: "var(--surface, #ffffff)", color: "var(--foreground, #183126)", fontSize: 12 }}
-            labelStyle={{ color: "var(--foreground, #183126)" }}
+            contentStyle={TOOLTIP_CONTENT_STYLE}
+            labelStyle={TOOLTIP_LABEL_STYLE}
+            itemStyle={TOOLTIP_ITEM_STYLE}
+            wrapperStyle={TOOLTIP_WRAPPER_STYLE}
             formatter={(value, name) => [defaultTickFormatter(value), name]}
           />
         </PieChart>
@@ -173,8 +199,8 @@ export function ChartLegend({ items }: { items: { label: string; color: string }
   return (
     <div className="mt-4 flex flex-wrap items-center justify-center gap-x-4 gap-y-2 md:mt-0 md:flex-col md:items-start">
       {items.map((item) => (
-        <div key={item.label} className="flex items-center gap-2 text-xs text-[var(--muted)]">
-          <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: item.color }} />
+        <div key={item.label} className="flex items-center gap-2 text-xs font-medium text-[var(--foreground)]">
+          <span className="h-3 w-3 shrink-0 rounded-full border border-[var(--border)]" style={{ backgroundColor: item.color }} />
           <span>{item.label}</span>
         </div>
       ))}

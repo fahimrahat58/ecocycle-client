@@ -71,30 +71,30 @@ export default function OperatorDashboardPage() {
         </SectionCard>
 
         <SectionCard title="Monthly assignments" description="Assignments recorded over recent months.">
-          {monthlyData.some((d) => d.assignments > 0) ? <SimpleBarChart data={monthlyData} xKey="month" yKey="assignments" color="#1f7a55" /> : <MiniEmpty title="No monthly data yet" description="Monthly assignment trends will appear here." />}
+          {monthlyData.some((d) => d.assignments > 0) ? <SimpleBarChart data={monthlyData} xKey="month" yKey="assignments" color={CHART_COLORS[0]} /> : <MiniEmpty title="No monthly data yet" description="Monthly assignment trends will appear here." />}
         </SectionCard>
       </div>
 
       <div className="mt-6 grid gap-6 xl:grid-cols-2">
         <SectionCard title="Collected by category" description="Categories in your assigned work (by request count).">
-          {categoryData.length > 0 ? <SimpleBarChart data={categoryData} xKey="name" yKey="count" color="#2f6f95" longLabels /> : <MiniEmpty title="No category data yet" description="Category breakdown will appear when assignments include categories." />}
+          {categoryData.length > 0 ? <SimpleBarChart data={categoryData} xKey="name" yKey="count" color={CHART_COLORS[3]} longLabels /> : <MiniEmpty title="No category data yet" description="Category breakdown will appear when assignments include categories." />}
         </SectionCard>
 
         <SectionCard
           title="Collected weight by category"
           description={analytics ? `Total collected weight: ${formatWeight(analytics.summary.totalCollectedWeight)}` : "Total collected weight from your recorded quantities."}
         >
-          {weightData.length > 0 ? <SimpleBarChart data={weightData} xKey="name" yKey="weight" color="#6b7f3a" longLabels /> : <MiniEmpty title="No collected weight yet" description="Weight by category will appear after waste collection is recorded." />}
+          {weightData.length > 0 ? <SimpleBarChart data={weightData} xKey="name" yKey="weight" color={CHART_COLORS[4]} longLabels /> : <MiniEmpty title="No collected weight yet" description="Weight by category will appear after waste collection is recorded." />}
         </SectionCard>
       </div>
 
       <div className="mt-6 grid gap-6 xl:grid-cols-2">
         <SectionCard title="Monthly waste collected" description="Actual collected weight by collection date.">
-          {monthlyWasteData.some((d) => d.collected > 0) ? <SimpleBarChart data={monthlyWasteData} xKey="month" yKey="collected" color="#5aa98a" /> : <MiniEmpty title="No monthly waste data yet" description="Monthly totals appear after you record actual collected weights." />}
+          {monthlyWasteData.some((d) => d.collected > 0) ? <SimpleBarChart data={monthlyWasteData} xKey="month" yKey="collected" color={CHART_COLORS[1]} /> : <MiniEmpty title="No monthly waste data yet" description="Monthly totals appear after you record actual collected weights." />}
         </SectionCard>
 
         <SectionCard title="Area-wise collection statistics" description="Collected weight per service area for your assignments.">
-          {areaData.length > 0 ? <SimpleBarChart data={areaData} xKey="name" yKey="collected" color="#2f6f95" longLabels /> : <MiniEmpty title="No area data yet" description="Area-wise statistics appear once your assignments include service areas." />}
+          {areaData.length > 0 ? <SimpleBarChart data={areaData} xKey="name" yKey="collected" color={CHART_COLORS[5]} longLabels /> : <MiniEmpty title="No area data yet" description="Area-wise statistics appear once your assignments include service areas." />}
         </SectionCard>
       </div>
 

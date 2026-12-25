@@ -123,13 +123,13 @@ export default function CustomerDashboardPage() {
 
       <div className="mt-6 grid gap-6 xl:grid-cols-3">
         <SectionCard title="Monthly waste collected" description="Actual collected weight by collection date.">
-          {monthlyWasteChartData.some((d) => d.collected > 0) ? <SimpleBarChart data={monthlyWasteChartData} xKey="month" yKey="collected" color="#5aa98a" /> : <MiniEmpty title="No monthly waste data yet" description="Monthly totals appear after your collected weights are recorded." />}
+          {monthlyWasteChartData.some((d) => d.collected > 0) ? <SimpleBarChart data={monthlyWasteChartData} xKey="month" yKey="collected" color={CHART_COLORS[1]} /> : <MiniEmpty title="No monthly waste data yet" description="Monthly totals appear after your collected weights are recorded." />}
         </SectionCard>
         <SectionCard title="Monthly payments" description="Your verified successful payments by month.">
-          {monthlySpendChartData.some((d) => d.spent > 0) ? <SimpleBarChart data={monthlySpendChartData} xKey="month" yKey="spent" color="#d7a84a" /> : <MiniEmpty title="No payment data yet" description="Monthly payment totals appear after successful payments." />}
+          {monthlySpendChartData.some((d) => d.spent > 0) ? <SimpleBarChart data={monthlySpendChartData} xKey="month" yKey="spent" color={CHART_COLORS[2]} /> : <MiniEmpty title="No payment data yet" description="Monthly payment totals appear after successful payments." />}
         </SectionCard>
         <SectionCard title="Area-wise collection statistics" description="Collected weight per service area.">
-          {areaChartData.length > 0 ? <SimpleBarChart data={areaChartData} xKey="name" yKey="collected" color="#2f6f95" longLabels /> : <MiniEmpty title="No area data yet" description="Area-wise statistics appear once your requests include service areas." />}
+          {areaChartData.length > 0 ? <SimpleBarChart data={areaChartData} xKey="name" yKey="collected" color={CHART_COLORS[5]} longLabels /> : <MiniEmpty title="No area data yet" description="Area-wise statistics appear once your requests include service areas." />}
         </SectionCard>
       </div>
 
