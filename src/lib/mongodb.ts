@@ -14,7 +14,10 @@ const client = new MongoClient(uri);
 
 const clientPromise = globalForMongo.mongoClientPromise ?? client.connect();
 
-if (process.env.NODE_ENV !== "production") {
+// Cache on globalThis in every environment: on serverless hosts each route
+// bundle can evaluate this module independently, so without a global cache
+// separate bundles open separate MongoClient pools and exhaust Atlas limits.
+if (!globalForMongo.mongoClientPromise) {
   globalForMongo.mongoClientPromise = clientPromise;
 }
 

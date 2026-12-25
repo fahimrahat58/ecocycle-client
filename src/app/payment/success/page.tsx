@@ -158,7 +158,7 @@ export default function PaymentSuccessPage() {
     return () => {
       cancelled = true;
     };
-  }, [canRun, confirmIfPossible, loadRequest, requestId, toast]);
+  }, [canRun, confirmIfPossible, loadRequest, requestId, sessionId, toast]);
 
   const verification = request ? getVerificationState(request) : null;
 
