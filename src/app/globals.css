@@ -24,6 +24,15 @@
   --radius-lg: 1.25rem;
   --shadow-sm: 0 1px 2px rgba(17, 38, 29, 0.04), 0 4px 12px rgba(17, 38, 29, 0.03);
   --shadow-md: 0 10px 30px rgba(17, 38, 29, 0.08);
+  --chart-grid: #c3d6cb;
+  --chart-axis: #a9c4b6;
+  --chart-tick: #4a5f55;
+  --chart-tooltip-bg: #ffffff;
+  --chart-tooltip-border: #b9d2c5;
+  --chart-tooltip-text: #183126;
+  --chart-tooltip-shadow: 0 10px 30px rgba(17, 38, 29, 0.14);
+  --chart-cursor: rgba(100, 116, 139, 0.08);
+  --chart-cursor-line: rgba(100, 116, 139, 0.45);
 }
 
 @theme inline {
@@ -173,8 +182,15 @@ a, button, input, select, textarea {
   --warning-soft: #352916;
   --success: #4cc38a;
   --ring: rgba(76, 195, 138, 0.3);
-  --chart-grid: #244033;
-  --chart-tick: #9db8a8;
+  --chart-grid: #2c4a3b;
+  --chart-axis: #3d6250;
+  --chart-tick: #b9cfc2;
+  --chart-tooltip-bg: #1c3227;
+  --chart-tooltip-border: #4a7560;
+  --chart-tooltip-text: #e8f2ec;
+  --chart-tooltip-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+  --chart-cursor: rgba(148, 163, 184, 0.14);
+  --chart-cursor-line: rgba(148, 163, 184, 0.5);
   --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.25), 0 4px 12px rgba(0, 0, 0, 0.2);
   --shadow-md: 0 10px 30px rgba(0, 0, 0, 0.35);
 }

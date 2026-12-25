@@ -16,23 +16,28 @@ import {
   Cell,
 } from "recharts";
 
-const COLORS = ["#3B82F6", "#0D9488", "#D97706", "#8B5CF6", "#EC4899", "#0891B2"];
-const GRID_STROKE = "var(--chart-grid, #d9e7df)";
-const AXIS_TICK = { fontSize: 12, fontWeight: 500, fill: "var(--chart-tick, var(--muted, #5f7268))" };
-const AXIS_LINE = { stroke: "var(--border, #d9e7df)" };
+const COLORS = ["#3B82F6", "#0D9488", "#C9740A", "#9061F9", "#E84393", "#0891B2"];
+const GRID_STROKE = "var(--chart-grid, #c3d6cb)";
+const AXIS_TICK = { fontSize: 12, fontWeight: 500, fill: "var(--chart-tick, #4a5f55)" };
+const AXIS_LINE = { stroke: "var(--chart-axis, #a9c4b6)" };
 const TOOLTIP_CONTENT_STYLE = {
   borderRadius: 12,
-  border: "1px solid var(--border-strong, #b9d2c5)",
-  backgroundColor: "var(--surface, #ffffff)",
-  boxShadow: "var(--shadow-md, 0 10px 30px rgba(17, 38, 29, 0.14))",
-  color: "var(--foreground, #183126)",
+  border: "1px solid var(--chart-tooltip-border, #b9d2c5)",
+  backgroundColor: "var(--chart-tooltip-bg, #ffffff)",
+  boxShadow: "var(--chart-tooltip-shadow, 0 10px 30px rgba(17, 38, 29, 0.14))",
+  color: "var(--chart-tooltip-text, #183126)",
   fontSize: 12,
   padding: "10px 12px",
 };
-const TOOLTIP_LABEL_STYLE = { color: "var(--foreground, #183126)", fontWeight: 600, marginBottom: 4 };
-const TOOLTIP_ITEM_STYLE = { color: "var(--foreground, #183126)", padding: "2px 0" };
+const TOOLTIP_LABEL_STYLE = { color: "var(--chart-tooltip-text, #183126)", fontWeight: 600, marginBottom: 4 };
+const TOOLTIP_ITEM_STYLE = { color: "var(--chart-tooltip-text, #183126)", padding: "2px 0" };
 const TOOLTIP_WRAPPER_STYLE = { outline: "none", zIndex: 20 };
-const BAR_TOOLTIP_CURSOR = { fill: "rgba(148, 163, 184, 0.12)" };
+const BAR_TOOLTIP_CURSOR = { fill: "var(--chart-cursor, rgba(100, 116, 139, 0.08))", stroke: "none" };
+const AREA_TOOLTIP_CURSOR = {
+  stroke: "var(--chart-cursor-line, rgba(100, 116, 139, 0.45))",
+  strokeWidth: 1,
+  strokeDasharray: "4 4",
+};
 
 function defaultTickFormatter(value: unknown): string {
   if (typeof value === "number") {
@@ -60,7 +65,7 @@ export function SimpleAreaChart({
           <defs>
             <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
               <stop offset="5%" stopColor={color} stopOpacity={0.3} />
-              <stop offset="95%" stopColor={color} stopOpacity={0.04} />
+              <stop offset="95%" stopColor={color} stopOpacity={0.06} />
             </linearGradient>
           </defs>
           <CartesianGrid strokeDasharray="3 3" stroke={GRID_STROKE} vertical={false} />
@@ -81,6 +86,7 @@ export function SimpleAreaChart({
             labelStyle={TOOLTIP_LABEL_STYLE}
             itemStyle={TOOLTIP_ITEM_STYLE}
             wrapperStyle={TOOLTIP_WRAPPER_STYLE}
+            cursor={AREA_TOOLTIP_CURSOR}
             formatter={(value) => [defaultTickFormatter(value), ""]}
           />
           <Area
@@ -200,7 +206,10 @@ export function ChartLegend({ items }: { items: { label: string; color: string }
     <div className="mt-4 flex flex-wrap items-center justify-center gap-x-4 gap-y-2 md:mt-0 md:flex-col md:items-start">
       {items.map((item) => (
         <div key={item.label} className="flex items-center gap-2 text-xs font-medium text-[var(--foreground)]">
-          <span className="h-3 w-3 shrink-0 rounded-full border border-[var(--border)]" style={{ backgroundColor: item.color }} />
+          <span
+            className="h-3 w-3 shrink-0 rounded-full border"
+            style={{ backgroundColor: item.color, borderColor: "var(--border-strong)" }}
+          />
           <span>{item.label}</span>
         </div>
       ))}
