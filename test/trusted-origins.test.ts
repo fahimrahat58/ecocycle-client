@@ -82,3 +82,46 @@ test("B-06: Better Auth raw wildcard env is rejected at startup", () => {
     /exact origins only/,
   );
 });
+
+test("B-06 (hardening): production deployment never trusts localhost origins", () => {
+  const productionEnv = { ...env, VERCEL: "1" };
+  const origins = resolveTrustedOrigins(productionEnv);
+  for (const origin of [
+    "http://localhost:3000",
+    "http://localhost:3001",
+    "http://127.0.0.1:3000",
+    "http://127.0.0.1:3001",
+  ]) {
+    assert.equal(origins.includes(origin), false, `${origin} must not be trusted in production`);
+    assert.equal(isTrustedOrigin(origin, productionEnv), false, `${origin} must be denied in production`);
+  }
+  assert.equal(isTrustedOrigin(PRODUCTION_URL, productionEnv), true);
+  assert.equal(isTrustedOrigin(APPROVED_PREVIEW_URL, productionEnv), true);
+});
+
+test("B-06 (hardening): production ignores localhost even if it leaks into the env list", () => {
+  const leaked = {
+    ...env,
+    VERCEL: "1",
+    ECOCYCLE_TRUSTED_ORIGINS: `http://localhost:3000,${APPROVED_PREVIEW_URL}`,
+  };
+  assert.equal(isTrustedOrigin("http://localhost:3000", leaked), false);
+  assert.equal(isTrustedOrigin("https://localhost:3000", leaked), false);
+  assert.equal(isTrustedOrigin(APPROVED_PREVIEW_URL, leaked), true);
+});
+
+test("B-06 (hardening): development (no VERCEL) allows configured localhost origins", () => {
+  const developmentEnv = { ...env, BETTER_AUTH_URL: "http://localhost:3000" };
+  assert.equal(isTrustedOrigin("http://localhost:3000", developmentEnv), true);
+  assert.equal(isTrustedOrigin("http://localhost:3001", developmentEnv), true);
+  // Development does not trust the production domain unless it is configured.
+  const bareDev = { BETTER_AUTH_URL: "http://localhost:3000" };
+  assert.equal(isTrustedOrigin(PRODUCTION_URL, bareDev), false);
+});
+
+test("B-06 (hardening): lookalike production origins remain denied in production", () => {
+  const productionEnv = { ...env, VERCEL: "1" };
+  assert.equal(isTrustedOrigin("https://ecocycle-client-jet.vercel.app.evil.com", productionEnv), false);
+  assert.equal(isTrustedOrigin("http://ecocycle-client-jet.vercel.app", productionEnv), false);
+  assert.equal(isTrustedOrigin("https://ecocycle-client-jet-2.vercel.app", productionEnv), false);
+});

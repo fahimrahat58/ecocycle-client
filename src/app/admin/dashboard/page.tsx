@@ -69,7 +69,7 @@ export default function AdminDashboardPage() {
 
       {state.status !== "loading" && (
       <>
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard label="Total customers" value={analytics?.summary.totalCustomers ?? "—"} icon={<Icons.users size={20} />} tone="green" />
         <StatCard label="Total operators" value={analytics?.summary.totalOperators ?? "—"} icon={<Icons.users size={20} />} tone="blue" />
         <StatCard label="Total requests" value={analytics?.summary.totalRequests ?? "—"} icon={<Icons.list size={20} />} tone="slate" />
@@ -81,10 +81,10 @@ export default function AdminDashboardPage() {
         <StatCard label="Total revenue" value={analytics ? formatAmount(analytics.summary.totalRevenue) : "—"} icon={<Icons.wallet size={20} />} tone="amber" detail={analytics ? `${analytics.summary.paidRequests} paid requests` : undefined} />
       </div>
 
-      <div className="mt-6 grid gap-6 xl:grid-cols-2">
+      <div className="mt-6 grid grid-cols-1 gap-6 xl:grid-cols-2">
         <SectionCard title="Request status breakdown" description="Current distribution of collection requests by status.">
           {statusData.length > 0 ? (
-            <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_auto] md:items-center">
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-[minmax(0,1fr)_auto] md:items-center">
               <SimpleDonutChart data={statusData} nameKey="name" valueKey="value" />
               <ChartLegend items={statusData.map((d, i) => ({ label: `${d.name} (${d.value})`, color: CHART_COLORS[i % CHART_COLORS.length] }))} />
             </div>
@@ -96,14 +96,14 @@ export default function AdminDashboardPage() {
         </SectionCard>
       </div>
 
-      <div className="mt-6 grid gap-6 xl:grid-cols-2">
+      <div className="mt-6 grid grid-cols-1 gap-6 xl:grid-cols-2">
         <SectionCard title="Monthly revenue" description="Verified successful payment revenue over recent months.">
           {monthlyRevenueData.some((d) => d.revenue > 0) ? <SimpleBarChart data={monthlyRevenueData} xKey="month" yKey="revenue" color={CHART_COLORS[2]} /> : <MiniEmpty title="No revenue data yet" description="Monthly revenue appears after successful payments are recorded." />}
         </SectionCard>
 
         <SectionCard title="Recycled vs non-recycled waste" description="Processed waste totals from actual collection records.">
           {recycledData.length > 0 ? (
-            <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_auto] md:items-center">
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-[minmax(0,1fr)_auto] md:items-center">
               <SimpleDonutChart data={recycledData} nameKey="name" valueKey="value" />
               <ChartLegend items={recycledData.map((d, i) => ({ label: `${d.name} (${formatKg(d.value)})`, color: CHART_COLORS[i % CHART_COLORS.length] }))} />
             </div>
@@ -111,7 +111,7 @@ export default function AdminDashboardPage() {
         </SectionCard>
       </div>
 
-      <div className="mt-6 grid gap-6 xl:grid-cols-3">
+      <div className="mt-6 grid grid-cols-1 gap-6 xl:grid-cols-3">
         <SectionCard title="Monthly waste collected" description="Actual collected weight by request month.">
           {monthlyWasteData.some((d) => d.collected > 0) ? <SimpleBarChart data={monthlyWasteData} xKey="month" yKey="collected" color={CHART_COLORS[1]} /> : <MiniEmpty title="No monthly waste data yet" description="Monthly collection totals appear after operators record actual weights." />}
         </SectionCard>
@@ -136,7 +136,7 @@ export default function AdminDashboardPage() {
         </SectionCard>
       </div>
 
-      <div className="mt-6 grid gap-6 xl:grid-cols-2">
+      <div className="mt-6 grid grid-cols-1 gap-6 xl:grid-cols-2">
         <SectionCard title="Area-wise collection statistics" description="Collected weight and processed totals per service area.">
           {areaRows.length > 0 ? (
             <div className="space-y-5">
@@ -188,7 +188,7 @@ export default function AdminDashboardPage() {
 
       <div className="mt-6">
         <SectionCard title="Quick management" description="Common admin actions.">
-          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
             {[
               { href: "/admin/dashboard/requests", icon: <Icons.clipboard size={18} />, title: "Review requests", desc: "Approve, assign, and track collection work." },
               { href: "/admin/dashboard/categories", icon: <Icons.tag size={18} />, title: "Manage categories", desc: "Update active waste categories and pricing." },

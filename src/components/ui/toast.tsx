@@ -10,7 +10,9 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { AnimatePresence, motion } from "motion/react";
 import { Icons } from "@/components/ui/icons";
+import { PRESS_TRANSITION } from "@/components/motion/app-motion";
 
 export type ToastVariant = "success" | "error" | "info";
 
@@ -160,35 +162,43 @@ export function ToastProvider({ children }: { children: ReactNode }) {
         aria-label="Notifications"
         className="pointer-events-none fixed right-3 top-3 z-[100] flex w-[min(calc(100vw-1.5rem),24rem)] flex-col gap-3 sm:right-6 sm:top-6"
       >
-        {toasts.map((item) => {
-          const styles = VARIANT_STYLES[item.variant];
-          return (
-            <div
-              key={item.id}
-              role={item.variant === "error" ? "alert" : "status"}
-              aria-live={item.variant === "error" ? "assertive" : "polite"}
-              className={`eco-toast-enter pointer-events-auto flex items-start gap-3 rounded-2xl border p-4 shadow-[var(--shadow-md)] ${styles.container}`}
-            >
-              <span className={`mt-0.5 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${styles.icon}`}>
-                <ToastIcon variant={item.variant} />
-              </span>
-              <div className="min-w-0 flex-1">
-                <p className={`text-sm font-semibold leading-5 ${styles.title}`}>{item.title}</p>
-                {item.description && (
-                  <p className={`mt-1 text-sm leading-5 ${styles.description}`}>{item.description}</p>
-                )}
-              </div>
-              <button
-                type="button"
-                onClick={() => dismiss(item.id)}
-                aria-label="Dismiss notification"
-                className="-mr-1 -mt-1 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[var(--muted)] hover:bg-black/5 hover:text-[var(--foreground)]"
+        <AnimatePresence initial={false}>
+          {toasts.map((item) => {
+            const styles = VARIANT_STYLES[item.variant];
+            return (
+              <motion.div
+                key={item.id}
+                role={item.variant === "error" ? "alert" : "status"}
+                aria-live={item.variant === "error" ? "assertive" : "polite"}
+                initial={{ opacity: 0, y: -10, scale: 0.98 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, x: 16, scale: 0.98 }}
+                transition={{ duration: 0.2, ease: "easeOut" }}
+                className={`pointer-events-auto flex items-start gap-3 rounded-2xl border p-4 shadow-[var(--shadow-md)] ${styles.container}`}
               >
-                <Icons.close size={16} />
-              </button>
-            </div>
-          );
-        })}
+                <span className={`mt-0.5 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${styles.icon}`}>
+                  <ToastIcon variant={item.variant} />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className={`text-sm font-semibold leading-5 ${styles.title}`}>{item.title}</p>
+                  {item.description && (
+                    <p className={`mt-1 text-sm leading-5 ${styles.description}`}>{item.description}</p>
+                  )}
+                </div>
+                <motion.button
+                  type="button"
+                  onClick={() => dismiss(item.id)}
+                  aria-label="Dismiss notification"
+                  whileTap={{ scale: 0.92 }}
+                  transition={PRESS_TRANSITION}
+                  className="-mr-1 -mt-1 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[var(--muted)] hover:bg-black/5 hover:text-[var(--foreground)]"
+                >
+                  <Icons.close size={16} />
+                </motion.button>
+              </motion.div>
+            );
+          })}
+        </AnimatePresence>
       </div>
     </ToastContext.Provider>
   );

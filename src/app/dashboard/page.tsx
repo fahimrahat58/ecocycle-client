@@ -78,7 +78,7 @@ export default function CustomerDashboardPage() {
         <>
       {analytics.state.status === "error" && <div className="mb-6"><ErrorState message={analytics.state.error ?? "Unable to load analytics."} onRetry={() => void analytics.refetch()} /></div>}
 
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
         <StatCard label="Total requests" value={summary?.totalRequests ?? "—"} icon={<Icons.list size={20} />} tone="green" />
         <StatCard label="Pending requests" value={summary?.pendingRequests ?? "—"} icon={<Icons.clock size={20} />} tone="amber" detail="Awaiting review or approval" />
         <StatCard label="Scheduled pickups" value={summary?.scheduledRequests ?? "—"} icon={<Icons.calendar size={20} />} tone="green" />
@@ -87,10 +87,10 @@ export default function CustomerDashboardPage() {
         <StatCard label="Total amount paid" value={summary ? formatAmount(summary.totalPaid) : "—"} icon={<Icons.wallet size={20} />} tone="slate" />
       </div>
 
-      <div className="mt-6 grid gap-6 xl:grid-cols-2">
+      <div className="mt-6 grid grid-cols-1 gap-6 xl:grid-cols-2">
         <SectionCard title="Request status overview" description="A snapshot of where your requests stand.">
           {statusChartData.length > 0 ? (
-            <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_auto] md:items-center">
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-[minmax(0,1fr)_auto] md:items-center">
               <SimpleDonutChart data={statusChartData} nameKey="name" valueKey="value" />
               <ChartLegend items={statusChartData.map((d, i) => ({ label: `${d.name} (${d.value})`, color: CHART_COLORS[i % CHART_COLORS.length] }))} />
             </div>
@@ -108,10 +108,10 @@ export default function CustomerDashboardPage() {
         </SectionCard>
       </div>
 
-      <div className="mt-6 grid gap-6 xl:grid-cols-2">
+      <div className="mt-6 grid grid-cols-1 gap-6 xl:grid-cols-2">
         <SectionCard title="Waste collection & recycling" description="Total waste collected and how it was processed.">
           {recyclingChartData.length > 0 ? (
-            <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_auto] md:items-center">
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-[minmax(0,1fr)_auto] md:items-center">
               <SimpleDonutChart data={recyclingChartData} nameKey="name" valueKey="value" />
               <ChartLegend items={recyclingChartData.map((d, i) => ({ label: `${d.name} (${formatWeight(d.value)})`, color: CHART_COLORS[i % CHART_COLORS.length] }))} />
             </div>
@@ -121,7 +121,7 @@ export default function CustomerDashboardPage() {
         </SectionCard>
       </div>
 
-      <div className="mt-6 grid gap-6 xl:grid-cols-3">
+      <div className="mt-6 grid grid-cols-1 gap-6 xl:grid-cols-3">
         <SectionCard title="Monthly waste collected" description="Actual collected weight by collection date.">
           {monthlyWasteChartData.some((d) => d.collected > 0) ? <SimpleBarChart data={monthlyWasteChartData} xKey="month" yKey="collected" color={CHART_COLORS[1]} /> : <MiniEmpty title="No monthly waste data yet" description="Monthly totals appear after your collected weights are recorded." />}
         </SectionCard>
@@ -157,7 +157,7 @@ export default function CustomerDashboardPage() {
         </>
       )}
 
-      <div className="mt-6 grid gap-6 xl:grid-cols-[1.1fr_0.9fr]">
+      <div className="mt-6 grid grid-cols-1 gap-6 xl:grid-cols-[1.1fr_0.9fr]">
         <SectionCard title="Recent requests" description="Your latest pickup requests and their current status." action={<Link href="/dashboard/requests" className="text-sm font-semibold text-[var(--primary)] hover:underline">View all</Link>}>
           {recent.state.status === "loading" && <TableSkeleton rows={5} columns={6} label="Loading recent requests" />}
           {recent.state.status === "error" && <ErrorState message={recent.state.error ?? "Unable to load requests."} onRetry={() => void recent.refetch()} />}

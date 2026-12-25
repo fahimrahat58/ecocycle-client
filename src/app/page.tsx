@@ -10,6 +10,7 @@ import { EmptyState, ErrorState } from "@/components/customer/feedback";
 import { CategoryGridSkeleton } from "@/components/ui/skeletons";
 import { SafeImage } from "@/components/ui/safe-image";
 import { PickupButton } from "@/components/pickup-cta";
+import { Reveal } from "@/components/motion/reveal";
 
 type ActiveCategoriesResponse = { success: boolean; message: string; data: { categories: ActiveCategory[]; pagination: Pagination } };
 type PreviewStatus = "loading" | "ready" | "error";
@@ -111,11 +112,11 @@ export default function Home() {
             )}
             {status === "ready" && categories.length > 0 && (
               <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-                {categories.map((category) => {
+                {categories.map((category, index) => {
                   const price = formatPricePerUnit(category.pricePerUnit);
                   const detailHref = `/categories/${encodeURIComponent(category.slug)}`;
                   return (
-                    <article key={category.id} className="eco-card group flex flex-col overflow-hidden">
+                    <Reveal key={category.id} className="eco-card group flex flex-col overflow-hidden" delay={Math.min(index, 6) * 0.05}>
                       <div className="relative h-48 overflow-hidden bg-[#edf5f1]">
                         <SafeImage
                           src={category.imageUrl}
@@ -135,7 +136,7 @@ export default function Home() {
                           <Link href={detailHref} className="inline-flex items-center gap-1 text-sm font-semibold text-[var(--primary)] hover:underline">Learn more <Icons.arrowRight size={14} /></Link>
                         </div>
                       </div>
-                    </article>
+                    </Reveal>
                   );
                 })}
               </div>
@@ -158,12 +159,12 @@ export default function Home() {
               { icon: <Icons.clock size={22} />, title: "Real-time tracking", text: "Follow every status update from review and assignment to collection, payment, and completion." },
               { icon: <Icons.shield size={22} />, title: "Transparent workflow", text: "Role-based dashboards keep customers, operators, and admins aligned with clear responsibilities." },
               { icon: <Icons.recycle size={22} />, title: "Responsible recycling", text: "Collected weights and processing results are recorded so recycling outcomes are visible, not assumed." },
-            ].map((f) => (
-              <div key={f.title} className="eco-card p-6">
+            ].map((f, index) => (
+              <Reveal key={f.title} className="eco-card p-6" delay={Math.min(index, 4) * 0.05}>
                 <span className="inline-flex h-12 w-12 items-center justify-center rounded-xl bg-[var(--primary-soft)] text-[var(--primary)]">{f.icon}</span>
                 <h3 className="mt-5 text-lg font-semibold text-[var(--foreground)]">{f.title}</h3>
                 <p className="mt-2 text-sm leading-6 text-[var(--muted)]">{f.text}</p>
-              </div>
+              </Reveal>
             ))}
           </div>
         </div>
@@ -191,12 +192,14 @@ export default function Home() {
                 { title: "Fee calculated & payment made", desc: "The final fee is calculated from collected data and the customer pays securely online." },
                 { title: "Waste is processed & recycled", desc: "Processing results are recorded, showing recyclable and non-recyclable outcomes." },
               ].map((step, i) => (
-                <li key={step.title} className="eco-card flex gap-4 p-5">
-                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[var(--primary-soft)] text-sm font-bold text-[var(--primary)]">{i + 1}</span>
-                  <div>
-                    <h3 className="font-semibold text-[var(--foreground)]">{step.title}</h3>
-                    <p className="mt-1 text-sm leading-6 text-[var(--muted)]">{step.desc}</p>
-                  </div>
+                <li key={step.title}>
+                  <Reveal className="eco-card flex gap-4 p-5" delay={Math.min(i, 5) * 0.04}>
+                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[var(--primary-soft)] text-sm font-bold text-[var(--primary)]">{i + 1}</span>
+                    <div>
+                      <h3 className="font-semibold text-[var(--foreground)]">{step.title}</h3>
+                      <p className="mt-1 text-sm leading-6 text-[var(--muted)]">{step.desc}</p>
+                    </div>
+                  </Reveal>
                 </li>
               ))}
             </ol>
@@ -220,11 +223,11 @@ export default function Home() {
                 { k: "Recover", v: "Valuable materials returned to the recycling stream." },
                 { k: "Track", v: "See actual collected and processed quantities." },
                 { k: "Improve", v: "Build better habits with a simple, guided workflow." },
-              ].map((item) => (
-                <div key={item.k} className="rounded-xl border border-[var(--border)] bg-[var(--surface-muted)] p-4">
+              ].map((item, index) => (
+                <Reveal key={item.k} className="rounded-xl border border-[var(--border)] bg-[var(--surface-muted)] p-4" delay={Math.min(index, 4) * 0.05}>
                   <p className="text-sm font-semibold text-[var(--primary)]">{item.k}</p>
                   <p className="mt-1 text-sm leading-6 text-[var(--muted)]">{item.v}</p>
-                </div>
+                </Reveal>
               ))}
             </div>
           </div>
@@ -244,12 +247,12 @@ export default function Home() {
               { icon: <Icons.clipboard size={22} />, title: "Verified quantities", text: "Operators record actual collected weights per category, with optional collection notes and proof images." },
               { icon: <Icons.wallet size={22} />, title: "Server-calculated fees", text: "Final fees are computed from recorded weights and saved unit prices, never from arbitrary client-typed amounts." },
               { icon: <Icons.bell size={22} />, title: "Timely updates", text: "In-app notifications keep customers informed about approval, scheduling, collection, fees, and payment status." },
-            ].map((item) => (
-              <div key={item.title} className="eco-card p-6">
+            ].map((item, index) => (
+              <Reveal key={item.title} className="eco-card p-6" delay={Math.min(index, 3) * 0.05}>
                 <span className="inline-flex h-11 w-11 items-center justify-center rounded-xl bg-[#e9f5ee] text-[var(--primary)]">{item.icon}</span>
                 <h3 className="mt-5 text-lg font-semibold text-[var(--foreground)]">{item.title}</h3>
                 <p className="mt-2 text-sm leading-7 text-[var(--muted)]">{item.text}</p>
-              </div>
+              </Reveal>
             ))}
           </div>
         </div>

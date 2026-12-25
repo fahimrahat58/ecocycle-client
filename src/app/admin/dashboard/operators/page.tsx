@@ -2,15 +2,17 @@
 
 import Link from "next/link";
 import { useCallback, useState } from "react";
+import { AnimatePresence, motion } from "motion/react";
+import { MOTION_EASE } from "@/components/motion/app-motion";
 import { PaginationBar } from "@/components/ui/pagination-bar";
 import AdminShell from "@/components/admin/admin-shell";
-import { EmptyState, ErrorState, StatusBadge } from "@/components/customer/feedback";
+import { EmptyState, ErrorState, FieldError, StatusBadge } from "@/components/customer/feedback";
 import { TableSkeleton } from "@/components/ui/skeletons";
 import { useToast } from "@/components/ui/toast";
 import { useAdminApi } from "@/hooks/use-admin-api";
 import { useCustomerResource } from "@/hooks/use-customer-resource";
 import { useConfirm } from "@/components/ui/confirm-dialog";
-import { getApiMessage } from "@/lib/api";
+import { getApiFieldErrors, getApiMessage } from "@/lib/api";
 import {
   createAdminOperator,
   deleteAdminOperator,
@@ -36,7 +38,21 @@ import {
 } from "@/lib/request-display";
 
 const emptyCreate = { name: "", email: "", password: "", phoneNumber: "" };
+type CreateField = keyof typeof emptyCreate;
+const OPERATOR_CREATE_FIELDS = ["name", "email", "password", "phoneNumber"] as const;
 const ASSIGNMENTS_PAGE_SIZE = 5;
+
+function validateCreateOperator(values: typeof emptyCreate): Partial<Record<CreateField, string>> {
+  const errors: Partial<Record<CreateField, string>> = {};
+  const name = values.name.trim();
+  const email = values.email.trim();
+  const phone = values.phoneNumber.trim();
+  if (name.length < 2 || name.length > 100) errors.name = "Name must be between 2 and 100 characters.";
+  if (!email || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) errors.email = "Enter a valid email address.";
+  if (values.password.length < 8 || values.password.length > 128) errors.password = "Password must be between 8 and 128 characters.";
+  if (phone && (phone.length < 5 || phone.length > 30)) errors.phoneNumber = "Phone number must be between 5 and 30 characters.";
+  return errors;
+}
 
 interface OperatorDetailsState {
   detail: AdminOperatorDetail | null;
@@ -65,6 +81,11 @@ export default function AdminOperatorsPage() {
   const [sort, setSort] = useState<NonNullable<AdminOperatorListParams["sort"]>>("newest");
   const [activeFilter, setActiveFilter] = useState<"all" | "active" | "inactive">("all");
   const [createForm, setCreateForm] = useState(emptyCreate);
+  const [createErrors, setCreateErrors] = useState<Partial<Record<CreateField, string>>>({});
+  const onCreateChange = (field: CreateField, value: string) => {
+    setCreateForm((p) => ({ ...p, [field]: value }));
+    setCreateErrors((p) => ({ ...p, [field]: undefined }));
+  };
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editForm, setEditForm] = useState({ name: "", email: "", phoneNumber: "" });
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -163,22 +184,32 @@ export default function AdminOperatorsPage() {
   const submitCreate = async (e: React.FormEvent) => {
     e.preventDefault();
     if (creating) return;
+    const nextErrors = validateCreateOperator(createForm);
+    setCreateErrors(nextErrors);
+    if (Object.keys(nextErrors).length > 0) return;
     setCreating(true);
     setActionError("");
     setMessage("");
     try {
       await createAdminOperator(call, {
         name: createForm.name.trim(),
-        email: createForm.email.trim(),
+        email: createForm.email.trim().toLowerCase(),
         password: createForm.password,
         ...(createForm.phoneNumber.trim() ? { phoneNumber: createForm.phoneNumber.trim() } : {}),
       });
       setCreateForm(emptyCreate);
+      setCreateErrors({});
       setPage(1);
       setMessage("Operator created successfully.");
       toast.success("Operator created successfully.");
       await refetch();
     } catch (err) {
+      const fieldErrors = getApiFieldErrors(err);
+      const mapped: Partial<Record<CreateField, string>> = {};
+      for (const field of OPERATOR_CREATE_FIELDS) {
+        if (fieldErrors[field]) mapped[field] = fieldErrors[field];
+      }
+      if (Object.keys(mapped).length > 0) setCreateErrors(mapped);
       const msg = getApiMessage(err);
       setActionError(msg);
       toast.error("Operator creation failed", msg);
@@ -305,8 +336,8 @@ export default function AdminOperatorsPage() {
       {message && <p className="mb-4 rounded-lg bg-green-50 px-3 py-2 text-sm text-green-700">{message}</p>}
       {actionError && <p className="mb-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{actionError}</p>}
 
-      <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)]">
-        <section className="eco-card p-6">
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)]">
+        <section className="eco-card min-w-0 p-6">
           <h2 className="text-lg font-semibold text-[var(--foreground)]">{editingId ? "Edit operator" : "Create operator"}</h2>
           <p className="mt-1 text-sm text-[var(--muted)]">New operators can sign in with the email/password you set here.</p>
           {editingId ? (
@@ -320,17 +351,33 @@ export default function AdminOperatorsPage() {
               </div>
             </form>
           ) : (
-            <form onSubmit={submitCreate} className="mt-5 space-y-4">
-              <div><label className="mb-1 block text-sm font-medium text-gray-700">Name</label><input value={createForm.name} onChange={(e) => setCreateForm((p) => ({ ...p, name: e.target.value }))} required minLength={2} maxLength={100} className="w-full rounded-lg border border-gray-300 px-4 py-2.5 text-sm outline-none focus:border-[var(--primary)] focus:ring-4 focus:ring-[var(--ring)]" /></div>
-              <div><label className="mb-1 block text-sm font-medium text-gray-700">Email</label><input type="email" value={createForm.email} onChange={(e) => setCreateForm((p) => ({ ...p, email: e.target.value }))} required className="w-full rounded-lg border border-gray-300 px-4 py-2.5 text-sm outline-none focus:border-[var(--primary)] focus:ring-4 focus:ring-[var(--ring)]" /></div>
-              <div><label className="mb-1 block text-sm font-medium text-gray-700">Password</label><input type="password" value={createForm.password} onChange={(e) => setCreateForm((p) => ({ ...p, password: e.target.value }))} required minLength={8} className="w-full rounded-lg border border-gray-300 px-4 py-2.5 text-sm outline-none focus:border-[var(--primary)] focus:ring-4 focus:ring-[var(--ring)]" /></div>
-              <div><label className="mb-1 block text-sm font-medium text-gray-700">Phone (optional)</label><input value={createForm.phoneNumber} onChange={(e) => setCreateForm((p) => ({ ...p, phoneNumber: e.target.value }))} maxLength={30} className="w-full rounded-lg border border-gray-300 px-4 py-2.5 text-sm outline-none focus:border-[var(--primary)] focus:ring-4 focus:ring-[var(--ring)]" /></div>
+            <form onSubmit={submitCreate} className="mt-5 space-y-4" noValidate>
+              <div>
+                <label htmlFor="create-op-name" className="mb-1 block text-sm font-medium text-gray-700">Name</label>
+                <input id="create-op-name" value={createForm.name} onChange={(e) => onCreateChange("name", e.target.value)} required minLength={2} maxLength={100} aria-invalid={Boolean(createErrors.name)} className="w-full rounded-lg border border-gray-300 px-4 py-2.5 text-sm outline-none focus:border-[var(--primary)] focus:ring-4 focus:ring-[var(--ring)]" />
+                <FieldError id="create-op-name-error" message={createErrors.name} />
+              </div>
+              <div>
+                <label htmlFor="create-op-email" className="mb-1 block text-sm font-medium text-gray-700">Email</label>
+                <input id="create-op-email" type="email" value={createForm.email} onChange={(e) => onCreateChange("email", e.target.value)} required aria-invalid={Boolean(createErrors.email)} className="w-full rounded-lg border border-gray-300 px-4 py-2.5 text-sm outline-none focus:border-[var(--primary)] focus:ring-4 focus:ring-[var(--ring)]" />
+                <FieldError id="create-op-email-error" message={createErrors.email} />
+              </div>
+              <div>
+                <label htmlFor="create-op-password" className="mb-1 block text-sm font-medium text-gray-700">Password</label>
+                <input id="create-op-password" type="password" value={createForm.password} onChange={(e) => onCreateChange("password", e.target.value)} required minLength={8} maxLength={128} aria-invalid={Boolean(createErrors.password)} className="w-full rounded-lg border border-gray-300 px-4 py-2.5 text-sm outline-none focus:border-[var(--primary)] focus:ring-4 focus:ring-[var(--ring)]" />
+                <FieldError id="create-op-password-error" message={createErrors.password} />
+              </div>
+              <div>
+                <label htmlFor="create-op-phone" className="mb-1 block text-sm font-medium text-gray-700">Phone (optional)</label>
+                <input id="create-op-phone" value={createForm.phoneNumber} onChange={(e) => onCreateChange("phoneNumber", e.target.value)} minLength={5} maxLength={30} aria-invalid={Boolean(createErrors.phoneNumber)} className="w-full rounded-lg border border-gray-300 px-4 py-2.5 text-sm outline-none focus:border-[var(--primary)] focus:ring-4 focus:ring-[var(--ring)]" />
+                <FieldError id="create-op-phone-error" message={createErrors.phoneNumber} />
+              </div>
               <button type="submit" disabled={creating} className="rounded-lg bg-[var(--primary)] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[var(--primary-dark)] disabled:opacity-60">{creating ? "Creating..." : "Create operator"}</button>
             </form>
           )}
         </section>
 
-        <section>
+        <section className="min-w-0">
           {error ? (
             <ErrorState message={error} onRetry={() => void refetch()} />
           ) : loading ? (
@@ -339,7 +386,7 @@ export default function AdminOperatorsPage() {
             <EmptyState title="No operators found" description="No operators match the current search." />
           ) : (
             <>
-              <div className="overflow-x-auto eco-card overflow-hidden">
+              <div className="eco-card min-w-0 overflow-x-auto overflow-y-hidden">
                 <table className="min-w-full divide-y divide-[var(--border)] text-sm">
                   <thead className="bg-[var(--surface-muted)] text-left text-[var(--muted)]">
                     <tr>
@@ -377,15 +424,27 @@ export default function AdminOperatorsPage() {
         </section>
       </div>
 
-      {selectedOperatorId && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Operator details"
-          onClick={(e) => { if (e.target === e.currentTarget) closeDetails(); }}
-        >
-          <div className="max-h-[90vh] w-full max-w-4xl overflow-y-auto rounded-2xl bg-white p-6 shadow-xl">
+      <AnimatePresence>
+        {selectedOperatorId && (
+          <motion.div
+            key="operator-details"
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Operator details"
+            onClick={(e) => { if (e.target === e.currentTarget) closeDetails(); }}
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.18, ease: MOTION_EASE }}
+          >
+            <motion.div
+              className="max-h-[calc(100dvh-2rem)] w-full max-w-4xl overflow-y-auto rounded-2xl bg-white p-6 shadow-xl"
+              initial={{ opacity: 0, y: 10, scale: 0.98 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: 8, scale: 0.98 }}
+              transition={{ duration: 0.2, ease: MOTION_EASE }}
+            >
             <div className="flex items-start justify-between gap-4 border-b border-[var(--border)] pb-4">
               <div>
                 <h2 className="text-xl font-semibold text-[var(--foreground)]">
@@ -486,9 +545,10 @@ export default function AdminOperatorsPage() {
                 </section>
               </div>
             ) : null}
-          </div>
-        </div>
-      )}
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </AdminShell>
   );
 }

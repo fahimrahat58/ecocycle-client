@@ -11,7 +11,9 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { AnimatePresence, motion } from "motion/react";
 import { Icons } from "@/components/ui/icons";
+import { PRESS_TRANSITION } from "@/components/motion/app-motion";
 
 export type ConfirmTone = "default" | "danger" | "warning" | "success" | "info";
 
@@ -133,9 +135,13 @@ function ConfirmDialog({
   }, [onClose]);
 
   return (
-    <div
+    <motion.div
       className="fixed inset-0 z-[120] flex items-center justify-center p-4"
       role="presentation"
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      transition={{ duration: 0.18, ease: "easeOut" }}
     >
       <button
         type="button"
@@ -143,13 +149,17 @@ function ConfirmDialog({
         className="absolute inset-0 bg-slate-900/45 backdrop-blur-[2px]"
         onClick={() => onClose(false)}
       />
-      <div
+      <motion.div
         ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
         aria-describedby={state.description ? descriptionId : undefined}
-        className="relative z-10 w-full max-w-md rounded-2xl border border-[var(--border)] bg-white p-6 shadow-[var(--shadow-lg)]"
+        className="relative z-10 max-h-[calc(100dvh-2rem)] w-full max-w-md overflow-y-auto rounded-2xl border border-[var(--border)] bg-white p-6 shadow-[var(--shadow-lg)]"
+        initial={{ opacity: 0, scale: 0.96, y: 8 }}
+        animate={{ opacity: 1, scale: 1, y: 0 }}
+        exit={{ opacity: 0, scale: 0.97, y: 6 }}
+        transition={{ duration: 0.2, ease: "easeOut" }}
       >
         <div className="flex items-start gap-4">
           <span
@@ -170,25 +180,31 @@ function ConfirmDialog({
         </div>
 
         <div className="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
-          <button
+          <motion.button
             ref={cancelRef}
             type="button"
             onClick={() => onClose(false)}
+            whileHover={{ y: -1 }}
+            whileTap={{ scale: 0.98 }}
+            transition={PRESS_TRANSITION}
             className="inline-flex items-center justify-center rounded-xl border border-[var(--border)] bg-white px-4 py-2.5 text-sm font-semibold text-[var(--foreground)] hover:bg-[var(--surface-muted)] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[var(--ring)]"
           >
             {cancelLabel}
-          </button>
-          <button
+          </motion.button>
+          <motion.button
             ref={confirmRef}
             type="button"
             onClick={() => onClose(true)}
+            whileHover={{ y: -1 }}
+            whileTap={{ scale: 0.98 }}
+            transition={PRESS_TRANSITION}
             className={`inline-flex items-center justify-center rounded-xl px-4 py-2.5 text-sm font-semibold focus-visible:outline-none focus-visible:ring-4 ${styles.confirmBtn}`}
           >
             {confirmLabel}
-          </button>
+          </motion.button>
         </div>
-      </div>
-    </div>
+      </motion.div>
+    </motion.div>
   );
 }
 
@@ -231,7 +247,7 @@ export function ConfirmDialogProvider({ children }: { children: ReactNode }) {
   return (
     <ConfirmContext.Provider value={value}>
       {children}
-      {state && <ConfirmDialog state={state} onClose={close} />}
+      <AnimatePresence>{state && <ConfirmDialog state={state} onClose={close} />}</AnimatePresence>
     </ConfirmContext.Provider>
   );
 }

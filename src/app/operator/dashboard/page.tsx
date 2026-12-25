@@ -49,7 +49,7 @@ export default function OperatorDashboardPage() {
 
       {state.status !== "loading" && (
       <>
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
         <StatCard label="Total assigned" value={analytics?.summary.totalAssignments ?? "—"} icon={<Icons.list size={20} />} tone="green" />
         <StatCard label="Awaiting schedule (approved)" value={analytics?.summary.newAssignments ?? "—"} icon={<Icons.clipboard size={20} />} tone="amber" />
         <StatCard label="Scheduled pickups" value={analytics?.summary.scheduledAssignments ?? "—"} icon={<Icons.truck size={20} />} tone="blue" />
@@ -60,10 +60,10 @@ export default function OperatorDashboardPage() {
         <StatCard label="Total collected waste (kg)" value={analytics ? formatWeight(analytics.summary.totalCollectedWeight) : "—"} icon={<Icons.recycle size={20} />} tone="slate" />
       </div>
 
-      <div className="mt-6 grid gap-6 xl:grid-cols-2">
+      <div className="mt-6 grid grid-cols-1 gap-6 xl:grid-cols-2">
         <SectionCard title="Assignment status" description="Your assignments by current collection status.">
           {statusData.length > 0 ? (
-            <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_auto] md:items-center">
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-[minmax(0,1fr)_auto] md:items-center">
               <SimpleDonutChart data={statusData} nameKey="name" valueKey="value" />
               <ChartLegend items={statusData.map((d, i) => ({ label: `${d.name} (${d.value})`, color: CHART_COLORS[i % CHART_COLORS.length] }))} />
             </div>
@@ -75,7 +75,7 @@ export default function OperatorDashboardPage() {
         </SectionCard>
       </div>
 
-      <div className="mt-6 grid gap-6 xl:grid-cols-2">
+      <div className="mt-6 grid grid-cols-1 gap-6 xl:grid-cols-2">
         <SectionCard title="Collected by category" description="Categories in your assigned work (by request count).">
           {categoryData.length > 0 ? <SimpleBarChart data={categoryData} xKey="name" yKey="count" color={CHART_COLORS[3]} longLabels /> : <MiniEmpty title="No category data yet" description="Category breakdown will appear when assignments include categories." />}
         </SectionCard>
@@ -88,7 +88,7 @@ export default function OperatorDashboardPage() {
         </SectionCard>
       </div>
 
-      <div className="mt-6 grid gap-6 xl:grid-cols-2">
+      <div className="mt-6 grid grid-cols-1 gap-6 xl:grid-cols-2">
         <SectionCard title="Monthly waste collected" description="Actual collected weight by collection date.">
           {monthlyWasteData.some((d) => d.collected > 0) ? <SimpleBarChart data={monthlyWasteData} xKey="month" yKey="collected" color={CHART_COLORS[1]} /> : <MiniEmpty title="No monthly waste data yet" description="Monthly totals appear after you record actual collected weights." />}
         </SectionCard>
@@ -131,7 +131,7 @@ export default function OperatorDashboardPage() {
 
       <div className="mt-6">
         <SectionCard title="Quick actions" description="Jump to your common tasks.">
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {[
               { href: "/operator/requests", icon: <Icons.clipboard size={18} />, title: "View assigned requests", desc: "See details, schedule pickups, and update progress." },
               { href: "/operator/recycling", icon: <Icons.recycle size={18} />, title: "Record recycling", desc: "Process paid collections and mark requests completed." },

@@ -10,6 +10,7 @@ import { Icons } from "@/components/ui/icons";
 import { CategoryGridSkeleton } from "@/components/ui/skeletons";
 import { SafeImage } from "@/components/ui/safe-image";
 import { PickupButton } from "@/components/pickup-cta";
+import { Reveal } from "@/components/motion/reveal";
 
 const publicCall: CustomerApiCall = <T,>(endpoint: string, options?: ApiRequestOptions) =>
   apiRequest<T>(endpoint, options);
@@ -88,12 +89,12 @@ export function CollectionServices() {
 
           {state.status === "ready" && state.categories.length > 0 && (
             <div className="grid gap-6 md:grid-cols-2 xl:grid-cols-3">
-              {state.categories.map((category) => {
+              {state.categories.map((category, index) => {
                 const price = formatPricePerUnit(category.pricePerUnit);
                 const detailHref = `/categories/${encodeURIComponent(category.slug)}`;
                 const acceptedWaste = Array.isArray(category.acceptedWaste) ? category.acceptedWaste.filter(Boolean) : [];
                 return (
-                  <article key={category.id} className="eco-card group flex flex-col overflow-hidden">
+                  <Reveal key={category.id} className="eco-card group flex flex-col overflow-hidden" delay={Math.min(index, 6) * 0.04}>
                     <div className="relative h-48 overflow-hidden bg-[#edf5f1]">
                       <SafeImage
                         src={category.imageUrl}
@@ -146,7 +147,7 @@ export function CollectionServices() {
                         </Link>
                       </div>
                     </div>
-                  </article>
+                  </Reveal>
                 );
               })}
             </div>

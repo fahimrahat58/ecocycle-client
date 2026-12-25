@@ -133,8 +133,8 @@ export default function AdminPaymentsPage() {
         Read-only monitoring only. No manual &quot;mark as paid&quot; action is available. Stripe session/payment intent IDs and secrets are not exposed.
       </div>
 
-      <form onSubmit={applyFilters} className="mb-6 grid gap-4 rounded-2xl border border-[var(--border)] bg-white p-4 shadow-sm lg:grid-cols-[1.2fr_auto_auto_auto_auto_auto_auto] lg:items-end">
-        <div>
+      <form onSubmit={applyFilters} className="mb-6 grid grid-cols-1 gap-4 rounded-2xl border border-[var(--border)] bg-white p-4 shadow-sm sm:grid-cols-2 xl:grid-cols-[1.2fr_auto_auto_auto_auto_auto_auto] xl:items-end">
+        <div className="min-w-0 sm:col-span-2 xl:col-span-1">
           <label htmlFor="pay-search" className="mb-1 block text-sm font-medium text-gray-700">Search</label>
           <input id="pay-search" value={searchInput} onChange={(e) => setSearchInput(e.target.value)} maxLength={100}
             className="w-full rounded-lg border border-gray-300 bg-white px-4 py-2.5 text-sm text-[var(--foreground)] outline-none focus:border-[var(--primary)] focus:ring-4 focus:ring-[var(--ring)]"
@@ -178,8 +178,8 @@ export default function AdminPaymentsPage() {
 
       {data && !loading && !error && <p className="mb-4 text-sm text-[var(--muted)]">{data.pagination.total} payment{data.pagination.total === 1 ? "" : "s"} total</p>}
 
-      <div className="grid gap-6 xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
-        <div>
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
+        <div className="min-w-0">
           {error ? (
             <ErrorState message={error} onRetry={() => void refetch()} />
           ) : loading ? (
@@ -188,7 +188,7 @@ export default function AdminPaymentsPage() {
             <EmptyState title="No payments found" description="Try adjusting search or filters." />
           ) : (
             <>
-              <div className="overflow-x-auto eco-card overflow-hidden">
+              <div className="eco-card min-w-0 overflow-x-auto overflow-y-hidden">
                 <table className="min-w-full divide-y divide-[var(--border)] text-sm">
                   <thead className="bg-[var(--surface-muted)] text-left text-[var(--muted)]">
                     <tr>
@@ -238,7 +238,7 @@ export default function AdminPaymentsPage() {
           )}
         </div>
 
-        <aside className="eco-card p-6">
+        <aside className="eco-card min-w-0 p-6">
           <div className="flex items-center justify-between gap-3">
             <h2 className="text-lg font-semibold text-[var(--foreground)]">Payment details</h2>
             {selectedId && <button type="button" onClick={() => void loadDetail(selectedId)} className="text-sm font-semibold text-[var(--primary)] hover:underline">Refresh</button>}

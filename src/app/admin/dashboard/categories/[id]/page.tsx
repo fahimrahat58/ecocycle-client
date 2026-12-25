@@ -44,7 +44,7 @@ function CategoryEditor({ category, onChanged }: { category: AdminCategory; onCh
   const [previewUrl, setPreviewUrl] = useState("");
 
   const handleImageUpload = async (file: File | null) => {
-    if (!file) return;
+    if (!file || uploading) return;
     setErrors((e) => ({ ...e, imageUrl: undefined }));
     setActionError("");
     const validationError = validateImageFile(file);
@@ -95,7 +95,7 @@ function CategoryEditor({ category, onChanged }: { category: AdminCategory; onCh
 
   const onSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (busy) return;
+    if (busy || uploading) return;
     setActionError("");
     setActionSuccess("");
     const next = validate();

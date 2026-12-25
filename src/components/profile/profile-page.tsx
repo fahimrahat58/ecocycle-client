@@ -130,6 +130,11 @@ function ProfileEditor({
       event.target.value = "";
       return;
     }
+    if (file.size <= 0) {
+      setFormError("Profile image file cannot be empty.");
+      event.target.value = "";
+      return;
+    }
     if (file.size > UPLOAD_MAX_BYTES) {
       setFormError("Profile image must be 5 MiB or smaller.");
       event.target.value = "";
@@ -180,6 +185,9 @@ function ProfileEditor({
     if (imageFile) {
       if (!isSupportedImageType(imageFile.type)) {
         return "Profile image must be a JPEG, PNG, or WebP file.";
+      }
+      if (imageFile.size <= 0) {
+        return "Profile image file cannot be empty.";
       }
       if (imageFile.size > UPLOAD_MAX_BYTES) {
         return "Profile image must be 5 MiB or smaller.";

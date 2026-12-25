@@ -42,8 +42,8 @@ export function PublicSiteFooter() {
   return (
     <footer className="border-t border-[var(--border)] bg-[#123c2d] text-white">
       <div className="eco-container py-14">
-        <div className="grid gap-10 md:grid-cols-2 lg:grid-cols-12">
-          <div className="lg:col-span-4">
+        <div className="grid gap-10 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-12">
+          <div className="md:col-span-2 lg:col-span-3 xl:col-span-4">
             <Link href="/" className="inline-flex items-center gap-2.5">
               <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-white/10 text-[#a7e3c6] ring-1 ring-white/15"><Icons.leaf size={20} /></span>
               <span className="text-xl font-bold tracking-tight">EcoCycle</span>
@@ -62,7 +62,7 @@ export function PublicSiteFooter() {
             </div>
           </div>
 
-          <div className="lg:col-span-2">
+          <div className="lg:col-span-1 xl:col-span-2">
             <h2 className="text-sm font-semibold text-white">Platform</h2>
             <ul className="mt-4 space-y-3 text-sm text-emerald-50/78">
               <li><Link href="/" className="hover:text-white">Home</Link></li>
@@ -72,7 +72,7 @@ export function PublicSiteFooter() {
             </ul>
           </div>
 
-          <div className="lg:col-span-2">
+          <div className="lg:col-span-1 xl:col-span-2">
             <h2 className="text-sm font-semibold text-white">Account</h2>
             <ul className="mt-4 space-y-3 text-sm text-emerald-50/78">
               <li><Link href="/login" className="hover:text-white">Log in</Link></li>
@@ -84,7 +84,7 @@ export function PublicSiteFooter() {
             </ul>
           </div>
 
-          <div className="lg:col-span-2">
+          <div className="lg:col-span-1 xl:col-span-2">
             <h2 className="text-sm font-semibold text-white">Waste categories</h2>
             <ul className="mt-4 space-y-3 text-sm text-emerald-50/78" aria-busy={loadingCategories || undefined}>
               {loadingCategories ? (
@@ -105,11 +105,11 @@ export function PublicSiteFooter() {
             </ul>
           </div>
 
-          <div className="lg:col-span-2">
+          <div className="lg:col-span-1 xl:col-span-2">
             <h2 className="text-sm font-semibold text-white">Contact &amp; legal</h2>
             <ul className="mt-4 space-y-3 text-sm text-emerald-50/78">
               <li className="flex gap-3"><span className="mt-0.5 text-[#a7e3c6]"><Icons.mapPin size={16} /></span><span>Service availability depends on active service areas configured in EcoCycle.</span></li>
-              <li className="flex gap-3"><span className="mt-0.5 text-[#a7e3c6]"><Icons.message size={16} /></span><a href="mailto:support@ecocycle.local" className="hover:text-white">support@ecocycle.local</a></li>
+              <li className="flex gap-3"><span className="mt-0.5 text-[#a7e3c6]"><Icons.message size={16} /></span><a href="mailto:support@ecocycle.local" className="min-w-0 break-all hover:text-white">support@ecocycle.local</a></li>
               <li className="flex gap-3"><span className="mt-0.5 text-[#a7e3c6]"><Icons.phone size={16} /></span><a href="tel:+15550102026" className="hover:text-white">+1 (555) 010-2026</a></li>
             </ul>
             <div className="mt-5 flex flex-wrap gap-x-5 gap-y-2 text-sm text-emerald-50/78">

@@ -57,8 +57,8 @@ export default function MyRequestsPage() {
       actions={<PrimaryLink href="/dashboard/requests/new">New request</PrimaryLink>}
     >
       <div className="eco-card mb-5 p-4">
-        <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,260px)_220px_180px_auto] lg:items-end">
+        <div className="flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-[minmax(0,260px)_220px_180px_auto] xl:items-end">
             <div>
               <label htmlFor="request-search" className="block text-xs font-semibold uppercase tracking-wide text-[var(--muted)]">Search</label>
               <input id="request-search" value={searchInput} onChange={(e) => setSearchInput(e.target.value)}

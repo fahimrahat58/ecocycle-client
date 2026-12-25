@@ -10,6 +10,7 @@ import { Icons } from "@/components/ui/icons";
 import { CategoryGridSkeleton } from "@/components/ui/skeletons";
 import { SafeImage } from "@/components/ui/safe-image";
 import { PickupButton } from "@/components/pickup-cta";
+import { Reveal } from "@/components/motion/reveal";
 
 const PAGE_SIZE = 12;
 
@@ -110,11 +111,11 @@ export default function WasteCategoriesPage(): ReactNode {
               </div>
 
               <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-                {categories.map((category: ActiveCategory) => {
+                {categories.map((category: ActiveCategory, index: number) => {
                   const price = formatPricePerUnit(category.pricePerUnit);
                   const detailHref = `/categories/${encodeURIComponent(category.slug)}`;
                   return (
-                    <article key={category.id} className="eco-card group flex flex-col overflow-hidden">
+                    <Reveal key={category.id} className="eco-card group flex flex-col overflow-hidden" delay={Math.min(index, 8) * 0.04}>
                       <div className="relative h-44 overflow-hidden bg-[#edf5f1]">
                         <SafeImage
                           src={category.imageUrl}
@@ -148,7 +149,7 @@ export default function WasteCategoriesPage(): ReactNode {
                           <PickupButton className="inline-flex items-center gap-1.5 text-sm font-semibold text-[var(--foreground)] hover:text-[var(--primary)] disabled:cursor-wait disabled:opacity-70">Request pickup</PickupButton>
                         </div>
                       </div>
-                    </article>
+                    </Reveal>
                   );
                 })}
               </div>

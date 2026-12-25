@@ -3,6 +3,7 @@ import Link from "next/link";
 import { Icons } from "@/components/ui/icons";
 import { PickupButton } from "@/components/pickup-cta";
 import { CollectionServices } from "./collection-services";
+import { Reveal } from "@/components/motion/reveal";
 
 export const metadata: Metadata = {
   title: "Services | EcoCycle",
@@ -77,8 +78,8 @@ export default function ServicesPage() {
             </p>
           </div>
           <div className="mt-10 grid gap-6 md:grid-cols-2 xl:grid-cols-3">
-            {capabilities.map((s) => (
-              <article key={s.title} className="eco-card flex flex-col p-6">
+            {capabilities.map((s, index) => (
+              <Reveal key={s.title} className="eco-card flex flex-col p-6" delay={Math.min(index, 6) * 0.04}>
                 <span className="inline-flex h-12 w-12 items-center justify-center rounded-xl bg-[var(--primary-soft)] text-[var(--primary)]">{s.icon}</span>
                 <h3 className="mt-5 text-xl font-semibold text-[var(--foreground)]">{s.title}</h3>
                 <p className="mt-2 text-sm leading-6 text-[var(--muted)]">{s.text}</p>
@@ -90,7 +91,7 @@ export default function ServicesPage() {
                     </li>
                   ))}
                 </ul>
-              </article>
+              </Reveal>
             ))}
           </div>
         </div>
@@ -107,14 +108,14 @@ export default function ServicesPage() {
                 { role: "Customers", text: "Request pickups, track status, pay securely, and view recycling results." },
                 { role: "Operators", text: "See assigned jobs, confirm schedules, collect waste, and record real weights." },
                 { role: "Administrators", text: "Manage categories, service areas, approvals, pricing, operators, and processing outcomes." },
-              ].map((r) => (
-                <div key={r.role} className="flex gap-4 rounded-xl border border-[var(--border)] bg-[var(--surface-muted)] p-4">
+              ].map((r, index) => (
+                <Reveal key={r.role} className="flex gap-4 rounded-xl border border-[var(--border)] bg-[var(--surface-muted)] p-4" delay={Math.min(index, 3) * 0.05}>
                   <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-white text-[var(--primary)] shadow-sm"><Icons.user size={18} /></span>
                   <div>
                     <p className="font-semibold text-[var(--foreground)]">{r.role}</p>
                     <p className="mt-1 text-sm leading-6 text-[var(--muted)]">{r.text}</p>
                   </div>
-                </div>
+                </Reveal>
               ))}
             </div>
           </div>

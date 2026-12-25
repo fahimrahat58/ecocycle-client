@@ -98,7 +98,7 @@ export default function OperatorRequestsPage() {
         </Link>
       }
     >
-      <div className="eco-card mb-6 grid gap-4 p-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="eco-card mb-6 grid grid-cols-1 gap-4 p-4 sm:grid-cols-2 lg:grid-cols-4">
         <form
           className="sm:col-span-2 lg:col-span-2"
           onSubmit={(event) => {

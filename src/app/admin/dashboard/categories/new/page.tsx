@@ -49,7 +49,7 @@ export default function NewCategoryPage() {
   const [previewUrl, setPreviewUrl] = useState("");
 
   const handleImageUpload = async (file: File | null) => {
-    if (!file) return;
+    if (!file || uploading) return;
     setErrors((e) => ({ ...e, imageUrl: undefined }));
     setSubmitError("");
     const validationError = validateImageFile(file);
@@ -83,7 +83,7 @@ export default function NewCategoryPage() {
 
   const onSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (saving || !isAdmin) return;
+    if (saving || uploading || !isAdmin) return;
     setSubmitError("");
     const nextErrors = validate(values);
     if (Object.keys(nextErrors).length > 0) { setErrors(nextErrors); return; }
@@ -181,8 +181,8 @@ export default function NewCategoryPage() {
         {submitError && <p role="alert" className="mt-4 rounded-lg bg-red-50 p-3 text-sm text-red-700">{submitError}</p>}
 
         <div className="mt-6 flex flex-wrap gap-3">
-          <button type="submit" disabled={saving} className="rounded-lg bg-[var(--primary)] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[var(--primary-hover)] disabled:cursor-not-allowed disabled:opacity-60">
-            {saving ? "Creating..." : "Create category"}
+          <button type="submit" disabled={saving || uploading} className="rounded-lg bg-[var(--primary)] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[var(--primary-hover)] disabled:cursor-not-allowed disabled:opacity-60">
+            {saving ? "Creating..." : uploading ? "Uploading image..." : "Create category"}
           </button>
           <Link href="/admin/dashboard/categories" className="rounded-lg border border-gray-300 px-5 py-2.5 text-sm font-semibold text-gray-700 hover:bg-[var(--surface-muted)]">Cancel</Link>
         </div>

@@ -3,7 +3,10 @@ import { mongodbAdapter } from "@better-auth/mongo-adapter";
 import { jwt } from "better-auth/plugins";
 import { createAuthMiddleware } from "better-auth/api";
 import clientPromise from "./mongodb";
-import { enforceSignUpPasswordPolicy } from "./registration-password";
+import {
+  enforceSignUpPasswordPolicy,
+  enforceSignUpRegistrationFieldsPolicy,
+} from "./registration-password";
 import {
   assertNoWildcardTrustedOriginEnv,
   resolveTrustedOrigins,
@@ -46,6 +49,7 @@ export const auth = betterAuth({
   hooks: {
     before: createAuthMiddleware(async (ctx) => {
       enforceSignUpPasswordPolicy(ctx.path, ctx.body);
+      enforceSignUpRegistrationFieldsPolicy(ctx.path, ctx.body);
     }),
   },
 

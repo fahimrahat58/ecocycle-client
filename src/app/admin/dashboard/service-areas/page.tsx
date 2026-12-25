@@ -154,8 +154,8 @@ export default function AdminServiceAreasPage() {
 
   return (
     <AdminShell title="Service areas" description="Manage active service areas available for collection operations.">
-      <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
-        <section className="eco-card p-6">
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
+        <section className="eco-card min-w-0 p-6">
           <h2 className="text-lg font-semibold text-[var(--foreground)]">{editingId ? "Edit service area" : "Create service area"}</h2>
           <p className="mt-1 text-sm text-[var(--muted)]">Public users can only see active service areas.</p>
           {message && <p className="mt-4 rounded-lg bg-green-50 px-3 py-2 text-sm text-green-700">{message}</p>}
@@ -189,20 +189,20 @@ export default function AdminServiceAreasPage() {
           </form>
         </section>
 
-        <section>
+        <section className="min-w-0">
           <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-            <form onSubmit={onSearch} className="flex gap-2">
-              <div>
+            <form onSubmit={onSearch} className="flex w-full min-w-0 flex-col gap-2 sm:flex-row sm:items-end">
+              <div className="min-w-0 sm:flex-1">
                 <label htmlFor="sa-search" className="mb-1 block text-sm font-medium text-gray-700">Search</label>
                 <input id="sa-search" value={searchInput} onChange={(e) => setSearchInput(e.target.value)} maxLength={100}
-                  className="rounded-lg border border-gray-300 bg-white px-4 py-2.5 text-sm outline-none focus:border-[var(--primary)] focus:ring-4 focus:ring-[var(--ring)]" placeholder="Service area name" />
+                  className="w-full rounded-lg border border-gray-300 bg-white px-4 py-2.5 text-sm outline-none focus:border-[var(--primary)] focus:ring-4 focus:ring-[var(--ring)]" placeholder="Service area name" />
               </div>
-              <button type="submit" className="self-end rounded-lg border border-gray-300 bg-white px-4 py-2.5 text-sm font-semibold text-gray-700 hover:bg-[var(--surface-muted)]">Search</button>
+              <button type="submit" className="w-full rounded-lg border border-gray-300 bg-white px-4 py-2.5 text-sm font-semibold text-gray-700 hover:bg-[var(--surface-muted)] sm:w-auto">Search</button>
             </form>
             <div>
               <label htmlFor="sa-status" className="mb-1 block text-sm font-medium text-gray-700">Status</label>
               <select id="sa-status" value={status} onChange={(e) => { setStatus(e.target.value as StatusFilter); setPage(1); }}
-                className="rounded-lg border border-gray-300 bg-white px-4 py-2.5 text-sm outline-none focus:border-[var(--primary)] focus:ring-4 focus:ring-[var(--ring)]">
+                className="w-full rounded-lg border border-gray-300 bg-white px-4 py-2.5 text-sm outline-none focus:border-[var(--primary)] focus:ring-4 focus:ring-[var(--ring)] sm:w-auto">
                 <option value="all">All</option>
                 <option value="active">Active</option>
                 <option value="inactive">Inactive</option>
@@ -217,7 +217,7 @@ export default function AdminServiceAreasPage() {
           ) : !data || data.serviceAreas.length === 0 ? (
             <EmptyState title="No service areas found" description="Create a service area or adjust filters." />
           ) : (
-            <div className="overflow-x-auto eco-card overflow-hidden">
+            <div className="eco-card min-w-0 overflow-x-auto overflow-y-hidden">
               <table className="min-w-full divide-y divide-[var(--border)] text-sm">
                 <thead className="bg-[var(--surface-muted)] text-left text-[var(--muted)]">
                   <tr>

@@ -7,6 +7,7 @@ import { PublicSiteFooter } from "@/components/public-site-footer";
 import { PublicSiteHeader } from "@/components/public-site-header";
 import { ConfirmDialogProvider } from "@/components/ui/confirm-dialog";
 import { ToastProvider } from "@/components/ui/toast";
+import { AppMotionProvider, RouteTransition } from "@/components/motion/app-motion";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -36,17 +37,19 @@ export default function RootLayout({ children }: { children: ReactNode }) {
     >
       <body className="min-h-full flex flex-col">
         <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
-        <ToastProvider>
-          <ConfirmDialogProvider>
-            <Suspense fallback={null}>
-              <PublicSiteHeader />
-            </Suspense>
-            {children}
-            <Suspense fallback={null}>
-              <PublicSiteFooter />
-            </Suspense>
-          </ConfirmDialogProvider>
-        </ToastProvider>
+        <AppMotionProvider>
+          <ToastProvider>
+            <ConfirmDialogProvider>
+              <Suspense fallback={null}>
+                <PublicSiteHeader />
+              </Suspense>
+              <RouteTransition>{children}</RouteTransition>
+              <Suspense fallback={null}>
+                <PublicSiteFooter />
+              </Suspense>
+            </ConfirmDialogProvider>
+          </ToastProvider>
+        </AppMotionProvider>
       </body>
     </html>
   );

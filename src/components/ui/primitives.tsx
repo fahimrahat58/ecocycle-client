@@ -1,5 +1,11 @@
+"use client";
+
 import Link from "next/link";
+import { motion } from "motion/react";
+import { PRESS_TRANSITION } from "@/components/motion/app-motion";
 import type { ReactNode } from "react";
+
+const MotionLink = motion.create(Link);
 
 type Tone = "green" | "blue" | "amber" | "slate";
 
@@ -47,7 +53,12 @@ export function StatCard({
   detail?: string;
 }) {
   return (
-    <div className="eco-card p-5 sm:p-6">
+    <motion.div
+      className="eco-card p-5 sm:p-6"
+      initial={{ opacity: 0, y: 6 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.24, ease: "easeOut" }}
+    >
       <div className="flex items-start justify-between gap-4">
         <div>
           <p className="text-sm font-medium text-[var(--muted)]">{label}</p>
@@ -56,7 +67,7 @@ export function StatCard({
         </div>
         <span className={`inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${tones[tone]}`}>{icon}</span>
       </div>
-    </div>
+    </motion.div>
   );
 }
 
@@ -74,7 +85,12 @@ export function SectionCard({
   className?: string;
 }) {
   return (
-    <section className={`eco-card p-6 ${className}`.trim()}>
+    <motion.section
+      className={`eco-card min-w-0 p-6 ${className}`.trim()}
+      initial={{ opacity: 0, y: 6 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.26, ease: "easeOut" }}
+    >
       <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div>
           <h2 className="text-lg font-semibold text-[var(--foreground)]">{title}</h2>
@@ -83,7 +99,7 @@ export function SectionCard({
         {action}
       </div>
       {children}
-    </section>
+    </motion.section>
   );
 }
 
@@ -108,11 +124,11 @@ export function Td({ children, className = "", colSpan }: { children: ReactNode;
 }
 
 export function ActionLink({ href, children }: { href: string; children: ReactNode }) {
-  return <Link href={href} className="inline-flex items-center rounded-lg border border-[var(--border)] bg-white px-3 py-2 text-sm font-semibold text-[var(--foreground)] hover:bg-[var(--surface-muted)]">{children}</Link>;
+  return <MotionLink href={href} whileHover={{ y: -1 }} whileTap={{ scale: 0.98 }} transition={PRESS_TRANSITION} className="inline-flex items-center rounded-lg border border-[var(--border)] bg-white px-3 py-2 text-sm font-semibold text-[var(--foreground)] hover:bg-[var(--surface-muted)]">{children}</MotionLink>;
 }
 
 export function PrimaryLink({ href, children }: { href: string; children: ReactNode }) {
-  return <Link href={href} className="inline-flex items-center justify-center rounded-lg bg-[var(--primary)] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[var(--primary-hover)]">{children}</Link>;
+  return <MotionLink href={href} whileHover={{ y: -1 }} whileTap={{ scale: 0.98 }} transition={PRESS_TRANSITION} className="inline-flex items-center justify-center rounded-lg bg-[var(--primary)] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[var(--primary-hover)]">{children}</MotionLink>;
 }
 
 export function StatusBadge({ label, tone }: { label: string; tone: string }) {

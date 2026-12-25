@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Icons } from "@/components/ui/icons";
+import { Reveal } from "@/components/motion/reveal";
 
 export const metadata: Metadata = {
   title: "About Us | EcoCycle",
@@ -38,7 +39,7 @@ export default function AboutPage() {
 
       <section className="py-16 sm:py-20">
         <div className="eco-container grid gap-8 lg:grid-cols-2">
-          <div className="eco-card p-8">
+          <Reveal className="eco-card p-8">
             <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[var(--primary)]">Our mission</p>
             <h2 className="mt-3 text-2xl font-bold tracking-tight text-[var(--foreground)]">Simplify responsible waste management for everyone.</h2>
             <p className="mt-4 text-sm leading-7 text-[var(--muted)]">
@@ -47,8 +48,8 @@ export default function AboutPage() {
             <p className="mt-4 text-sm leading-7 text-[var(--muted)]">
               By making the full lifecycle visible  -  from request to collection to recycling  -  we help communities build better habits and reduce waste going to landfills.
             </p>
-          </div>
-          <div className="eco-card p-8">
+          </Reveal>
+          <Reveal className="eco-card p-8" delay={0.06}>
             <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[var(--primary)]">Our vision</p>
             <h2 className="mt-3 text-2xl font-bold tracking-tight text-[var(--foreground)]">A future where every recyclable finds its right place.</h2>
             <p className="mt-4 text-sm leading-7 text-[var(--muted)]">
@@ -61,7 +62,7 @@ export default function AboutPage() {
                 </div>
               ))}
             </div>
-          </div>
+          </Reveal>
         </div>
       </section>
 
@@ -73,12 +74,12 @@ export default function AboutPage() {
             <p className="mt-4 text-base leading-7 text-[var(--muted)]">The platform is designed around clarity, accountability, and environmental responsibility.</p>
           </div>
           <div className="mt-12 grid gap-6 md:grid-cols-2 lg:grid-cols-4">
-            {values.map((v) => (
-              <div key={v.title} className="eco-card p-6">
+            {values.map((v, index) => (
+              <Reveal key={v.title} className="eco-card p-6" delay={Math.min(index, 4) * 0.05}>
                 <span className="inline-flex h-12 w-12 items-center justify-center rounded-xl bg-[var(--primary-soft)] text-[var(--primary)]">{v.icon}</span>
                 <h3 className="mt-5 text-lg font-semibold text-[var(--foreground)]">{v.title}</h3>
                 <p className="mt-2 text-sm leading-6 text-[var(--muted)]">{v.text}</p>
-              </div>
+              </Reveal>
             ))}
           </div>
         </div>

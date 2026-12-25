@@ -14,6 +14,25 @@ const LOCALHOST_ORIGINS = [
   "http://127.0.0.1:3001",
 ] as const;
 
+const LOCAL_HOSTNAMES = new Set(["localhost", "127.0.0.1", "[::1]", "::1"]);
+
+const isLocalhostOrigin = (origin: string): boolean => {
+  try {
+    return LOCAL_HOSTNAMES.has(new URL(origin).hostname);
+  } catch {
+    return false;
+  }
+};
+
+/**
+ * Production deployments (Vercel sets VERCEL=1) never trust localhost origins,
+ * even if a local env file leaks into the build. Local development keeps the
+ * fixed localhost list and must not trust the production domain.
+ */
+export const isProductionDeployment = (
+  env: TrustedOriginEnv = process.env,
+): boolean => Boolean(env.VERCEL?.trim());
+
 export const normalizeOrigin = (value: string | undefined): string | null => {
   const trimmed = value?.trim();
 
@@ -50,29 +69,35 @@ export type TrustedOriginEnv = Readonly<Record<string, string | undefined>>;
 
 export const resolveTrustedOrigins = (
   env: TrustedOriginEnv = process.env,
-): string[] =>
-  Array.from(
-    new Set([
-      // Explicit environment configuration (production + approved previews).
-      ...[
-        env.BETTER_AUTH_URL,
-        env.NEXT_PUBLIC_BETTER_AUTH_URL,
-        env.NEXT_PUBLIC_APP_URL,
-        ...parseOriginList(env.ECOCYCLE_TRUSTED_ORIGINS),
-      ]
-        .map(normalizeOrigin)
-        .filter((origin): origin is string => Boolean(origin)),
-      // Local development only.
-      ...LOCALHOST_ORIGINS,
-    ]),
-  );
+): string[] => {
+  const configured = [
+    env.BETTER_AUTH_URL,
+    env.NEXT_PUBLIC_BETTER_AUTH_URL,
+    env.NEXT_PUBLIC_APP_URL,
+    ...parseOriginList(env.ECOCYCLE_TRUSTED_ORIGINS),
+  ]
+    .map(normalizeOrigin)
+    .filter((origin): origin is string => Boolean(origin));
+
+  if (isProductionDeployment(env)) {
+    // Production: explicitly configured HTTPS origins only. No localhost.
+    return Array.from(new Set(configured.filter((origin) => origin.startsWith("https://"))));
+  }
+
+  // Local development: configured origins plus the fixed localhost list.
+  return Array.from(new Set([...configured, ...LOCALHOST_ORIGINS]));
+};
 
 export const isTrustedOrigin = (
   origin: string,
   env: TrustedOriginEnv = process.env,
 ): boolean => {
   const normalized = normalizeOrigin(origin);
-  return Boolean(normalized && resolveTrustedOrigins(env).includes(normalized));
+  if (!normalized) return false;
+  // Explicit production model: a localhost origin is never trusted there,
+  // even if it was listed in the environment configuration by mistake.
+  if (isProductionDeployment(env) && isLocalhostOrigin(normalized)) return false;
+  return resolveTrustedOrigins(env).includes(normalized);
 };
 
 /**

@@ -88,6 +88,29 @@ export const EMPTY_REQUEST_FORM: RequestFormValues = createEmptyRequestForm();
 const OBJECT_ID_PATTERN = /^[0-9a-fA-F]{24}$/;
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 const TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
+// Backend interprets preferred pickup date/time in Asia/Dhaka (UTC+06:00, no DST).
+const DHAKA_UTC_OFFSET = "+06:00";
+
+export const getTodayInDhaka = (now: Date = new Date()): string => {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: "Asia/Dhaka",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(now);
+  const get = (type: string) => parts.find((p) => p.type === type)?.value ?? "";
+  return `${get("year")}-${get("month")}-${get("day")}`;
+};
+
+export const isPreferredPickupInPast = (
+  dateStr: string,
+  timeStr: string,
+  nowMs: number = Date.now(),
+): boolean => {
+  if (!DATE_PATTERN.test(dateStr) || !TIME_PATTERN.test(timeStr)) return false;
+  const instantMs = Date.parse(`${dateStr}T${timeStr}:00${DHAKA_UTC_OFFSET}`);
+  return Number.isFinite(instantMs) && instantMs < nowMs;
+};
 
 const isQuantityUnit = (value: string): value is QuantityUnit =>
   (QUANTITY_UNITS as readonly string[]).includes(value);
@@ -127,6 +150,8 @@ const validateItem = (
   if (item.imageFile) {
     if (!isWasteImageType(item.imageFile.type)) {
       errors[`items.${index}.image`] = "Waste image must be a JPEG, PNG, or WebP file.";
+    } else if (item.imageFile.size <= 0) {
+      errors[`items.${index}.image`] = "Waste image file cannot be empty.";
     } else if (item.imageFile.size > UPLOAD_MAX_BYTES) {
       errors[`items.${index}.image`] = "Waste image must be 5 MiB or smaller.";
     }
@@ -207,6 +232,8 @@ export const validateRequestForm = (
 
   if (!TIME_PATTERN.test(values.preferredPickupTime)) {
     errors.preferredPickupTime = "Choose a time in HH:mm format.";
+  } else if (!errors.preferredPickupDate && isPreferredPickupInPast(values.preferredPickupDate, values.preferredPickupTime)) {
+    errors.preferredPickupTime = "Preferred pickup date and time cannot be in the past.";
   }
 
   if (additionalNotes.length > 2000) {

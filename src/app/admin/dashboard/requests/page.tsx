@@ -78,7 +78,7 @@ export default function AdminRequestsPage() {
       description="Review and manage raw-material pickup requests across the platform. Open a request to see full details and take authorized actions."
     >
       <div className="mb-6 rounded-2xl border border-[var(--border)] bg-white p-4 lg:p-5">
-        <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_auto_auto_auto] lg:items-end">
+        <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_auto_auto_auto] xl:items-end">
           <form onSubmit={onSearch} className="flex flex-col gap-2 sm:flex-row sm:items-end">
             <div className="min-w-0 flex-1">
               <label htmlFor="req-search" className="mb-1 block text-sm font-medium text-gray-700">Search</label>

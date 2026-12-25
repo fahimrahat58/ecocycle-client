@@ -369,6 +369,10 @@ export default function OperatorRequestDetails({ requestId }: RequestDetailsProp
       setActionError("Proof image/document must be JPEG, PNG, WebP, or PDF.");
       return;
     }
+    if (proofFile.size <= 0) {
+      setActionError("Proof file cannot be empty.");
+      return;
+    }
     if (proofFile.size > UPLOAD_MAX_BYTES) {
       setActionError("Proof file must be 5 MiB or smaller.");
       return;

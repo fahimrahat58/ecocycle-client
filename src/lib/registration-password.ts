@@ -37,3 +37,37 @@ export const enforceSignUpPasswordPolicy = (path: string, body: unknown): void =
     throw new APIError("BAD_REQUEST", { code, message });
   }
 };
+
+const SIGNUP_PHONE_PATTERN = /^[+0-9()\-\s]{7,30}$/;
+
+/**
+ * Server-side registration name/phone policy for `/sign-up/email` only.
+ * Mirrors the registration form rules independently of the client and leaves
+ * OAuth, sign-in, and every other Better Auth endpoint untouched.
+ */
+export const enforceSignUpRegistrationFieldsPolicy = (path: string, body: unknown): void => {
+  if (path !== "/sign-up/email") return;
+
+  const fields = (body && typeof body === "object" ? body : {}) as Record<string, unknown>;
+  const name = typeof fields.name === "string" ? fields.name.trim() : "";
+  if (name.length < 2 || name.length > 100) {
+    throw new APIError("BAD_REQUEST", {
+      code: "INVALID_NAME",
+      message: "Full name must be between 2 and 100 characters.",
+    });
+  }
+
+  const rawPhone = typeof fields.phoneNumber === "string" ? fields.phoneNumber.trim() : "";
+  if (!rawPhone) {
+    throw new APIError("BAD_REQUEST", {
+      code: "PHONE_NUMBER_REQUIRED",
+      message: "Phone number is required.",
+    });
+  }
+  if (!SIGNUP_PHONE_PATTERN.test(rawPhone)) {
+    throw new APIError("BAD_REQUEST", {
+      code: "INVALID_PHONE_NUMBER",
+      message: "Enter a valid phone number (7-30 characters using digits, spaces, +, -, or parentheses).",
+    });
+  }
+};
