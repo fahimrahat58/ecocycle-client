@@ -15,6 +15,10 @@ import {
 import { Icons } from "@/components/ui/icons";
 import { useToast } from "@/components/ui/toast";
 import { AuthPageSkeleton } from "@/components/ui/skeletons";
+import {
+  getConfirmPasswordError,
+  getRegistrationPasswordError,
+} from "@/lib/registration-password";
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const PHONE_PATTERN = /^[+0-9()\-\s]{7,30}$/;
@@ -24,6 +28,7 @@ interface RegisterFieldErrors {
   email?: string;
   phoneNumber?: string;
   password?: string;
+  confirmPassword?: string;
 }
 
 function RegisterForm() {
@@ -35,6 +40,7 @@ function RegisterForm() {
   const [error, setError] = useState("");
   const [fieldErrors, setFieldErrors] = useState<RegisterFieldErrors>({});
   const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
 
   const clearFieldError = (field: keyof RegisterFieldErrors) => {
     setFieldErrors((current) => ({ ...current, [field]: undefined }));
@@ -50,6 +56,7 @@ function RegisterForm() {
     const email = String(formData.get("email") || "").trim();
     const phoneNumber = String(formData.get("phoneNumber") || "").trim();
     const password = String(formData.get("password") || "");
+    const confirmPassword = String(formData.get("confirmPassword") || "");
 
     const nextFieldErrors: RegisterFieldErrors = {};
     if (name.length < 2) nextFieldErrors.name = "Full name must be at least 2 characters.";
@@ -57,11 +64,13 @@ function RegisterForm() {
     else if (!EMAIL_PATTERN.test(email)) nextFieldErrors.email = "Enter a valid email address.";
     if (!phoneNumber) nextFieldErrors.phoneNumber = "Phone number is required.";
     else if (!PHONE_PATTERN.test(phoneNumber)) nextFieldErrors.phoneNumber = "Enter a valid phone number (7-30 digits).";
-    if (!password) nextFieldErrors.password = "Password is required.";
-    else if (password.length < 8) nextFieldErrors.password = "Password must be at least 8 characters.";
+    const passwordError = getRegistrationPasswordError(password);
+    if (passwordError) nextFieldErrors.password = passwordError;
+    const confirmPasswordError = getConfirmPasswordError(password, confirmPassword);
+    if (confirmPasswordError) nextFieldErrors.confirmPassword = confirmPasswordError;
 
     setFieldErrors(nextFieldErrors);
-    const firstError = nextFieldErrors.name ?? nextFieldErrors.email ?? nextFieldErrors.phoneNumber ?? nextFieldErrors.password;
+    const firstError = nextFieldErrors.name ?? nextFieldErrors.email ?? nextFieldErrors.phoneNumber ?? nextFieldErrors.password ?? nextFieldErrors.confirmPassword;
     if (firstError) {
       toast.error("Check your details", firstError);
       return;
@@ -71,6 +80,12 @@ function RegisterForm() {
     try {
       const { error: authError } = await authClient.signUp.email({ name, email, password, phoneNumber });
       if (authError) {
+        if (authError.code === "PASSWORD_TOO_SHORT" || authError.code === "PASSWORD_UPPERCASE_REQUIRED") {
+          const message = authError.message || "Password does not meet the password requirements.";
+          setFieldErrors((current) => ({ ...current, password: message }));
+          toast.error("Check your password", message);
+          return;
+        }
         const message = getAuthErrorMessage(authError, "signup");
         setError(message);
         if (message.toLowerCase().includes("already exists")) {
@@ -224,7 +239,7 @@ function RegisterForm() {
                     autoComplete="new-password"
                     minLength={8}
                     required
-                    placeholder="At least 8 characters"
+                    placeholder="At least 8 characters, 1 uppercase"
                     aria-invalid={Boolean(fieldErrors.password)}
                     aria-describedby={fieldErrors.password ? "password-error" : "password-hint"}
                     onChange={() => clearFieldError("password")}
@@ -237,8 +252,30 @@ function RegisterForm() {
                 {fieldErrors.password ? (
                   <p id="password-error" className="mt-1.5 text-sm text-red-600">{fieldErrors.password}</p>
                 ) : (
-                  <p id="password-hint" className="mt-1.5 text-xs text-[var(--muted)]">Must be at least 8 characters.</p>
+                  <p id="password-hint" className="mt-1.5 text-xs text-[var(--muted)]">Must be at least 8 characters and contain at least one uppercase letter (A-Z).</p>
                 )}
+              </div>
+              <div>
+                <label htmlFor="confirmPassword" className="mb-1.5 block text-sm font-medium text-gray-700">Confirm password</label>
+                <div className="relative">
+                  <input
+                    id="confirmPassword"
+                    name="confirmPassword"
+                    type={showConfirmPassword ? "text" : "password"}
+                    autoComplete="new-password"
+                    minLength={8}
+                    required
+                    placeholder="Re-enter your password"
+                    aria-invalid={Boolean(fieldErrors.confirmPassword)}
+                    aria-describedby={fieldErrors.confirmPassword ? "confirmPassword-error" : undefined}
+                    onChange={() => clearFieldError("confirmPassword")}
+                    className="w-full rounded-xl border border-gray-300 bg-white px-4 py-3 pr-12 text-sm text-gray-900 outline-none focus:border-[var(--primary)] focus:ring-4 focus:ring-[var(--ring)]"
+                  />
+                  <button type="button" onClick={() => setShowConfirmPassword((v) => !v)} className="absolute right-3 top-1/2 -translate-y-1/2 rounded-md px-2 py-1 text-xs font-semibold text-[var(--muted)] hover:bg-[var(--surface-muted)] hover:text-[var(--foreground)]">
+                    {showConfirmPassword ? "Hide" : "Show"}
+                  </button>
+                </div>
+                {fieldErrors.confirmPassword && <p id="confirmPassword-error" className="mt-1.5 text-sm text-red-600">{fieldErrors.confirmPassword}</p>}
               </div>
 
               {error && <div role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</div>}
