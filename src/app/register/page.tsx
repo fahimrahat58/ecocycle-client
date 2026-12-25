@@ -1,39 +1,101 @@
 "use client";
 
-import { FormEvent, useState } from "react";
+import { FormEvent, Suspense, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { authClient } from "@/lib/auth-client";
+import { clearAuthTokenCache } from "@/lib/auth-runtime";
+import { getAuthErrorMessage } from "@/lib/auth-messages";
+import {
+  CUSTOMER_PICKUP_PATH,
+  getLoginHref,
+  getPostAuthDestination,
+  getSafeRedirect,
+} from "@/lib/auth-redirect";
 import { Icons } from "@/components/ui/icons";
+import { useToast } from "@/components/ui/toast";
+import { AuthPageSkeleton } from "@/components/ui/skeletons";
 
-export default function RegisterPage() {
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const PHONE_PATTERN = /^[+0-9()\-\s]{7,30}$/;
+
+interface RegisterFieldErrors {
+  name?: string;
+  email?: string;
+  phoneNumber?: string;
+  password?: string;
+}
+
+function RegisterForm() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const toast = useToast();
+  const next = getSafeRedirect(searchParams?.get("next"));
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
-  const [success, setSuccess] = useState("");
+  const [fieldErrors, setFieldErrors] = useState<RegisterFieldErrors>({});
   const [showPassword, setShowPassword] = useState(false);
+
+  const clearFieldError = (field: keyof RegisterFieldErrors) => {
+    setFieldErrors((current) => ({ ...current, [field]: undefined }));
+  };
 
   const handleRegister = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (loading) return;
+
     setError("");
-    setSuccess("");
     const formData = new FormData(event.currentTarget);
     const name = String(formData.get("name") || "").trim();
     const email = String(formData.get("email") || "").trim();
     const phoneNumber = String(formData.get("phoneNumber") || "").trim();
     const password = String(formData.get("password") || "");
-    if (!name || !email || !phoneNumber || !password) { setError("Please fill in all fields."); return; }
-    if (password.length < 8) { setError("Password must be at least 8 characters."); return; }
+
+    const nextFieldErrors: RegisterFieldErrors = {};
+    if (name.length < 2) nextFieldErrors.name = "Full name must be at least 2 characters.";
+    if (!email) nextFieldErrors.email = "Email address is required.";
+    else if (!EMAIL_PATTERN.test(email)) nextFieldErrors.email = "Enter a valid email address.";
+    if (!phoneNumber) nextFieldErrors.phoneNumber = "Phone number is required.";
+    else if (!PHONE_PATTERN.test(phoneNumber)) nextFieldErrors.phoneNumber = "Enter a valid phone number (7-30 digits).";
+    if (!password) nextFieldErrors.password = "Password is required.";
+    else if (password.length < 8) nextFieldErrors.password = "Password must be at least 8 characters.";
+
+    setFieldErrors(nextFieldErrors);
+    const firstError = nextFieldErrors.name ?? nextFieldErrors.email ?? nextFieldErrors.phoneNumber ?? nextFieldErrors.password;
+    if (firstError) {
+      toast.error("Check your details", firstError);
+      return;
+    }
+
     setLoading(true);
     try {
       const { error: authError } = await authClient.signUp.email({ name, email, password, phoneNumber });
-      if (authError) { setError(authError.message || "Registration failed."); return; }
-      setSuccess("Account created successfully. Redirecting to your dashboard...");
-      router.push("/dashboard");
+      if (authError) {
+        const message = getAuthErrorMessage(authError, "signup");
+        setError(message);
+        if (message.toLowerCase().includes("already exists")) {
+          setFieldErrors((current) => ({ ...current, email: message }));
+          toast.error("Email already in use", message);
+        } else {
+          toast.error("Account creation failed", message);
+        }
+        return;
+      }
+
+      clearAuthTokenCache();
+      const destination = getPostAuthDestination("CUSTOMER", next);
+      toast.success(
+        "Account created successfully",
+        destination === CUSTOMER_PICKUP_PATH
+          ? "Your account is ready. Let's schedule your pickup."
+          : "Welcome to EcoCycle! Opening your dashboard.",
+      );
+      router.replace(destination);
       router.refresh();
-    } catch {
-      setError("Something went wrong. Please try again.");
+    } catch (caught) {
+      const message = getAuthErrorMessage(caught, "signup");
+      setError(message);
+      toast.error("Account creation failed", message);
     } finally {
       setLoading(false);
     }
@@ -42,12 +104,21 @@ export default function RegisterPage() {
   const handleGoogleRegister = async () => {
     if (loading) return;
     setError("");
+    setFieldErrors({});
     setLoading(true);
     try {
-      const { error: authError } = await authClient.signIn.social({ provider: "google", callbackURL: "/dashboard" });
-      if (authError) { setError(authError.message || "Google sign-up failed."); setLoading(false); }
-    } catch {
-      setError("Unable to continue with Google.");
+      const callbackURL = next ?? "/dashboard";
+      const { error: authError } = await authClient.signIn.social({ provider: "google", callbackURL });
+      if (authError) {
+        const message = getAuthErrorMessage(authError, "social");
+        setError(message);
+        toast.error("Google sign-up failed", message);
+        setLoading(false);
+      }
+    } catch (caught) {
+      const message = getAuthErrorMessage(caught, "social");
+      setError(message);
+      toast.error("Google sign-up failed", message);
       setLoading(false);
     }
   };
@@ -88,40 +159,92 @@ export default function RegisterPage() {
           <div className="eco-card p-7 sm:p-8">
             <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[var(--primary)]">Create account</p>
             <h2 className="mt-3 text-2xl font-bold tracking-tight text-[var(--foreground)]">Get started with EcoCycle</h2>
-            <p className="mt-2 text-sm leading-6 text-[var(--muted)]">Create your customer account to request and track waste pickups.</p>
+            <p className="mt-2 text-sm leading-6 text-[var(--muted)]">
+              {next === CUSTOMER_PICKUP_PATH
+                ? "Create your customer account to continue to your pickup request."
+                : "Create your customer account to request and track waste pickups."}
+            </p>
 
-            <form onSubmit={handleRegister} className="mt-7 space-y-4">
+            <form onSubmit={handleRegister} className="mt-7 space-y-4" noValidate>
               <div>
                 <label htmlFor="name" className="mb-1.5 block text-sm font-medium text-gray-700">Full name</label>
-                <input id="name" name="name" type="text" autoComplete="name" required placeholder="Enter your full name"
-                  className="w-full rounded-xl border border-gray-300 bg-white px-4 py-3 text-sm text-gray-900 outline-none focus:border-[var(--primary)] focus:ring-4 focus:ring-[var(--ring)]" />
+                <input
+                  id="name"
+                  name="name"
+                  type="text"
+                  autoComplete="name"
+                  required
+                  placeholder="Enter your full name"
+                  aria-invalid={Boolean(fieldErrors.name)}
+                  aria-describedby={fieldErrors.name ? "name-error" : undefined}
+                  onChange={() => clearFieldError("name")}
+                  className="w-full rounded-xl border border-gray-300 bg-white px-4 py-3 text-sm text-gray-900 outline-none focus:border-[var(--primary)] focus:ring-4 focus:ring-[var(--ring)]"
+                />
+                {fieldErrors.name && <p id="name-error" className="mt-1.5 text-sm text-red-600">{fieldErrors.name}</p>}
               </div>
               <div>
                 <label htmlFor="email" className="mb-1.5 block text-sm font-medium text-gray-700">Email address</label>
-                <input id="email" name="email" type="email" autoComplete="email" required placeholder="you@example.com"
-                  className="w-full rounded-xl border border-gray-300 bg-white px-4 py-3 text-sm text-gray-900 outline-none focus:border-[var(--primary)] focus:ring-4 focus:ring-[var(--ring)]" />
+                <input
+                  id="email"
+                  name="email"
+                  type="email"
+                  autoComplete="email"
+                  required
+                  placeholder="you@example.com"
+                  aria-invalid={Boolean(fieldErrors.email)}
+                  aria-describedby={fieldErrors.email ? "email-error" : undefined}
+                  onChange={() => clearFieldError("email")}
+                  className="w-full rounded-xl border border-gray-300 bg-white px-4 py-3 text-sm text-gray-900 outline-none focus:border-[var(--primary)] focus:ring-4 focus:ring-[var(--ring)]"
+                />
+                {fieldErrors.email && <p id="email-error" className="mt-1.5 text-sm text-red-600">{fieldErrors.email}</p>}
               </div>
               <div>
                 <label htmlFor="phoneNumber" className="mb-1.5 block text-sm font-medium text-gray-700">Phone number</label>
-                <input id="phoneNumber" name="phoneNumber" type="tel" autoComplete="tel" required placeholder="01XXXXXXXXX"
-                  className="w-full rounded-xl border border-gray-300 bg-white px-4 py-3 text-sm text-gray-900 outline-none focus:border-[var(--primary)] focus:ring-4 focus:ring-[var(--ring)]" />
+                <input
+                  id="phoneNumber"
+                  name="phoneNumber"
+                  type="tel"
+                  autoComplete="tel"
+                  required
+                  placeholder="01XXXXXXXXX"
+                  aria-invalid={Boolean(fieldErrors.phoneNumber)}
+                  aria-describedby={fieldErrors.phoneNumber ? "phoneNumber-error" : undefined}
+                  onChange={() => clearFieldError("phoneNumber")}
+                  className="w-full rounded-xl border border-gray-300 bg-white px-4 py-3 text-sm text-gray-900 outline-none focus:border-[var(--primary)] focus:ring-4 focus:ring-[var(--ring)]"
+                />
+                {fieldErrors.phoneNumber && <p id="phoneNumber-error" className="mt-1.5 text-sm text-red-600">{fieldErrors.phoneNumber}</p>}
               </div>
               <div>
                 <label htmlFor="password" className="mb-1.5 block text-sm font-medium text-gray-700">Password</label>
                 <div className="relative">
-                  <input id="password" name="password" type={showPassword ? "text" : "password"} autoComplete="new-password" minLength={8} required placeholder="At least 8 characters"
-                    className="w-full rounded-xl border border-gray-300 bg-white px-4 py-3 pr-12 text-sm text-gray-900 outline-none focus:border-[var(--primary)] focus:ring-4 focus:ring-[var(--ring)]" />
+                  <input
+                    id="password"
+                    name="password"
+                    type={showPassword ? "text" : "password"}
+                    autoComplete="new-password"
+                    minLength={8}
+                    required
+                    placeholder="At least 8 characters"
+                    aria-invalid={Boolean(fieldErrors.password)}
+                    aria-describedby={fieldErrors.password ? "password-error" : "password-hint"}
+                    onChange={() => clearFieldError("password")}
+                    className="w-full rounded-xl border border-gray-300 bg-white px-4 py-3 pr-12 text-sm text-gray-900 outline-none focus:border-[var(--primary)] focus:ring-4 focus:ring-[var(--ring)]"
+                  />
                   <button type="button" onClick={() => setShowPassword((v) => !v)} className="absolute right-3 top-1/2 -translate-y-1/2 rounded-md px-2 py-1 text-xs font-semibold text-[var(--muted)] hover:bg-[var(--surface-muted)] hover:text-[var(--foreground)]">
                     {showPassword ? "Hide" : "Show"}
                   </button>
                 </div>
-                <p className="mt-1.5 text-xs text-[var(--muted)]">Must be at least 8 characters.</p>
+                {fieldErrors.password ? (
+                  <p id="password-error" className="mt-1.5 text-sm text-red-600">{fieldErrors.password}</p>
+                ) : (
+                  <p id="password-hint" className="mt-1.5 text-xs text-[var(--muted)]">Must be at least 8 characters.</p>
+                )}
               </div>
 
               {error && <div role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</div>}
-              {success && <div role="status" className="rounded-xl border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-700">{success}</div>}
 
-              <button type="submit" disabled={loading} className="inline-flex w-full items-center justify-center rounded-xl bg-[var(--primary)] px-4 py-3 text-sm font-semibold text-white hover:bg-[var(--primary-hover)] disabled:cursor-not-allowed disabled:opacity-60">
+              <button type="submit" disabled={loading} className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[var(--primary)] px-4 py-3 text-sm font-semibold text-white hover:bg-[var(--primary-hover)] disabled:cursor-not-allowed disabled:opacity-60">
+                {loading && <span aria-hidden="true" className="h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white" />}
                 {loading ? "Creating account..." : "Create account"}
               </button>
             </form>
@@ -140,12 +263,20 @@ export default function RegisterPage() {
             </button>
 
             <p className="mt-7 text-center text-sm text-[var(--muted)]">
-              Already have an account? <Link href="/login" className="font-semibold text-[var(--primary)] hover:underline">Sign in</Link>
+              Already have an account? <Link href={getLoginHref(next)} className="font-semibold text-[var(--primary)] hover:underline">Sign in</Link>
             </p>
           </div>
-          <p className="mt-6 text-center text-xs text-[var(--muted)]"><Link href="/" className="hover:text-[var(--foreground)] hover:underline">? Back to home</Link></p>
+          <p className="mt-6 text-center text-xs text-[var(--muted)]"><Link href="/" className="hover:text-[var(--foreground)] hover:underline">Back to home</Link></p>
         </div>
       </div>
     </main>
+  );
+}
+
+export default function RegisterPage() {
+  return (
+    <Suspense fallback={<AuthPageSkeleton label="Loading registration form" />}>
+      <RegisterForm />
+    </Suspense>
   );
 }

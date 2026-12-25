@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { useState } from "react";
 import { getApiMessage } from "@/lib/api";
@@ -7,6 +7,8 @@ import {
   type CollectionRequest,
 } from "@/lib/customer-api";
 import { useCustomerApi } from "@/hooks/use-customer-api";
+import { useToast } from "@/components/ui/toast";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 
 interface CancelRequestButtonProps {
   requestId: string;
@@ -18,6 +20,8 @@ export default function CancelRequestButton({
   onCancelled,
 }: CancelRequestButtonProps) {
   const { call } = useCustomerApi();
+  const toast = useToast();
+  const confirm = useConfirm();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
@@ -26,9 +30,14 @@ export default function CancelRequestButton({
       return;
     }
 
-    const confirmed = window.confirm(
-      "Cancel this collection request? This cannot be undone.",
-    );
+    const confirmed = await confirm({
+      title: "Cancel this request?",
+      description:
+        "This collection request will be cancelled and cannot be undone. If collection has already started, contact EcoCycle support instead.",
+      confirmLabel: "Cancel request",
+      cancelLabel: "Keep request",
+      tone: "danger",
+    });
 
     if (!confirmed) {
       return;
@@ -39,9 +48,12 @@ export default function CancelRequestButton({
 
     try {
       const updated = await cancelCustomerRequest(call, requestId);
+      toast.success("Request cancelled", "This collection request has been cancelled.");
       onCancelled?.(updated);
     } catch (caught) {
-      setError(getApiMessage(caught));
+      const message = getApiMessage(caught);
+      setError(message);
+      toast.error("Could not cancel request", message);
     } finally {
       setLoading(false);
     }

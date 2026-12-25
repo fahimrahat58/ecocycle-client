@@ -43,9 +43,12 @@ export default function AdminShell({ title, description, actions, children }: Ad
         { href: "/admin/dashboard/requests", label: "Collection Requests", icon: "list" },
         { href: "/admin/dashboard/categories", label: "Waste Categories", icon: "recycle" },
         { href: "/admin/dashboard/operators", label: "Operators", icon: "truck" },
+        { href: "/admin/dashboard/customers", label: "Customers", icon: "user" },
         { href: "/admin/dashboard/service-areas", label: "Service Areas", icon: "mapPin" },
+        { href: "/admin/dashboard/recycling-centers", label: "Recycling Centers", icon: "leaf" },
         { href: "/admin/dashboard/payments", label: "Payments", icon: "wallet" },
         { href: "/admin/dashboard/notifications", label: "Notifications", icon: "bell", badge: unread },
+        { href: "/admin/dashboard/profile", label: "Profile", icon: "user" },
       ]}
     >
       {children}

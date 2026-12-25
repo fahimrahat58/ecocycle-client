@@ -6,6 +6,8 @@ import { usePathname } from "next/navigation";
 import { apiRequest } from "@/lib/api";
 import type { ApiEnvelope, CategoryListData } from "@/lib/customer-api";
 import { Icons } from "@/components/ui/icons";
+import { Skeleton } from "@/components/ui/skeletons";
+import { PickupButton } from "@/components/pickup-cta";
 
 const HIDDEN_PREFIXES = ["/dashboard", "/admin", "/operator", "/payment"] as const;
 
@@ -19,6 +21,7 @@ export function PublicSiteFooter() {
   const pathname = usePathname();
   const hidden = HIDDEN_PREFIXES.some((p) => pathname.startsWith(p));
   const [categories, setCategories] = useState<{ id: string; name: string; slug: string }[]>([]);
+  const [loadingCategories, setLoadingCategories] = useState(true);
 
   useEffect(() => {
     if (hidden) return;
@@ -27,7 +30,10 @@ export function PublicSiteFooter() {
       .then((payload) => {
         if (!cancelled) setCategories(payload.data?.categories?.slice(0, 6) ?? []);
       })
-      .catch(() => undefined);
+      .catch(() => undefined)
+      .finally(() => {
+        if (!cancelled) setLoadingCategories(false);
+      });
     return () => { cancelled = true; };
   }, [hidden]);
 
@@ -71,20 +77,28 @@ export function PublicSiteFooter() {
             <ul className="mt-4 space-y-3 text-sm text-emerald-50/78">
               <li><Link href="/login" className="hover:text-white">Log in</Link></li>
               <li><Link href="/register" className="hover:text-white">Register</Link></li>
-              <li><Link href="/dashboard/requests/new" className="hover:text-white">Request pickup</Link></li>
+              <li>
+                <PickupButton className="text-left hover:text-white disabled:cursor-wait disabled:opacity-70">Request pickup</PickupButton>
+              </li>
               <li><Link href="/dashboard" className="hover:text-white">Dashboard</Link></li>
             </ul>
           </div>
 
           <div className="lg:col-span-2">
             <h2 className="text-sm font-semibold text-white">Waste categories</h2>
-            <ul className="mt-4 space-y-3 text-sm text-emerald-50/78">
-              {categories.length === 0 ? (
+            <ul className="mt-4 space-y-3 text-sm text-emerald-50/78" aria-busy={loadingCategories || undefined}>
+              {loadingCategories ? (
+                Array.from({ length: 4 }).map((_, index) => (
+                  <li key={index} aria-hidden="true">
+                    <Skeleton className="h-4 w-24 bg-white/10" />
+                  </li>
+                ))
+              ) : categories.length === 0 ? (
                 <li><Link href="/waste-categories" className="hover:text-white">All categories</Link></li>
               ) : (
                 categories.map((category) => (
                   <li key={category.id}>
-                    <Link href={`/waste-categories?category=${encodeURIComponent(category.slug)}`} className="hover:text-white">{category.name}</Link>
+                    <Link href={`/categories/${encodeURIComponent(category.slug)}`} className="hover:text-white">{category.name}</Link>
                   </li>
                 ))
               )}

@@ -1,39 +1,103 @@
 "use client";
 
-import { FormEvent, useState } from "react";
+import { FormEvent, Suspense, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { authClient } from "@/lib/auth-client";
+import { clearAuthTokenCache, primeAuthToken } from "@/lib/auth-runtime";
 import { apiRequest } from "@/lib/api";
+import { getAuthErrorMessage } from "@/lib/auth-messages";
+import {
+  CUSTOMER_PICKUP_PATH,
+  getPostAuthDestination,
+  getRegisterHref,
+  getSafeRedirect,
+} from "@/lib/auth-redirect";
 import { Icons } from "@/components/ui/icons";
+import { useToast } from "@/components/ui/toast";
+import { AuthPageSkeleton } from "@/components/ui/skeletons";
 
-export default function LoginPage() {
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+function LoginForm() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const toast = useToast();
+  const next = getSafeRedirect(searchParams?.get("next"));
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [fieldErrors, setFieldErrors] = useState<{ email?: string; password?: string }>({});
   const [showPassword, setShowPassword] = useState(false);
 
   const handleLogin = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (loading) return;
+
     setError("");
-    setLoading(true);
     const formData = new FormData(event.currentTarget);
     const email = String(formData.get("email") || "").trim();
     const password = String(formData.get("password") || "");
+
+    const nextFieldErrors: { email?: string; password?: string } = {};
+    if (!email) nextFieldErrors.email = "Email address is required.";
+    else if (!EMAIL_PATTERN.test(email)) nextFieldErrors.email = "Enter a valid email address.";
+    if (!password) nextFieldErrors.password = "Password is required.";
+    setFieldErrors(nextFieldErrors);
+
+    if (nextFieldErrors.email || nextFieldErrors.password) {
+      toast.error("Check your sign-in details", nextFieldErrors.email ?? nextFieldErrors.password);
+      return;
+    }
+
+    setLoading(true);
     try {
       const { error: authError } = await authClient.signIn.email({ email, password });
-      if (authError) { setError(authError.message || "Invalid email or password."); return; }
+      if (authError) {
+        const message = getAuthErrorMessage(authError, "signin");
+        setError(message);
+        toast.error("Sign in failed", message);
+        return;
+      }
+
+      // A new session must never reuse a token cached for a previous user.
+      clearAuthTokenCache();
+
       const { data: tokenData, error: tokenError } = await authClient.token();
-      if (tokenError || !tokenData?.token) { setError("Unable to verify your session. Please try again."); return; }
-      const result = await apiRequest<{ success: boolean; user: { id: string; email: string; role: string } }>("/me", { token: tokenData.token });
-      const role = result.user.role;
-      if (role === "ADMIN") router.push("/admin/dashboard");
-      else if (role === "OPERATOR") router.push("/operator/dashboard");
-      else router.push("/dashboard");
+      if (tokenError || !tokenData?.token) {
+        const message = "We couldn't verify your session. Please try again.";
+        setError(message);
+        toast.error("Sign in failed", message);
+        return;
+      }
+
+      primeAuthToken(tokenData.token);
+
+      let role = "CUSTOMER";
+      try {
+        const result = await apiRequest<{ success: boolean; user: { id: string; email: string; role: string } }>("/me", {
+          token: tokenData.token,
+        });
+        role = result.user.role;
+      } catch {
+        const message = "You were signed in, but we couldn't load your profile. Please try again.";
+        setError(message);
+        toast.error("Sign in failed", message);
+        return;
+      }
+
+      const destination = getPostAuthDestination(role, next);
+      toast.success(
+        "Signed in successfully",
+        destination === CUSTOMER_PICKUP_PATH
+          ? "You're signed in. Let's schedule your pickup."
+          : "Welcome back. Opening your dashboard.",
+      );
+      router.replace(destination);
       router.refresh();
-    } catch {
-      setError("Something went wrong. Please try again.");
+    } catch (caught) {
+      const message = getAuthErrorMessage(caught, "signin");
+      setError(message);
+      toast.error("Sign in failed", message);
     } finally {
       setLoading(false);
     }
@@ -42,12 +106,21 @@ export default function LoginPage() {
   const handleGoogleLogin = async () => {
     if (loading) return;
     setError("");
+    setFieldErrors({});
     setLoading(true);
     try {
-      const { error: authError } = await authClient.signIn.social({ provider: "google", callbackURL: "/dashboard" });
-      if (authError) { setError(authError.message || "Google sign-in failed."); setLoading(false); }
-    } catch {
-      setError("Unable to continue with Google.");
+      const callbackURL = next ?? "/dashboard";
+      const { error: authError } = await authClient.signIn.social({ provider: "google", callbackURL });
+      if (authError) {
+        const message = getAuthErrorMessage(authError, "social");
+        setError(message);
+        toast.error("Google sign-in failed", message);
+        setLoading(false);
+      }
+    } catch (caught) {
+      const message = getAuthErrorMessage(caught, "social");
+      setError(message);
+      toast.error("Google sign-in failed", message);
       setLoading(false);
     }
   };
@@ -72,6 +145,7 @@ export default function LoginPage() {
             ))}
           </div>
           <div className="mt-12 overflow-hidden rounded-[1.5rem] border border-[var(--border)] shadow-sm">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src="https://images.unsplash.com/photo-1532996122724-e3c354a0b15b?auto=format&fit=crop&w=1200&q=80" alt="Recyclable materials sorted for collection" className="h-72 w-full object-cover" />
           </div>
         </div>
@@ -86,28 +160,55 @@ export default function LoginPage() {
           <div className="eco-card p-7 sm:p-8">
             <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[var(--primary)]">Sign in</p>
             <h2 className="mt-3 text-2xl font-bold tracking-tight text-[var(--foreground)]">Welcome back</h2>
-            <p className="mt-2 text-sm leading-6 text-[var(--muted)]">Enter your details to access your EcoCycle dashboard.</p>
+            <p className="mt-2 text-sm leading-6 text-[var(--muted)]">
+              {next === CUSTOMER_PICKUP_PATH
+                ? "Sign in to continue to your pickup request."
+                : "Enter your details to access your EcoCycle dashboard."}
+            </p>
 
-            <form onSubmit={handleLogin} className="mt-7 space-y-4">
+            <form onSubmit={handleLogin} className="mt-7 space-y-4" noValidate>
               <div>
                 <label htmlFor="email" className="mb-1.5 block text-sm font-medium text-gray-700">Email address</label>
-                <input id="email" name="email" type="email" autoComplete="email" required placeholder="you@example.com"
-                  className="w-full rounded-xl border border-gray-300 bg-white px-4 py-3 text-sm text-gray-900 outline-none focus:border-[var(--primary)] focus:ring-4 focus:ring-[var(--ring)]" />
+                <input
+                  id="email"
+                  name="email"
+                  type="email"
+                  autoComplete="email"
+                  required
+                  placeholder="you@example.com"
+                  aria-invalid={Boolean(fieldErrors.email)}
+                  aria-describedby={fieldErrors.email ? "email-error" : undefined}
+                  onChange={() => setFieldErrors((current) => ({ ...current, email: undefined }))}
+                  className="w-full rounded-xl border border-gray-300 bg-white px-4 py-3 text-sm text-gray-900 outline-none focus:border-[var(--primary)] focus:ring-4 focus:ring-[var(--ring)]"
+                />
+                {fieldErrors.email && <p id="email-error" className="mt-1.5 text-sm text-red-600">{fieldErrors.email}</p>}
               </div>
               <div>
                 <label htmlFor="password" className="mb-1.5 block text-sm font-medium text-gray-700">Password</label>
                 <div className="relative">
-                  <input id="password" name="password" type={showPassword ? "text" : "password"} autoComplete="current-password" required placeholder="Enter your password"
-                    className="w-full rounded-xl border border-gray-300 bg-white px-4 py-3 pr-12 text-sm text-gray-900 outline-none focus:border-[var(--primary)] focus:ring-4 focus:ring-[var(--ring)]" />
+                  <input
+                    id="password"
+                    name="password"
+                    type={showPassword ? "text" : "password"}
+                    autoComplete="current-password"
+                    required
+                    placeholder="Enter your password"
+                    aria-invalid={Boolean(fieldErrors.password)}
+                    aria-describedby={fieldErrors.password ? "password-error" : undefined}
+                    onChange={() => setFieldErrors((current) => ({ ...current, password: undefined }))}
+                    className="w-full rounded-xl border border-gray-300 bg-white px-4 py-3 pr-12 text-sm text-gray-900 outline-none focus:border-[var(--primary)] focus:ring-4 focus:ring-[var(--ring)]"
+                  />
                   <button type="button" onClick={() => setShowPassword((v) => !v)} className="absolute right-3 top-1/2 -translate-y-1/2 rounded-md px-2 py-1 text-xs font-semibold text-[var(--muted)] hover:bg-[var(--surface-muted)] hover:text-[var(--foreground)]">
                     {showPassword ? "Hide" : "Show"}
                   </button>
                 </div>
+                {fieldErrors.password && <p id="password-error" className="mt-1.5 text-sm text-red-600">{fieldErrors.password}</p>}
               </div>
 
               {error && <div role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</div>}
 
-              <button type="submit" disabled={loading} className="inline-flex w-full items-center justify-center rounded-xl bg-[var(--primary)] px-4 py-3 text-sm font-semibold text-white hover:bg-[var(--primary-hover)] disabled:cursor-not-allowed disabled:opacity-60">
+              <button type="submit" disabled={loading} className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[var(--primary)] px-4 py-3 text-sm font-semibold text-white hover:bg-[var(--primary-hover)] disabled:cursor-not-allowed disabled:opacity-60">
+                {loading && <span aria-hidden="true" className="h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white" />}
                 {loading ? "Signing in..." : "Sign in"}
               </button>
             </form>
@@ -124,12 +225,20 @@ export default function LoginPage() {
             </button>
 
             <p className="mt-7 text-center text-sm text-[var(--muted)]">
-              Don&apos;t have an account? <Link href="/register" className="font-semibold text-[var(--primary)] hover:underline">Create one</Link>
+              Don&apos;t have an account? <Link href={getRegisterHref(next)} className="font-semibold text-[var(--primary)] hover:underline">Create one</Link>
             </p>
           </div>
-          <p className="mt-6 text-center text-xs text-[var(--muted)]"><Link href="/" className="hover:text-[var(--foreground)] hover:underline">Back to home?</Link></p>
+          <p className="mt-6 text-center text-xs text-[var(--muted)]"><Link href="/" className="hover:text-[var(--foreground)] hover:underline">Back to home</Link></p>
         </div>
       </div>
     </main>
+  );
+}
+
+export default function LoginPage() {
+  return (
+    <Suspense fallback={<AuthPageSkeleton label="Loading sign-in form" />}>
+      <LoginForm />
+    </Suspense>
   );
 }

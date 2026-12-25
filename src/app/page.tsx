@@ -4,18 +4,15 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { apiRequest } from "@/lib/api";
 import type { ActiveCategory, Pagination } from "@/lib/customer-api";
+import { formatPricePerUnit } from "@/lib/media";
 import { Icons } from "@/components/ui/icons";
 import { EmptyState, ErrorState } from "@/components/customer/feedback";
+import { CategoryGridSkeleton } from "@/components/ui/skeletons";
+import { SafeImage } from "@/components/ui/safe-image";
+import { PickupButton } from "@/components/pickup-cta";
 
 type ActiveCategoriesResponse = { success: boolean; message: string; data: { categories: ActiveCategory[]; pagination: Pagination } };
 type PreviewStatus = "loading" | "ready" | "error";
-
-const priceFormatter = new Intl.NumberFormat("en-US", { minimumFractionDigits: 0, maximumFractionDigits: 2 });
-
-function safeImage(url?: string) {
-  if (!url) return null;
-  try { const p = new URL(url); return p.protocol === "http:" || p.protocol === "https:" ? p.href : null; } catch { return null; }
-}
 
 export default function Home() {
   const [status, setStatus] = useState<PreviewStatus>("loading");
@@ -56,12 +53,15 @@ export default function Home() {
               EcoCycle makes recycling simple  -  request pickups, track collection in real time, and see the real outcome of your waste. Transparent for customers, efficient for operators, controlled for admins.
             </p>
             <div className="mt-8 flex flex-col gap-3 sm:flex-row">
-              <Link href="/dashboard/requests/new" className="inline-flex items-center justify-center gap-2 rounded-xl bg-[var(--primary)] px-6 py-3.5 text-sm font-semibold text-white shadow-sm hover:bg-[var(--primary-hover)]">
-                Request waste pickup <Icons.arrowRight size={16} />
-              </Link>
               <Link href="/services" className="inline-flex items-center justify-center gap-2 rounded-xl border border-[var(--border-strong)] bg-white px-6 py-3.5 text-sm font-semibold text-[var(--foreground)] hover:bg-[var(--surface-muted)]">
-                Explore services
+                Services
               </Link>
+              <PickupButton
+                className="inline-flex items-center justify-center gap-2 rounded-xl bg-[var(--primary)] px-6 py-3.5 text-sm font-semibold text-white shadow-sm hover:bg-[var(--primary-hover)] disabled:cursor-wait disabled:opacity-80"
+                icon={<Icons.arrowRight size={16} />}
+              >
+                Request Waste Pickup
+              </PickupButton>
             </div>
             <div className="mt-10 flex flex-wrap gap-x-8 gap-y-4 text-sm text-[var(--muted)]">
               <div className="flex items-center gap-2"><span className="flex h-8 w-8 items-center justify-center rounded-full bg-[var(--primary-soft)] text-[var(--primary)]"><Icons.checkCircle size={16} /></span>Track every request</div>
@@ -103,7 +103,7 @@ export default function Home() {
 
           <div className="mt-10">
             {status === "loading" && (
-              <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">{[1,2,3].map((i) => <div key={i} className="eco-card overflow-hidden"><div className="h-44 animate-pulse bg-gray-100" /><div className="space-y-3 p-5"><div className="h-4 w-2/3 animate-pulse rounded bg-gray-100" /><div className="h-3 w-full animate-pulse rounded bg-gray-100" /><div className="h-3 w-4/5 animate-pulse rounded bg-gray-100" /></div></div>)}</div>
+              <CategoryGridSkeleton count={3} columns="sm:grid-cols-2 lg:grid-cols-3" label="Loading waste categories" />
             )}
             {status === "error" && <ErrorState message="We couldn't load categories right now. Please check your connection and try again." onRetry={() => setReloadToken((v) => v + 1)} />}
             {status === "ready" && categories.length === 0 && (
@@ -112,20 +112,27 @@ export default function Home() {
             {status === "ready" && categories.length > 0 && (
               <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
                 {categories.map((category) => {
-                  const image = safeImage(category.imageUrl);
-                  const price = typeof category.pricePerUnit === "number" && Number.isFinite(category.pricePerUnit) ? category.pricePerUnit : null;
+                  const price = formatPricePerUnit(category.pricePerUnit);
+                  const detailHref = `/categories/${encodeURIComponent(category.slug)}`;
                   return (
                     <article key={category.id} className="eco-card group flex flex-col overflow-hidden">
                       <div className="relative h-48 overflow-hidden bg-[#edf5f1]">
-                        {image ? <img src={image} alt={category.name} className="h-full w-full object-cover transition duration-300 group-hover:scale-[1.02]" onError={(e) => { e.currentTarget.style.display = "none"; }} /> : <div className="flex h-full items-center justify-center text-[var(--primary)]/50"><Icons.recycle size={40} /></div>}
-                        {price !== null && <span className="absolute left-4 top-4 rounded-full bg-white/95 px-3 py-1 text-xs font-semibold text-[var(--primary)] shadow-sm">{priceFormatter.format(price)} / unit</span>}
+                        <SafeImage
+                          src={category.imageUrl}
+                          alt={category.name}
+                          className="h-full w-full object-cover transition duration-300 group-hover:scale-[1.02]"
+                          fallback={<div className="flex h-full items-center justify-center text-[var(--primary)]/50"><Icons.recycle size={40} /></div>}
+                        />
+                        {price !== null && <span className="absolute left-4 top-4 rounded-full bg-white/95 px-3 py-1 text-xs font-semibold text-[var(--primary)] shadow-sm">{price} / unit</span>}
                       </div>
                       <div className="flex flex-1 flex-col p-5">
-                        <h3 className="text-lg font-semibold text-[var(--foreground)]">{category.name}</h3>
+                        <h3 className="text-lg font-semibold text-[var(--foreground)]">
+                          <Link href={detailHref} className="hover:text-[var(--primary)]">{category.name}</Link>
+                        </h3>
                         <p className="mt-2 line-clamp-2 text-sm leading-6 text-[var(--muted)]">{category.description || "Accepted recyclable materials handled through the EcoCycle collection workflow."}</p>
                         <div className="mt-5 flex items-center justify-between gap-3">
                           <span className="text-xs font-medium text-[var(--muted)]">{Array.isArray(category.acceptedWaste) && category.acceptedWaste.length > 0 ? `${category.acceptedWaste.length} accepted items` : "Active category"}</span>
-                          <Link href="/waste-categories" className="text-sm font-semibold text-[var(--primary)] hover:underline">Learn more</Link>
+                          <Link href={detailHref} className="inline-flex items-center gap-1 text-sm font-semibold text-[var(--primary)] hover:underline">Learn more <Icons.arrowRight size={14} /></Link>
                         </div>
                       </div>
                     </article>

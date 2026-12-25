@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import DashboardContent from "./dashboard-content";
+import { DashboardFrameSkeleton } from "@/components/ui/skeletons";
 
 export default function DashboardLayout({
   children,
@@ -7,7 +8,7 @@ export default function DashboardLayout({
   children: React.ReactNode;
 }) {
   return (
-    <Suspense fallback={<div>Loading dashboard...</div>}>
+    <Suspense fallback={<DashboardFrameSkeleton label="Loading dashboard" />}>
       <DashboardContent>{children}</DashboardContent>
     </Suspense>
   );

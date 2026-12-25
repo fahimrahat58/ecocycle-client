@@ -9,11 +9,16 @@ export type CheckoutReference = string | null | typeof CHECKOUT_UNCHECKED;
 
 interface StoredCheckout {
   collectionRequestId: string;
+  sessionId?: string;
 }
 
-export const rememberCheckoutRequest = (collectionRequestId: string): void => {
+export const rememberCheckoutRequest = (collectionRequestId: string, sessionId?: string): void => {
   try {
-    const payload: StoredCheckout = { collectionRequestId };
+    const existing = readStoredCheckout();
+    const payload: StoredCheckout = {
+      collectionRequestId,
+      sessionId: sessionId ?? existing?.sessionId,
+    };
     window.sessionStorage.setItem(
       LAST_CHECKOUT_STORAGE_KEY,
       JSON.stringify(payload),
@@ -24,21 +29,28 @@ export const rememberCheckoutRequest = (collectionRequestId: string): void => {
   }
 };
 
-export const readLastCheckoutRequestId = (): string | null => {
+const readStoredCheckout = (): StoredCheckout | null => {
   try {
     const raw = window.sessionStorage.getItem(LAST_CHECKOUT_STORAGE_KEY);
-
-    if (!raw) {
-      return null;
-    }
-
+    if (!raw) return null;
     const parsed = JSON.parse(raw) as Partial<StoredCheckout>;
     const id = parsed.collectionRequestId;
-
-    return typeof id === "string" && OBJECT_ID_PATTERN.test(id) ? id : null;
+    if (typeof id !== "string" || !OBJECT_ID_PATTERN.test(id)) return null;
+    const sessionId = typeof parsed.sessionId === "string" && /^cs_[A-Za-z0-9_]+$/.test(parsed.sessionId)
+      ? parsed.sessionId
+      : undefined;
+    return { collectionRequestId: id, sessionId };
   } catch {
     return null;
   }
+};
+
+export const readLastCheckoutRequestId = (): string | null => {
+  return readStoredCheckout()?.collectionRequestId ?? null;
+};
+
+export const readLastCheckoutSessionId = (): string | null => {
+  return readStoredCheckout()?.sessionId ?? null;
 };
 
 export const clearLastCheckoutRequest = (): void => {

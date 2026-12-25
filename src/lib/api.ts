@@ -8,12 +8,14 @@ export interface ApiFieldError {
 export class ApiRequestError extends Error {
   readonly status: number;
   readonly details?: ApiFieldError[];
+  readonly code?: string;
 
-  constructor(status: number, message: string, details?: ApiFieldError[]) {
+  constructor(status: number, message: string, details?: ApiFieldError[], code?: string) {
     super(message);
     this.name = "ApiRequestError";
     this.status = status;
     this.details = details;
+    this.code = code;
   }
 }
 
@@ -94,6 +96,7 @@ export async function apiRequest<T>(
       response.status,
       message,
       parseFieldErrors(body.details),
+      typeof body.code === "string" ? body.code : undefined,
     );
   }
 

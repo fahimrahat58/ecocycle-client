@@ -1,9 +1,11 @@
 "use client";
 
 import { useCallback, useState } from "react";
+import { PaginationBar } from "@/components/ui/pagination-bar";
 import Link from "next/link";
 import DashboardShell from "@/components/customer/dashboard-shell";
-import { EmptyState, ErrorState, LoadingState, StatusBadge } from "@/components/customer/feedback";
+import { EmptyState, ErrorState, StatusBadge } from "@/components/customer/feedback";
+import { CardListSkeleton } from "@/components/ui/skeletons";
 import { useCustomerApi } from "@/hooks/use-customer-api";
 import { useCustomerResource } from "@/hooks/use-customer-resource";
 import { getApiMessage } from "@/lib/api";
@@ -12,17 +14,18 @@ import { listMyNotifications, markAllNotificationsRead, markNotificationRead, no
 export default function CustomerNotificationsPage() {
   const { call, session, isCustomer } = useCustomerApi();
   const [page, setPage] = useState(1);
+  const [limit, setLimit] = useState(10);
   const [unreadOnly, setUnreadOnly] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [message, setMessage] = useState("");
   const [actionError, setActionError] = useState("");
 
   const load = useCallback(async (): Promise<NotificationListData> => {
-    return listMyNotifications(call, { page, limit: 20, unreadOnly: unreadOnly ? "true" : "false" });
-  }, [call, page, unreadOnly]);
+    return listMyNotifications(call, { page, limit, unreadOnly: unreadOnly ? "true" : "false" });
+  }, [call, page, limit, unreadOnly]);
 
   const { state, refetch } = useCustomerResource<NotificationListData>(
-    `customer-notifications:${session?.user?.id ?? "anon"}:${page}:${unreadOnly ? "1" : "0"}`, load, isCustomer,
+    `customer-notifications:${session?.user?.id ?? "anon"}:${page}:${limit}:${unreadOnly ? "1" : "0"}`, load, isCustomer,
   );
   const data = state.status === "success" ? state.data : null;
 
@@ -57,7 +60,7 @@ export default function CustomerNotificationsPage() {
       {message && <p className="mb-4 rounded-xl border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800">{message}</p>}
       {actionError && <p className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{actionError}</p>}
 
-      {state.status === "loading" && <LoadingState label="Loading notifications..." />}
+      {state.status === "loading" && <CardListSkeleton count={4} variant="notification" label="Loading notifications" />}
       {state.status === "error" && <ErrorState message={state.error ?? "Something went wrong."} onRetry={() => void refetch()} />}
       {state.status === "success" && (!data || data.notifications.length === 0) && (
         <EmptyState title={unreadOnly ? "You're all caught up" : "No notifications yet"} description={unreadOnly ? "You have no unread notifications." : "Notifications will appear here when your requests or payments are updated."} />
@@ -90,15 +93,7 @@ export default function CustomerNotificationsPage() {
               </article>
             );
           })}
-          {data.pagination.totalPages > 1 && (
-            <div className="flex items-center justify-between gap-4 pt-2">
-              <p className="text-sm text-[var(--muted)]">Page {data.pagination.page} of {data.pagination.totalPages}</p>
-              <div className="flex gap-2">
-                <button type="button" disabled={page <= 1} onClick={() => setPage((p) => Math.max(1, p - 1))} className="rounded-lg border border-[var(--border)] bg-white px-4 py-2 text-sm font-semibold text-gray-700 hover:bg-[var(--surface-muted)] disabled:opacity-50">Previous</button>
-                <button type="button" disabled={!data.pagination.hasNext} onClick={() => setPage((p) => p + 1)} className="rounded-lg border border-[var(--border)] bg-white px-4 py-2 text-sm font-semibold text-gray-700 hover:bg-[var(--surface-muted)] disabled:opacity-50">Next</button>
-              </div>
-            </div>
-          )}
+          {<PaginationBar page={data.pagination.page} totalPages={data.pagination.totalPages} total={data.pagination.total} limit={limit} onPageChange={(p)=>setPage(p)} onLimitChange={(n)=>{setLimit(n); setPage(1);}} itemLabel="notifications" />}
         </div>
       )}
     </DashboardShell>

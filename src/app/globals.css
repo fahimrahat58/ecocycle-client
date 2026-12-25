@@ -104,3 +104,50 @@ a, button, input, select, textarea {
   background-image: radial-gradient(circle at 1px 1px, rgba(31, 122, 85, 0.08) 1px, transparent 0);
   background-size: 28px 28px;
 }
+
+@keyframes eco-toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(-8px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.eco-toast-enter {
+  animation: eco-toast-in 180ms ease-out;
+}
+
+@keyframes eco-shimmer {
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+.eco-skeleton {
+  position: relative;
+  overflow: hidden;
+  background-color: #e8f0eb;
+}
+
+.eco-skeleton::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.55), transparent);
+  animation: eco-shimmer 1.6s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .eco-toast-enter {
+    animation: none;
+  }
+
+  .eco-skeleton::after {
+    animation: none;
+    display: none;
+  }
+}

@@ -1,9 +1,11 @@
 "use client";
 
 import { useCallback, useState } from "react";
+import { PaginationBar } from "@/components/ui/pagination-bar";
 import Link from "next/link";
 import DashboardShell from "@/components/customer/dashboard-shell";
-import { EmptyState, ErrorState, LoadingState, StatusBadge } from "@/components/customer/feedback";
+import { EmptyState, ErrorState, StatusBadge } from "@/components/customer/feedback";
+import { CardListSkeleton } from "@/components/ui/skeletons";
 import { useCustomerApi } from "@/hooks/use-customer-api";
 import { useCustomerResource } from "@/hooks/use-customer-resource";
 import { listCustomerRecyclingResults, type CustomerRecyclingResultListData } from "@/lib/customer-api";
@@ -12,18 +14,20 @@ import { collectionStatusTone, formatAmount, formatCollectionStatus, formatDate 
 export default function CustomerRecyclingResultsPage() {
   const { call, session, isCustomer } = useCustomerApi();
   const [page, setPage] = useState(1);
+  const [limit, setLimit] = useState(10);
+  const [sort, setSort] = useState<"newest" | "oldest">("newest");
 
   const loadResults = useCallback(async (): Promise<CustomerRecyclingResultListData> =>
-    listCustomerRecyclingResults(call, { page, limit: 10 }), [call, page]);
+    listCustomerRecyclingResults(call, { page, limit, sort }), [call, page, limit, sort]);
 
   const { state, refetch } = useCustomerResource<CustomerRecyclingResultListData>(
-    `customer-recycling-results:${session?.user?.id ?? "anonymous"}:${page}`, loadResults, isCustomer,
+    `customer-recycling-results:${session?.user?.id ?? "anonymous"}:${page}:${limit}:${sort}`, loadResults, isCustomer,
   );
   const data = state.status === "success" ? state.data : null;
 
   return (
     <DashboardShell title="Recycling results" description="Processing outcomes recorded for items from your own requests.">
-      {state.status === "loading" && <LoadingState label="Loading recycling results..." />}
+      {state.status === "loading" && <CardListSkeleton count={3} variant="request" label="Loading recycling results" />}
       {state.status === "error" && <ErrorState message={state.error ?? "Unable to load recycling results."} onRetry={() => void refetch()} />}
       {state.status === "success" && (!data || data.results.length === 0) && (
         <EmptyState title="No recycling results yet" description="Processed items will appear here after an administrator records recycling outcomes." action={<Link href="/dashboard/requests" className="rounded-lg bg-[var(--primary)] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[var(--primary-hover)]">View my requests</Link>} />
@@ -31,6 +35,16 @@ export default function CustomerRecyclingResultsPage() {
 
       {state.status === "success" && data && data.results.length > 0 && (
         <>
+          <div className="eco-card mb-5 flex flex-col gap-3 p-4 sm:flex-row sm:items-end sm:justify-between">
+            <div>
+              <label htmlFor="recycling-sort" className="block text-xs font-semibold uppercase tracking-wide text-[var(--muted)]">Sort by processing date</label>
+              <select id="recycling-sort" value={sort} onChange={(e) => { setSort(e.target.value as "newest" | "oldest"); setPage(1); }}
+                className="mt-2 w-full rounded-xl border border-gray-300 bg-white px-3 py-2.5 text-sm text-gray-900 outline-none focus:border-[var(--primary)] focus:ring-4 focus:ring-[var(--ring)] sm:w-64">
+                <option value="newest">Newest first</option>
+                <option value="oldest">Oldest first</option>
+              </select>
+            </div>
+          </div>
           <div className="space-y-5">
             {data.results.map((result, index) => (
               <article key={`${result.requestId}-${result.categoryId ?? "category"}-${index}`} className="eco-card p-6">
@@ -67,15 +81,7 @@ export default function CustomerRecyclingResultsPage() {
             ))}
           </div>
 
-          {data.pagination.totalPages > 1 && (
-            <div className="mt-6 flex items-center justify-between gap-4">
-              <p className="text-sm text-[var(--muted)]">Page {data.pagination.page} of {data.pagination.totalPages}</p>
-              <div className="flex gap-2">
-                <button type="button" disabled={!data.pagination.hasPrevious} onClick={() => setPage((p) => Math.max(1, p - 1))} className="rounded-lg border border-[var(--border)] bg-white px-4 py-2 text-sm font-semibold text-gray-700 hover:bg-[var(--surface-muted)] disabled:opacity-50">Previous</button>
-                <button type="button" disabled={!data.pagination.hasNext} onClick={() => setPage((p) => p + 1)} className="rounded-lg border border-[var(--border)] bg-white px-4 py-2 text-sm font-semibold text-gray-700 hover:bg-[var(--surface-muted)] disabled:opacity-50">Next</button>
-              </div>
-            </div>
-          )}
+          {<PaginationBar page={data.pagination.page} totalPages={data.pagination.totalPages} total={data.pagination.total} limit={limit} onPageChange={(p)=>setPage(p)} onLimitChange={(n)=>{setLimit(n); setPage(1);}} itemLabel="requests" />}
         </>
       )}
     </DashboardShell>

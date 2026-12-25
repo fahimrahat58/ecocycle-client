@@ -1,60 +1,48 @@
 "use client";
 
-import { useCallback, useEffect } from "react";
-import { useRouter } from "next/navigation";
-import { authClient } from "@/lib/auth-client";
-import {
-  ApiRequestError,
-  apiRequest,
-  type ApiRequestOptions,
-} from "@/lib/api";
+import { useCallback, useEffect, useRef } from "react";
+import { ApiRequestError, type ApiRequestOptions } from "@/lib/api";
+import { authenticatedApiRequest } from "@/lib/auth-runtime";
 import type { CustomerApiCall } from "@/lib/customer-api";
+import { useRoleGuard } from "./use-auth-session";
 
 export function useCustomerApi() {
-  const router = useRouter();
-  const { data: session, isPending } = authClient.useSession();
-
-  const isCustomer = !isPending && session?.user?.role === "CUSTOMER";
+  const auth = useRoleGuard("CUSTOMER");
+  const statusRef = useRef(auth.status);
 
   useEffect(() => {
-    if (!isPending && !isCustomer) {
-      router.replace("/login");
-    }
-  }, [isCustomer, isPending, router]);
+    statusRef.current = auth.status;
+  }, [auth.status]);
 
   const call: CustomerApiCall = useCallback(
     async <T,>(endpoint: string, options: ApiRequestOptions = {}): Promise<T> => {
-      const tokenResult = await authClient.token();
-
-      if (tokenResult.error || !tokenResult.data?.token) {
-        router.replace("/login");
+      if (statusRef.current === "loading") {
         throw new ApiRequestError(
-          401,
-          "Your session has expired. Please log in again.",
+          503,
+          "Your session is still loading. Please try again.",
+          undefined,
+          "AUTH_LOADING",
         );
       }
 
-      try {
-        return await apiRequest<T>(endpoint, {
-          ...options,
-          token: tokenResult.data.token,
-        });
-      } catch (error) {
-        if (error instanceof ApiRequestError && error.status === 401) {
-          await authClient.signOut().catch(() => undefined);
-          router.replace("/login");
-        }
-
-        throw error;
+      if (statusRef.current !== "authenticated") {
+        throw new ApiRequestError(
+          401,
+          "Please sign in to continue.",
+          undefined,
+          "AUTH_REQUIRED",
+        );
       }
+
+      return authenticatedApiRequest<T>(endpoint, options);
     },
-    [router],
+    [],
   );
 
   return {
     call,
-    isCustomer,
-    isPending,
-    session,
+    isCustomer: auth.status === "authenticated" && auth.role === "CUSTOMER",
+    isPending: auth.status === "loading",
+    session: auth.session,
   };
 }

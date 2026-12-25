@@ -1,9 +1,11 @@
 "use client";
 
 import { useCallback, useState } from "react";
+import { PaginationBar } from "@/components/ui/pagination-bar";
 import Link from "next/link";
 import OperatorShell from "@/components/operator/operator-shell";
-import { EmptyState, ErrorState, LoadingState, StatusBadge } from "@/components/customer/feedback";
+import { EmptyState, ErrorState, StatusBadge } from "@/components/customer/feedback";
+import { CardListSkeleton } from "@/components/ui/skeletons";
 import { useOperatorApi } from "@/hooks/use-operator-api";
 import { useCustomerResource } from "@/hooks/use-customer-resource";
 import { listOperatorAssignments, type OperatorAssignment, type OperatorAssignmentListData } from "@/lib/operator-api";
@@ -32,6 +34,7 @@ const estimatedWeightSummary = (request: OperatorAssignment): string => {
 export default function OperatorRequestsPage() {
   const { call, session, isOperator } = useOperatorApi();
   const [page, setPage] = useState(1);
+  const [limit, setLimit] = useState(10);
   const [status, setStatus] = useState<StatusFilter>("ALL");
   const [searchInput, setSearchInput] = useState("");
   const [search, setSearch] = useState("");
@@ -41,18 +44,19 @@ export default function OperatorRequestsPage() {
     async (): Promise<OperatorAssignmentListData> =>
       listOperatorAssignments(call, {
         page,
-        limit: 10,
+        limit,
         status: status === "ALL" ? undefined : status,
         search: search || undefined,
         sort,
       }),
-    [call, page, search, sort, status],
+    [call, page, limit, search, sort, status],
   );
 
   const { state, refetch } = useCustomerResource<OperatorAssignmentListData>(
-    `operator-requests:${session?.user?.id ?? "anonymous"}:${page}:${status}:${search}:${sort}`,
+    `operator-requests:${session?.user?.id ?? "anonymous"}:${page}:${limit}:${status}:${search}:${sort}`,
     loadRequests,
     isOperator,
+    true,
   );
   const data = state.status === "success" ? state.data ?? null : null;
   const loading = state.status === "loading";
@@ -193,11 +197,7 @@ export default function OperatorRequestsPage() {
       {error ? (
         <ErrorState message={error} onRetry={() => void refetch()} />
       ) : loading ? (
-        <div role="status" className="space-y-5">
-          <LoadingState label="Loading assigned requests..." />
-          <LoadingState label="Loading assigned requests..." />
-          <LoadingState label="Loading assigned requests..." />
-        </div>
+        <CardListSkeleton count={3} variant="request" label="Loading assigned requests" />
       ) : !data || data.assignments.length === 0 ? (
         <EmptyState
           title="No assignments found"
@@ -224,7 +224,7 @@ export default function OperatorRequestsPage() {
                   <div>
                     <p className="text-xs text-[var(--muted)]">Request number</p>
                     <p className="font-mono text-sm font-semibold text-gray-800">
-                      #{request.id.slice(-8).toUpperCase()}
+                      {request.requestNumber ?? `#${request.id.slice(-8).toUpperCase()}`}
                     </p>
                   </div>
 
@@ -286,34 +286,7 @@ export default function OperatorRequestsPage() {
             ))}
           </div>
 
-          {(data.pagination.hasPrevious || data.pagination.hasNext) && (
-            <nav
-              aria-label="Assigned request pagination"
-              className="mt-6 flex items-center justify-center gap-4"
-            >
-              <button
-                type="button"
-                onClick={() => setPage((current) => Math.max(1, current - 1))}
-                disabled={!data.pagination.hasPrevious}
-                className="rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-semibold text-gray-700 disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                Previous
-              </button>
-
-              <span className="text-sm text-[var(--muted)]">
-                {data.pagination.page} / {data.pagination.totalPages}
-              </span>
-
-              <button
-                type="button"
-                onClick={() => setPage((current) => current + 1)}
-                disabled={!data.pagination.hasNext}
-                className="rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-semibold text-gray-700 disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                Next
-              </button>
-            </nav>
-          )}
+          {<PaginationBar page={data.pagination.page} totalPages={data.pagination.totalPages} total={data.pagination.total} limit={limit} onPageChange={(p)=>setPage(p)} onLimitChange={(n)=>{setLimit(n); setPage(1);}} itemLabel="requests" />}
         </>
       )}
     </OperatorShell>

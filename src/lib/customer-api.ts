@@ -73,6 +73,8 @@ export interface RequestItem {
   wasteCategory: CategorySummary | null;
   quantity: number;
   unit: QuantityUnit;
+  description?: string | null;
+  imageUrl?: string | null;
   estimatedPricePerUnit?: number | null;
   estimatedLineTotal?: number | null;
   actualCollectedWeight: number | null;
@@ -105,11 +107,19 @@ export interface FeeCalculation {
   lineItems: FeeLineItem[];
 }
 
+export interface CustomerOperatorSummary {
+  id: string;
+  name: string;
+  email?: string;
+}
+
 export interface CollectionRequest {
   id: string;
+  requestNumber?: string;
   wasteCategory: CategorySummary | null;
   items?: RequestItem[];
   serviceArea?: ServiceAreaSummary | null;
+  assignedOperator?: CustomerOperatorSummary | null;
   wasteDetails: string;
   quantity: number;
   unit: QuantityUnit;
@@ -127,10 +137,13 @@ export interface CollectionRequest {
   reviewedBy?: string | null;
   confirmedPickupDate?: string | null;
   confirmedPickupTime?: string | null;
+  scheduleNotes?: string | null;
   scheduledAt?: string | null;
   scheduledBy?: string | null;
   actualWasteRecordedAt?: string | null;
   collectionProofImageUrl?: string | null;
+  completedAt?: string | null;
+  completedBy?: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -173,6 +186,8 @@ export interface CreateCollectionRequestItem {
   wasteCategory: string;
   quantity: number;
   unit: QuantityUnit;
+  description?: string;
+  imageUrl?: string;
 }
 
 export interface CreateCollectionRequestPayload {
@@ -216,20 +231,40 @@ const buildQuery = (params: Record<string, string | number | undefined>) => {
   return encoded ? `?${encoded}` : "";
 };
 
+// Backend caps `limit` at 100 for the active categories endpoint
+// (see server category.validation.ts). We page through in the largest allowed
+// chunk and follow the response pagination metadata so every active category is
+// returned, even if the backend clamps the requested page size.
+const ACTIVE_CATEGORIES_PAGE_SIZE = 100;
+const ACTIVE_CATEGORIES_MAX_PAGES = 1000;
+
 export const listActiveCategories = async (
   call: CustomerApiCall,
 ): Promise<ActiveCategory[]> => {
-  const firstPage = await call<
-    ApiEnvelope<CategoryListData>
-  >("/categories/active?page=1&limit=100");
-  const categories = [...firstPage.data.categories];
-  const totalPages = firstPage.data.pagination.totalPages;
+  const categories: ActiveCategory[] = [];
+  const seenIds = new Set<string>();
+  let page = 1;
 
-  for (let page = 2; page <= totalPages; page += 1) {
-    const nextPage = await call<ApiEnvelope<CategoryListData>>(
-      `/categories/active?page=${page}&limit=100`,
+  while (page <= ACTIVE_CATEGORIES_MAX_PAGES) {
+    const response = await call<ApiEnvelope<CategoryListData>>(
+      `/categories/active?page=${page}&limit=${ACTIVE_CATEGORIES_PAGE_SIZE}`,
     );
-    categories.push(...nextPage.data.categories);
+    const data = response.data;
+
+    for (const category of data?.categories ?? []) {
+      if (seenIds.has(category.id)) continue;
+      seenIds.add(category.id);
+      categories.push(category);
+    }
+
+    const pagination = data?.pagination;
+    if (!pagination) break;
+
+    const lastPage = Math.min(pagination.totalPages, ACTIVE_CATEGORIES_MAX_PAGES);
+    const hasMorePages = pagination.hasNext || page < lastPage;
+    if (!hasMorePages || page >= ACTIVE_CATEGORIES_MAX_PAGES) break;
+
+    page += 1;
   }
 
   return categories;
@@ -334,6 +369,30 @@ export const startCustomerCheckout = async (
   return response.data;
 };
 
+export interface ConfirmCheckoutData {
+  collectionRequestId: string;
+  paymentId: string;
+  paymentStatus: string;
+  requestPaymentStatus: string;
+  confirmed: boolean;
+}
+
+export const confirmCustomerCheckout = async (
+  call: CustomerApiCall,
+  id: string,
+  sessionId: string,
+): Promise<ConfirmCheckoutData> => {
+  const response = await call<ApiEnvelope<ConfirmCheckoutData>>(
+    `/customer/collection-requests/${encodeURIComponent(id)}/confirm-payment`,
+    {
+      method: "POST",
+      body: JSON.stringify({ sessionId }),
+    },
+  );
+
+  return response.data;
+};
+
 export const PAYMENT_STATUSES = [
   "PENDING",
   "PROCESSING",
@@ -430,13 +489,33 @@ export interface CustomerAnalytics {
     totalRequests: number;
     completedRequests: number;
     pendingRequests: number;
+    scheduledRequests: number;
+    totalWasteCollected: number;
     totalPaid: number;
     totalRecycled: number;
     totalNonRecyclable: number;
   };
   statusBreakdown: StatusCount[];
   monthlyRequests: MonthlyCount[];
+  monthlyWasteCollected: Array<{ month: string; amount: number }>;
+  monthlyRevenue: Array<{ month: string; amount: number }>;
   categoryBreakdown: CustomerAnalyticsCategory[];
+  areaBreakdown: Array<{
+    areaId: string | null;
+    areaName: string;
+    requestCount: number;
+    collectedWeight: number;
+    recycledQuantity: number;
+    nonRecyclableQuantity: number;
+  }>;
+  recyclingCenterPerformance: Array<{
+    centerName: string;
+    processedItems: number;
+    recycledQuantity: number;
+    nonRecyclableQuantity: number;
+    totalProcessedQuantity: number;
+    lastProcessedAt: string | null;
+  }>;
 }
 
 export const getCustomerProfile = async (
@@ -465,7 +544,7 @@ export const updateCustomerProfile = async (
 
 export const listCustomerPayments = async (
   call: CustomerApiCall,
-  params: { page: number; limit: number; status?: PaymentStatus },
+  params: { page: number; limit: number; status?: PaymentStatus; sort?: "newest" | "oldest" },
 ): Promise<CustomerPaymentListData> => {
   const response = await call<ApiEnvelope<CustomerPaymentListData>>(
     `/customer/payments${buildQuery(params)}`,
@@ -475,7 +554,7 @@ export const listCustomerPayments = async (
 
 export const listCustomerRecyclingResults = async (
   call: CustomerApiCall,
-  params: { page: number; limit: number },
+  params: { page: number; limit: number; sort?: "newest" | "oldest" },
 ): Promise<CustomerRecyclingResultListData> => {
   const response = await call<ApiEnvelope<CustomerRecyclingResultListData>>(
     `/customer/recycling-results${buildQuery(params)}`,

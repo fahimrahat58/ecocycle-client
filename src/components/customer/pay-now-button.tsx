@@ -1,9 +1,10 @@
-"use client";
+﻿"use client";
 
 import { useState } from "react";
 import { getApiMessage } from "@/lib/api";
 import { startCustomerCheckout } from "@/lib/customer-api";
 import { useCustomerApi } from "@/hooks/use-customer-api";
+import { useToast } from "@/components/ui/toast";
 import { rememberCheckoutRequest } from "@/lib/payment";
 
 interface PayNowButtonProps {
@@ -16,6 +17,7 @@ export default function PayNowButton({
   label = "Pay now",
 }: PayNowButtonProps) {
   const { call } = useCustomerApi();
+  const toast = useToast();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
@@ -41,7 +43,9 @@ export default function PayNowButton({
       rememberCheckoutRequest(requestId);
       window.location.assign(checkoutUrl.toString());
     } catch (caught) {
-      setError(getApiMessage(caught));
+      const message = getApiMessage(caught);
+      setError(message);
+      toast.error("Could not start checkout", message);
       setLoading(false);
     }
   };

@@ -7,8 +7,11 @@ interface StatusBadgeProps {
 
 export function StatusBadge({ label, tone }: StatusBadgeProps) {
   return (
-    <span className={`inline-flex items-center rounded-full px-2.5 py-1 text-xs font-semibold ring-1 ring-inset ring-black/5 ${tone}`}>
-      {label}
+    <span
+      className={`inline-flex max-w-full items-center rounded-full px-2.5 py-1 text-xs font-semibold ring-1 ring-inset ring-black/5 ${tone}`}
+      title={label}
+    >
+      <span className="block min-w-0 truncate">{label}</span>
     </span>
   );
 }

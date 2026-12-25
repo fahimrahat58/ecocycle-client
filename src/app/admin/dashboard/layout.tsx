@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import AdminDashboardContent from "./admin-dashboard-content";
+import { DashboardFrameSkeleton } from "@/components/ui/skeletons";
 
 export default function AdminDashboardLayout({
   children,
@@ -7,7 +8,7 @@ export default function AdminDashboardLayout({
   children: React.ReactNode;
 }) {
   return (
-    <Suspense fallback={<div>Loading admin dashboard...</div>}>
+    <Suspense fallback={<DashboardFrameSkeleton label="Loading admin dashboard" />}>
       <AdminDashboardContent>{children}</AdminDashboardContent>
     </Suspense>
   );

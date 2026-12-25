@@ -3,7 +3,8 @@
 import { useCallback, useMemo } from "react";
 import Link from "next/link";
 import AdminShell from "@/components/admin/admin-shell";
-import { ErrorState, LoadingState } from "@/components/customer/feedback";
+import { ErrorState } from "@/components/customer/feedback";
+import { ChartCardSkeleton, StatGridSkeleton } from "@/components/ui/skeletons";
 import { useAdminApi } from "@/hooks/use-admin-api";
 import { useCustomerResource } from "@/hooks/use-customer-resource";
 import { getAdminAnalytics, type AdminAnalytics } from "@/lib/admin-api";
@@ -37,12 +38,37 @@ export default function AdminDashboardPage() {
   }, [analytics]);
   const paymentLabel = (status: string) => status === 'SUCCEEDED' ? 'Succeeded' : status === 'PENDING' ? 'Pending' : status === 'FAILED' ? 'Failed' : status === 'CANCELLED' ? 'Cancelled' : status;
   const paymentData = useMemo(() => (analytics?.paymentBreakdown ?? []).filter((p) => p.count > 0).map((p) => ({ name: paymentLabel(p.status), value: p.count, amount: p.amount })), [analytics]);
+  const areaRows = useMemo(() => analytics?.areaBreakdown ?? [], [analytics]);
+  const areaChartData = useMemo(
+    () => areaRows.slice(0, 6).map((a) => ({ name: a.areaName, collected: a.collectedWeight })),
+    [areaRows],
+  );
+  const centerRows = analytics?.recyclingCenterPerformance ?? [];
 
   return (
     <AdminShell title={`Welcome, ${firstName}`} description="Monitor operations, request flow, and platform activity across EcoCycle." actions={<PrimaryLink href="/admin/dashboard/requests">Manage requests</PrimaryLink>}>
-      {state.status === "loading" && <div className="mb-6"><LoadingState label="Loading dashboard analytics..." /></div>}
+      {state.status === "loading" && (
+        <div className="space-y-6">
+          <StatGridSkeleton count={9} columns="sm:grid-cols-2 xl:grid-cols-4" label="Loading dashboard analytics" />
+          <div className="grid gap-6 xl:grid-cols-2">
+            <ChartCardSkeleton label="Loading request status chart" />
+            <ChartCardSkeleton label="Loading monthly requests chart" />
+          </div>
+          <div className="grid gap-6 xl:grid-cols-2">
+            <ChartCardSkeleton label="Loading monthly revenue chart" />
+            <ChartCardSkeleton label="Loading recycling chart" />
+          </div>
+          <div className="grid gap-6 xl:grid-cols-3">
+            <ChartCardSkeleton label="Loading collected waste chart" />
+            <ChartCardSkeleton label="Loading top categories chart" />
+            <ChartCardSkeleton label="Loading payment overview" />
+          </div>
+        </div>
+      )}
       {state.status === "error" && <div className="mb-6"><ErrorState message={state.error ?? "Unable to load analytics."} onRetry={() => void refetch()} /></div>}
 
+      {state.status !== "loading" && (
+      <>
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard label="Total customers" value={analytics?.summary.totalCustomers ?? "—"} icon={<Icons.users size={20} />} tone="green" />
         <StatCard label="Total operators" value={analytics?.summary.totalOperators ?? "—"} icon={<Icons.users size={20} />} tone="blue" />
@@ -58,7 +84,7 @@ export default function AdminDashboardPage() {
       <div className="mt-6 grid gap-6 xl:grid-cols-2">
         <SectionCard title="Request status breakdown" description="Current distribution of collection requests by status.">
           {statusData.length > 0 ? (
-            <div className="grid gap-4 md:grid-cols-[1fr_auto] md:items-center">
+            <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_auto] md:items-center">
               <SimpleDonutChart data={statusData} nameKey="name" valueKey="value" />
               <ChartLegend items={statusData.map((d, i) => ({ label: `${d.name} (${d.value})`, color: CHART_COLORS[i % CHART_COLORS.length] }))} />
             </div>
@@ -66,7 +92,7 @@ export default function AdminDashboardPage() {
         </SectionCard>
 
         <SectionCard title="Monthly requests" description="Request volume over recent months.">
-          {monthlyData.length > 0 ? <SimpleBarChart data={monthlyData} xKey="month" yKey="requests" color="#1f7a55" /> : <MiniEmpty title="No monthly data yet" description="Monthly request trends will appear here." />}
+          {monthlyData.some((d) => d.requests > 0) ? <SimpleBarChart data={monthlyData} xKey="month" yKey="requests" color="#1f7a55" /> : <MiniEmpty title="No monthly data yet" description="Monthly request trends will appear here once requests exist." />}
         </SectionCard>
       </div>
 
@@ -77,7 +103,7 @@ export default function AdminDashboardPage() {
 
         <SectionCard title="Recycled vs non-recycled waste" description="Processed waste totals from actual collection records.">
           {recycledData.length > 0 ? (
-            <div className="grid gap-4 md:grid-cols-[1fr_auto] md:items-center">
+            <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_auto] md:items-center">
               <SimpleDonutChart data={recycledData} nameKey="name" valueKey="value" />
               <ChartLegend items={recycledData.map((d, i) => ({ label: `${d.name} (${formatKg(d.value)})`, color: CHART_COLORS[i % CHART_COLORS.length] }))} />
             </div>
@@ -90,8 +116,8 @@ export default function AdminDashboardPage() {
           {monthlyWasteData.some((d) => d.collected > 0) ? <SimpleBarChart data={monthlyWasteData} xKey="month" yKey="collected" color="#5aa98a" /> : <MiniEmpty title="No monthly waste data yet" description="Monthly collection totals appear after operators record actual weights." />}
         </SectionCard>
 
-        <SectionCard title="Top categories" description="Most requested waste categories.">
-          {categoryData.length > 0 ? <SimpleBarChart data={categoryData} xKey="name" yKey="count" color="#2f6f95" /> : <MiniEmpty title="No category data yet" description="Category breakdown will appear when requests include categories." />}
+        <SectionCard title="Waste category distribution" description="Most requested waste categories.">
+          {categoryData.length > 0 ? <SimpleBarChart data={categoryData} xKey="name" yKey="count" color="#2f6f95" longLabels /> : <MiniEmpty title="No category data yet" description="Category breakdown will appear when requests include categories." />}
         </SectionCard>
 
         <SectionCard title="Payment overview" description="Payment records by status (real payment data).">
@@ -109,6 +135,56 @@ export default function AdminDashboardPage() {
           ) : <MiniEmpty title="No payment data yet" description="Payment totals will appear as payments are recorded." />}
         </SectionCard>
       </div>
+
+      <div className="mt-6 grid gap-6 xl:grid-cols-2">
+        <SectionCard title="Area-wise collection statistics" description="Collected weight and processed totals per service area.">
+          {areaRows.length > 0 ? (
+            <div className="space-y-5">
+              {areaChartData.some((d) => d.collected > 0) && (
+                <SimpleBarChart data={areaChartData} xKey="name" yKey="collected" color="#2f6f95" longLabels />
+              )}
+              <TableWrap>
+                <table className="min-w-full divide-y divide-[var(--border)]">
+                  <thead className="bg-[var(--surface-muted)]"><tr><Th>Area</Th><Th>Requests</Th><Th>Collected</Th><Th>Recycled</Th><Th>Non-recyclable</Th></tr></thead>
+                  <tbody className="divide-y divide-[var(--border)] bg-white">
+                    {areaRows.slice(0, 8).map((area) => (
+                      <tr key={area.areaId ?? "unassigned"}>
+                        <Td className="font-medium text-[var(--foreground)]">{area.areaName}</Td>
+                        <Td>{area.requestCount}</Td>
+                        <Td>{formatKg(area.collectedWeight)}</Td>
+                        <Td>{formatKg(area.recycledQuantity)}</Td>
+                        <Td>{formatKg(area.nonRecyclableQuantity)}</Td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </TableWrap>
+            </div>
+          ) : <MiniEmpty title="No area data yet" description="Area-wise statistics appear once requests are linked to service areas." />}
+        </SectionCard>
+
+        <SectionCard title="Recycling center performance" description="Processed items and weights recorded per recycling center.">
+          {centerRows.length > 0 ? (
+            <TableWrap>
+              <table className="min-w-full divide-y divide-[var(--border)]">
+                <thead className="bg-[var(--surface-muted)]"><tr><Th>Recycling center</Th><Th>Items</Th><Th>Recycled</Th><Th>Non-recyclable</Th></tr></thead>
+                <tbody className="divide-y divide-[var(--border)] bg-white">
+                  {centerRows.slice(0, 8).map((center) => (
+                    <tr key={center.centerName}>
+                      <Td className="font-medium text-[var(--foreground)]">{center.centerName}</Td>
+                      <Td>{center.processedItems}</Td>
+                      <Td>{formatKg(center.recycledQuantity)}</Td>
+                      <Td>{formatKg(center.nonRecyclableQuantity)}</Td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </TableWrap>
+          ) : <MiniEmpty title="No recycling center data yet" description="Center performance appears once operators record processing results with a recycling center." />}
+        </SectionCard>
+      </div>
+      </>
+      )}
 
       <div className="mt-6">
         <SectionCard title="Quick management" description="Common admin actions.">

@@ -1,29 +1,69 @@
-"use client";
+﻿"use client";
 
 import Link from "next/link";
 import { useCallback, useState } from "react";
+import { PaginationBar } from "@/components/ui/pagination-bar";
 import AdminShell from "@/components/admin/admin-shell";
-import { EmptyState, ErrorState, LoadingState, StatusBadge } from "@/components/customer/feedback";
+import { EmptyState, ErrorState, StatusBadge } from "@/components/customer/feedback";
+import { TableSkeleton } from "@/components/ui/skeletons";
+import { useToast } from "@/components/ui/toast";
 import { useAdminApi } from "@/hooks/use-admin-api";
 import { useCustomerResource } from "@/hooks/use-customer-resource";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 import { getApiMessage } from "@/lib/api";
 import {
   createAdminOperator,
   deleteAdminOperator,
+  getAdminOperator,
+  listAdminOperatorAssignments,
   listAdminOperators,
   setAdminOperatorActive,
   updateAdminOperator,
+  type AdminCollectionRequest,
   type AdminOperator,
+  type AdminOperatorDetail,
+  type AdminOperatorListParams,
   type OperatorListData,
 } from "@/lib/admin-api";
+import {
+  collectionStatusTone,
+  formatAmount,
+  formatCollectionStatus,
+  formatDate,
+  formatPaymentStatus,
+  formatRequestNumber,
+  paymentStatusTone,
+} from "@/lib/request-display";
 
 const emptyCreate = { name: "", email: "", password: "", phoneNumber: "" };
+const ASSIGNMENTS_PAGE_SIZE = 5;
+
+interface OperatorDetailsState {
+  detail: AdminOperatorDetail | null;
+  assignments: AdminCollectionRequest[];
+  pagination: { page: number; totalPages: number; total: number; hasPrevious: boolean; hasNext: boolean } | null;
+  loading: boolean;
+  error: string;
+}
+
+const initialDetailsState: OperatorDetailsState = {
+  detail: null,
+  assignments: [],
+  pagination: null,
+  loading: false,
+  error: "",
+};
 
 export default function AdminOperatorsPage() {
   const { call, session, isAdmin } = useAdminApi();
+  const toast = useToast();
+  const confirm = useConfirm();
   const [page, setPage] = useState(1);
+  const [limit, setLimit] = useState(10);
   const [searchInput, setSearchInput] = useState("");
   const [search, setSearch] = useState("");
+  const [sort, setSort] = useState<NonNullable<AdminOperatorListParams["sort"]>>("newest");
+  const [activeFilter, setActiveFilter] = useState<"all" | "active" | "inactive">("all");
   const [createForm, setCreateForm] = useState(emptyCreate);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editForm, setEditForm] = useState({ name: "", email: "", phoneNumber: "" });
@@ -31,20 +71,81 @@ export default function AdminOperatorsPage() {
   const [creating, setCreating] = useState(false);
   const [message, setMessage] = useState("");
   const [actionError, setActionError] = useState("");
+  const [selectedOperatorId, setSelectedOperatorId] = useState<string | null>(null);
+  const [assignmentPage, setAssignmentPage] = useState(1);
+  const [detailsState, setDetailsState] = useState<OperatorDetailsState>(initialDetailsState);
 
   const load = useCallback(
-    async (): Promise<OperatorListData> => listAdminOperators(call, { page, limit: 10, search: search || undefined }),
-    [call, page, search],
+    async (): Promise<OperatorListData> =>
+      listAdminOperators(call, {
+        page,
+        limit,
+        search: search || undefined,
+        sort,
+        ...(activeFilter === "active"
+          ? { active: "true" as const }
+          : activeFilter === "inactive"
+            ? { active: "false" as const }
+            : {}),
+      }),
+    [call, page, limit, search, sort, activeFilter],
   );
 
   const { state, refetch } = useCustomerResource<OperatorListData>(
-    `admin-operators:${session?.user?.id ?? "anon"}:${page}:${search}`,
+    `admin-operators:${session?.user?.id ?? "anon"}:${page}:${limit}:${search}:${sort}:${activeFilter}`,
     load,
     isAdmin,
   );
   const data = state.status === "success" ? state.data ?? null : null;
   const loading = state.status === "loading";
   const error = state.status === "error" ? state.error ?? "" : "";
+
+  const loadDetails = useCallback(
+    async (operatorId: string, assignPage: number) => {
+      setDetailsState((prev) => ({ ...prev, loading: true, error: "" }));
+      try {
+        const [detail, assigned] = await Promise.all([
+          getAdminOperator(call, operatorId),
+          listAdminOperatorAssignments(call, operatorId, { page: assignPage, limit: ASSIGNMENTS_PAGE_SIZE }),
+        ]);
+        setDetailsState({
+          detail,
+          assignments: assigned.assignments,
+          pagination: assigned.pagination,
+          loading: false,
+          error: "",
+        });
+      } catch (err) {
+        const msg = getApiMessage(err);
+        setDetailsState({ detail: null, assignments: [], pagination: null, loading: false, error: msg });
+        toast.error("Could not load operator details", msg);
+      }
+    },
+    [call, toast],
+  );
+
+  const openDetails = (op: AdminOperator) => {
+    setSelectedOperatorId(op.id);
+    setAssignmentPage(1);
+    void loadDetails(op.id, 1);
+  };
+
+  const closeDetails = () => {
+    setSelectedOperatorId(null);
+    setDetailsState(initialDetailsState);
+  };
+
+  const changeAssignmentPage = (nextPage: number) => {
+    if (!selectedOperatorId || nextPage < 1) return;
+    setAssignmentPage(nextPage);
+    void loadDetails(selectedOperatorId, nextPage);
+  };
+
+  const refreshOpenDetails = async (operatorId: string) => {
+    if (selectedOperatorId === operatorId) {
+      await loadDetails(operatorId, assignmentPage);
+    }
+  };
 
   const onSearch = (e: React.FormEvent) => {
     e.preventDefault();
@@ -75,9 +176,12 @@ export default function AdminOperatorsPage() {
       setCreateForm(emptyCreate);
       setPage(1);
       setMessage("Operator created successfully.");
+      toast.success("Operator created successfully.");
       await refetch();
     } catch (err) {
-      setActionError(getApiMessage(err));
+      const msg = getApiMessage(err);
+      setActionError(msg);
+      toast.error("Operator creation failed", msg);
     } finally {
       setCreating(false);
     }
@@ -95,11 +199,16 @@ export default function AdminOperatorsPage() {
         email: editForm.email.trim(),
         phoneNumber: editForm.phoneNumber.trim() ? editForm.phoneNumber.trim() : null,
       });
+      const updatedId = editingId;
       setEditingId(null);
       setMessage("Operator updated successfully.");
+      toast.success("Operator updated successfully.");
       await refetch();
+      await refreshOpenDetails(updatedId);
     } catch (err) {
-      setActionError(getApiMessage(err));
+      const msg = getApiMessage(err);
+      setActionError(msg);
+      toast.error("Operator update failed", msg);
     } finally {
       setBusyId(null);
     }
@@ -108,16 +217,22 @@ export default function AdminOperatorsPage() {
   const toggleActive = async (op: AdminOperator) => {
     if (busyId) return;
     const nextActive = !op.isActive;
-    if (!window.confirm(`${nextActive ? "Activate" : "Deactivate"} operator "${op.name}"?`)) return;
+    const ok = await confirm({ title: `${nextActive ? "Activate" : "Deactivate"} operator?`, description: `${nextActive ? "Activate" : "Deactivate"} "${op.name}"? ${nextActive ? "They will be able to sign in and receive assignments." : "They will no longer be able to sign in or be assigned new requests."}`, confirmLabel: nextActive ? "Activate" : "Deactivate", tone: nextActive ? "default" : "warning" });
+    if (!ok) return;
     setBusyId(op.id);
     setActionError("");
     setMessage("");
     try {
       await setAdminOperatorActive(call, op.id, nextActive);
-      setMessage(nextActive ? "Operator activated successfully." : "Operator deactivated successfully.");
+      const msg = nextActive ? "Operator activated successfully." : "Operator deactivated successfully.";
+      setMessage(msg);
+      toast.success(msg);
       await refetch();
+      await refreshOpenDetails(op.id);
     } catch (err) {
-      setActionError(getApiMessage(err));
+      const msg = getApiMessage(err);
+      setActionError(msg);
+      toast.error("Operator status update failed", msg);
     } finally {
       setBusyId(null);
     }
@@ -125,16 +240,23 @@ export default function AdminOperatorsPage() {
 
   const removeOperator = async (op: AdminOperator) => {
     if (busyId) return;
-    if (!window.confirm(`Delete operator "${op.name}"? If they have assignment history, they will be deactivated instead of hard-deleted.`)) return;
+    const ok = await confirm({ title: "Delete operator?", description: `Delete "${op.name}"? If they have assignment history, they will be deactivated instead of hard-deleted.`, confirmLabel: "Delete", cancelLabel: "Cancel", tone: "danger" });
+    if (!ok) return;
     setBusyId(op.id);
     setActionError("");
     setMessage("");
     try {
       const result = await deleteAdminOperator(call, op.id);
-      setMessage(result.action === "deleted" ? "Operator deleted successfully." : "Operator has assignment history and was deactivated instead of deleted.");
+      const msg = result.action === "deleted" ? "Operator deleted successfully." : "Operator has assignment history and was deactivated instead of deleted.";
+      setMessage(msg);
+      toast.success(msg);
+      if (result.action === "deleted" && selectedOperatorId === op.id) closeDetails();
       await refetch();
+      await refreshOpenDetails(op.id);
     } catch (err) {
-      setActionError(getApiMessage(err));
+      const msg = getApiMessage(err);
+      setActionError(msg);
+      toast.error("Operator delete failed", msg);
     } finally {
       setBusyId(null);
     }
@@ -143,15 +265,36 @@ export default function AdminOperatorsPage() {
   return (
     <AdminShell title="Operators" description="Create, update, activate/deactivate, and safely remove operator accounts.">
       <div className="mb-6 grid gap-4 lg:grid-cols-[1fr_auto] lg:items-end">
-        <form onSubmit={onSearch} className="flex flex-col gap-2 sm:flex-row sm:items-end">
+        <form onSubmit={onSearch} className="flex flex-col gap-3 sm:flex-row sm:items-end">
           <div className="flex-1">
             <label htmlFor="op-search" className="mb-1 block text-sm font-medium text-gray-700">Search by name</label>
             <input id="op-search" value={searchInput} onChange={(e) => setSearchInput(e.target.value)} maxLength={100}
-              className="w-full rounded-lg border border-gray-300 bg-white px-4 py-2.5 text-sm text-[var(--foreground)] outline-none focus:border-[var(--primary)] focus:ring-4 focus:ring-[var(--ring)]" placeholder="Operator name" />
+              className="w-full rounded-lg border border-gray-300 bg-white px-4 py-2.5 text-sm text-[var(--foreground)] outline-none focus:border-[var(--primary)] focus:ring-4 focus:ring-[var(--ring)]" placeholder="Operator name, email, or phone" />
+          </div>
+          <div className="sm:w-40">
+            <label htmlFor="op-status" className="mb-1 block text-sm font-medium text-gray-700">Status</label>
+            <select id="op-status" value={activeFilter} onChange={(e) => { setActiveFilter(e.target.value as "all" | "active" | "inactive"); setPage(1); }}
+              className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm text-[var(--foreground)] outline-none focus:border-[var(--primary)] focus:ring-4 focus:ring-[var(--ring)]">
+              <option value="all">All</option>
+              <option value="active">Active</option>
+              <option value="inactive">Inactive</option>
+            </select>
+          </div>
+          <div className="sm:w-44">
+            <label htmlFor="op-sort" className="mb-1 block text-sm font-medium text-gray-700">Sort by</label>
+            <select id="op-sort" value={sort} onChange={(e) => { setSort(e.target.value as NonNullable<AdminOperatorListParams["sort"]>); setPage(1); }}
+              className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm text-[var(--foreground)] outline-none focus:border-[var(--primary)] focus:ring-4 focus:ring-[var(--ring)]">
+              <option value="newest">Newest first</option>
+              <option value="oldest">Oldest first</option>
+              <option value="name_asc">Name A–Z</option>
+              <option value="name_desc">Name Z–A</option>
+              <option value="status_asc">Active first</option>
+              <option value="status_desc">Inactive first</option>
+            </select>
           </div>
           <button type="submit" className="rounded-lg border border-gray-300 bg-white px-4 py-2.5 text-sm font-semibold text-gray-700 hover:bg-[var(--surface-muted)]">Search</button>
         </form>
-        {data && !loading && !error && <p className="text-sm text-[var(--muted)]">{data.pagination.total} operator{data.pagination.total === 1 ? "" : "s"} - Page {data.pagination.page} of {data.pagination.totalPages}</p>}
+        {data && !loading && !error && <p className="text-sm text-[var(--muted)]">{data.pagination.total} operator{data.pagination.total === 1 ? "" : "s"} total</p>}
       </div>
 
       <div className="mb-6 rounded-2xl border border-blue-200 bg-blue-50/70 p-4 text-sm text-blue-900">
@@ -191,7 +334,7 @@ export default function AdminOperatorsPage() {
           {error ? (
             <ErrorState message={error} onRetry={() => void refetch()} />
           ) : loading ? (
-            <div role="status" className="space-y-4"><LoadingState label="Loading operators..." /><LoadingState label="Loading operators..." /></div>
+            <TableSkeleton rows={8} columns={4} label="Loading operators" />
           ) : !data || data.operators.length === 0 ? (
             <EmptyState title="No operators found" description="No operators match the current search." />
           ) : (
@@ -217,6 +360,7 @@ export default function AdminOperatorsPage() {
                         <td className="px-4 py-3"><StatusBadge label={op.isActive === false ? "Inactive" : "Active"} tone={op.isActive === false ? "bg-gray-100 text-[var(--muted)]" : "bg-[#e7f3ec] text-[#1f7a55]"} /></td>
                         <td className="px-4 py-3">
                           <div className="flex flex-wrap gap-2">
+                            <button type="button" onClick={() => openDetails(op)} className="rounded-md border border-[var(--primary)] px-2.5 py-1.5 text-xs font-semibold text-[var(--primary)] hover:bg-[var(--primary-soft)]">Details</button>
                             <button type="button" onClick={() => startEdit(op)} className="rounded-md border border-gray-300 px-2.5 py-1.5 text-xs font-semibold text-gray-700 hover:bg-[var(--surface-muted)]">Edit</button>
                             <button type="button" disabled={busyId === op.id} onClick={() => void toggleActive(op)} className="rounded-md border border-gray-300 px-2.5 py-1.5 text-xs font-semibold text-gray-700 hover:bg-[var(--surface-muted)] disabled:opacity-60">{op.isActive === false ? "Activate" : "Deactivate"}</button>
                             <button type="button" disabled={busyId === op.id} onClick={() => void removeOperator(op)} className="rounded-md border border-red-200 px-2.5 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-50 disabled:opacity-60">Delete</button>
@@ -227,19 +371,126 @@ export default function AdminOperatorsPage() {
                   </tbody>
                 </table>
               </div>
-              {(data.pagination.hasPrevious || data.pagination.hasNext) && (
-                <nav aria-label="Operator pagination" className="mt-6 flex items-center justify-center gap-4">
-                  <button type="button" onClick={() => setPage((c) => Math.max(1, c - 1))} disabled={!data.pagination.hasPrevious}
-                    className="rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-semibold text-gray-700 disabled:cursor-not-allowed disabled:opacity-50">Previous</button>
-                  <span className="text-sm text-[var(--muted)]">{data.pagination.page} / {data.pagination.totalPages}</span>
-                  <button type="button" onClick={() => setPage((c) => c + 1)} disabled={!data.pagination.hasNext}
-                    className="rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-semibold text-gray-700 disabled:cursor-not-allowed disabled:opacity-50">Next</button>
-                </nav>
-              )}
+              <PaginationBar page={data.pagination.page} totalPages={data.pagination.totalPages} total={data.pagination.total} limit={limit} onPageChange={(p)=>setPage(p)} onLimitChange={(n)=>{setLimit(n); setPage(1);}} itemLabel="operators" />
             </>
           )}
         </section>
       </div>
+
+      {selectedOperatorId && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Operator details"
+          onClick={(e) => { if (e.target === e.currentTarget) closeDetails(); }}
+        >
+          <div className="max-h-[90vh] w-full max-w-4xl overflow-y-auto rounded-2xl bg-white p-6 shadow-xl">
+            <div className="flex items-start justify-between gap-4 border-b border-[var(--border)] pb-4">
+              <div>
+                <h2 className="text-xl font-semibold text-[var(--foreground)]">
+                  {detailsState.detail ? detailsState.detail.operator.name : "Operator details"}
+                </h2>
+                <p className="mt-1 text-sm text-[var(--muted)]">Profile, collection statistics, and assigned collection requests.</p>
+              </div>
+              <button type="button" onClick={closeDetails} className="rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-sm font-semibold text-gray-700 hover:bg-[var(--surface-muted)]">Close</button>
+            </div>
+
+            {detailsState.loading && !detailsState.detail ? (
+              <div className="py-8 text-center text-sm text-[var(--muted)]" role="status">Loading operator details...</div>
+            ) : detailsState.error ? (
+              <div className="mt-6">
+                <ErrorState message={detailsState.error} onRetry={() => void loadDetails(selectedOperatorId, assignmentPage)} />
+              </div>
+            ) : detailsState.detail ? (
+              <div className="mt-6 space-y-6">
+                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                  <div className="rounded-xl bg-[var(--surface-muted)] p-4">
+                    <p className="text-xs font-medium uppercase tracking-wide text-[var(--muted)]">Email</p>
+                    <p className="mt-1 break-all text-sm font-semibold text-[var(--foreground)]">{detailsState.detail.operator.email}</p>
+                  </div>
+                  <div className="rounded-xl bg-[var(--surface-muted)] p-4">
+                    <p className="text-xs font-medium uppercase tracking-wide text-[var(--muted)]">Phone</p>
+                    <p className="mt-1 text-sm font-semibold text-[var(--foreground)]">{detailsState.detail.operator.phoneNumber || "Not provided"}</p>
+                  </div>
+                  <div className="rounded-xl bg-[var(--surface-muted)] p-4">
+                    <p className="text-xs font-medium uppercase tracking-wide text-[var(--muted)]">Account status</p>
+                    <p className="mt-1">
+                      <StatusBadge label={detailsState.detail.operator.isActive === false ? "Inactive" : "Active"} tone={detailsState.detail.operator.isActive === false ? "bg-gray-100 text-[var(--muted)]" : "bg-[#e7f3ec] text-[#1f7a55]"} />
+                    </p>
+                  </div>
+                  <div className="rounded-xl bg-[var(--surface-muted)] p-4">
+                    <p className="text-xs font-medium uppercase tracking-wide text-[var(--muted)]">Joined</p>
+                    <p className="mt-1 text-sm font-semibold text-[var(--foreground)]">{detailsState.detail.operator.createdAt ? formatDate(detailsState.detail.operator.createdAt) : "N/A"}</p>
+                  </div>
+                </div>
+
+                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                  {[
+                    { label: "Total assigned", value: detailsState.detail.stats.totalAssigned },
+                    { label: "Active assignments", value: detailsState.detail.stats.activeAssignments },
+                    { label: "Collected", value: detailsState.detail.stats.collectedAssignments },
+                    { label: "Completed", value: detailsState.detail.stats.completedAssignments },
+                  ].map((stat) => (
+                    <div key={stat.label} className="rounded-2xl border border-[var(--border)] bg-white p-4">
+                      <p className="text-xs font-medium text-[var(--muted)]">{stat.label}</p>
+                      <p className="mt-2 text-2xl font-bold text-[var(--foreground)]">{stat.value}</p>
+                    </div>
+                  ))}
+                </div>
+
+                <section>
+                  <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                    <h3 className="text-base font-semibold text-[var(--foreground)]">Assigned collection requests ({detailsState.pagination?.total ?? 0})</h3>
+                    {detailsState.loading && <span className="text-xs text-[var(--muted)]">Refreshing...</span>}
+                  </div>
+                  {detailsState.assignments.length === 0 ? (
+                    <p className="rounded-xl bg-[var(--surface-muted)] px-4 py-6 text-center text-sm text-[var(--muted)]">No collection requests assigned to this operator yet.</p>
+                  ) : (
+                    <div className="overflow-x-auto rounded-xl border border-[var(--border)]">
+                      <table className="min-w-full divide-y divide-[var(--border)] text-sm">
+                        <thead className="bg-[var(--surface-muted)] text-left text-xs text-[var(--muted)]">
+                          <tr>
+                            <th className="px-3 py-2.5 font-semibold">Request</th>
+                            <th className="px-3 py-2.5 font-semibold">Customer</th>
+                            <th className="px-3 py-2.5 font-semibold">Status</th>
+                            <th className="px-3 py-2.5 font-semibold">Payment</th>
+                            <th className="px-3 py-2.5 font-semibold">Fee</th>
+                            <th className="px-3 py-2.5 font-semibold"></th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-[var(--border)]">
+                          {detailsState.assignments.map((req) => (
+                            <tr key={req.id}>
+                              <td className="px-3 py-2.5 font-mono text-xs font-semibold">{formatRequestNumber(req.id)}</td>
+                              <td className="px-3 py-2.5 text-gray-700">{req.customer?.name ?? "Unknown"}</td>
+                              <td className="px-3 py-2.5"><StatusBadge label={formatCollectionStatus(req.collectionStatus)} tone={collectionStatusTone(req.collectionStatus)} /></td>
+                              <td className="px-3 py-2.5"><StatusBadge label={formatPaymentStatus(req.paymentStatus)} tone={paymentStatusTone(req.paymentStatus)} /></td>
+                              <td className="px-3 py-2.5 text-gray-700">{req.finalAmount != null ? formatAmount(req.finalAmount) : req.estimatedAmount != null ? formatAmount(req.estimatedAmount) : "—"}</td>
+                              <td className="px-3 py-2.5"><Link href={`/admin/dashboard/requests/${req.id}`} className="text-xs font-semibold text-[var(--primary)] underline">View</Link></td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                  {detailsState.pagination && (detailsState.pagination.hasPrevious || detailsState.pagination.hasNext) && (
+                    <div className="mt-4 flex items-center justify-center gap-4">
+                      <button type="button" disabled={!detailsState.pagination.hasPrevious || detailsState.loading} onClick={() => changeAssignmentPage(assignmentPage - 1)}
+                        className="rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-xs font-semibold text-gray-700 disabled:opacity-50">Previous</button>
+                      <span className="text-xs text-[var(--muted)]">{detailsState.pagination.page} / {detailsState.pagination.totalPages}</span>
+                      <button type="button" disabled={!detailsState.pagination.hasNext || detailsState.loading} onClick={() => changeAssignmentPage(assignmentPage + 1)}
+                        className="rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-xs font-semibold text-gray-700 disabled:opacity-50">Next</button>
+                    </div>
+                  )}
+                </section>
+              </div>
+            ) : null}
+          </div>
+        </div>
+      )}
     </AdminShell>
   );
 }
+
+

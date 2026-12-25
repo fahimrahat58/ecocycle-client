@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import PaymentContent from "./payment-content";
+import { DashboardFrameSkeleton } from "@/components/ui/skeletons";
 
 export default function PaymentLayout({
   children,
@@ -7,7 +8,7 @@ export default function PaymentLayout({
   children: React.ReactNode;
 }) {
   return (
-    <Suspense fallback={<div>Loading payment status...</div>}>
+    <Suspense fallback={<DashboardFrameSkeleton label="Loading payment status" />}>
       <PaymentContent>{children}</PaymentContent>
     </Suspense>
   );

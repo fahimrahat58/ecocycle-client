@@ -1,11 +1,15 @@
 "use client";
 
 import { useCallback, useState } from "react";
+import { PaginationBar } from "@/components/ui/pagination-bar";
 import Link from "next/link";
 import AdminShell from "@/components/admin/admin-shell";
-import { EmptyState, ErrorState, LoadingState, StatusBadge } from "@/components/customer/feedback";
+import { EmptyState, ErrorState, StatusBadge } from "@/components/customer/feedback";
+import { AdminCategoryListSkeleton } from "@/components/ui/skeletons";
+import { useToast } from "@/components/ui/toast";
 import { useAdminApi } from "@/hooks/use-admin-api";
 import { useCustomerResource } from "@/hooks/use-customer-resource";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 import {
   deleteAdminCategory,
   listAdminCategories,
@@ -19,7 +23,10 @@ type StatusFilter = "all" | "active" | "inactive";
 
 export default function AdminCategoriesPage() {
   const { call, session, isAdmin } = useAdminApi();
+  const toast = useToast();
+  const confirm = useConfirm();
   const [page, setPage] = useState(1);
+  const [limit, setLimit] = useState(10);
   const [searchInput, setSearchInput] = useState("");
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState<StatusFilter>("all");
@@ -31,15 +38,15 @@ export default function AdminCategoriesPage() {
     async (): Promise<CategoryListData> =>
       listAdminCategories(call, {
         page,
-        limit: 10,
+        limit,
         search: search || undefined,
         status: status === "all" ? undefined : status,
       }),
-    [call, page, search, status],
+    [call, page, limit, search, status],
   );
 
   const { state, refetch } = useCustomerResource<CategoryListData>(
-    `admin-categories:${session?.user?.id ?? "anon"}:${page}:${search}:${status}`,
+    `admin-categories:${session?.user?.id ?? "anon"}:${page}:${limit}:${search}:${status}`,
     load,
     isAdmin,
   );
@@ -56,7 +63,8 @@ export default function AdminCategoriesPage() {
   const handleToggle = async (id: string, nextActive: boolean) => {
     if (busyId) return;
     const label = nextActive ? "activate" : "deactivate";
-    if (!window.confirm(`Are you sure you want to ${label} this category?`)) return;
+    const ok = await confirm({ title: `${nextActive ? "Activate" : "Deactivate"} category?`, description: `Are you sure you want to ${label} this category?`, confirmLabel: nextActive ? "Activate" : "Deactivate", tone: nextActive ? "default" : "warning" });
+    if (!ok) return;
     setBusyId(id);
     setActionError("");
     setActionSuccess("");
@@ -64,8 +72,10 @@ export default function AdminCategoriesPage() {
       await setAdminCategoryStatus(call, id, nextActive);
       await refetch();
       setActionSuccess(`Category ${nextActive ? "activated" : "deactivated"} successfully.`);
+      toast.success(`Category ${nextActive ? "activated" : "deactivated"} successfully.`);
     } catch (err) {
       setActionError(getApiMessage(err));
+      toast.error("Category update failed", getApiMessage(err));
     } finally {
       setBusyId(null);
     }
@@ -73,20 +83,22 @@ export default function AdminCategoriesPage() {
 
   const handleDelete = async (id: string, name: string) => {
     if (busyId) return;
-    if (!window.confirm(`Delete "${name}"? If it is referenced by collection requests, the backend will deactivate it instead.`)) return;
+    const ok = await confirm({ title: "Delete category?", description: `Delete "${name}"? If it is referenced by collection requests, it will be deactivated instead of deleted.`, confirmLabel: "Delete", cancelLabel: "Cancel", tone: "danger" });
+    if (!ok) return;
     setBusyId(id);
     setActionError("");
     setActionSuccess("");
     try {
       const result = await deleteAdminCategory(call, id);
       await refetch();
-      setActionSuccess(
-        result.action === "deactivated"
-          ? `Category was referenced by ${result.referenceCount} collection request(s) and was deactivated instead of deleted.`
-          : "Category deleted successfully.",
-      );
+      const msg = result.action === "deactivated"
+        ? `Category was referenced by ${result.referenceCount} collection request(s) and was deactivated instead of deleted.`
+        : "Category deleted successfully.";
+      setActionSuccess(msg);
+      toast.success(msg);
     } catch (err) {
       setActionError(getApiMessage(err));
+      toast.error("Category delete failed", getApiMessage(err));
     } finally {
       setBusyId(null);
     }
@@ -116,7 +128,7 @@ export default function AdminCategoriesPage() {
             <option value="inactive">Inactive</option>
           </select>
         </div>
-        {data && !loading && !error && <p className="text-sm text-[var(--muted)]">{data.pagination.total} categor{data.pagination.total === 1 ? "y" : "ies"} - Page {data.pagination.page} of {data.pagination.totalPages}</p>}
+        {data && !loading && !error && <p className="text-sm text-[var(--muted)]">{data.pagination.total} categor{data.pagination.total === 1 ? "y" : "ies"} total</p>}
       </div>
 
       {actionSuccess && <div role="status" className="mb-4 rounded-2xl border border-green-200 bg-green-50 p-4 text-sm text-green-800">{actionSuccess}</div>}
@@ -125,7 +137,7 @@ export default function AdminCategoriesPage() {
       {error ? (
         <ErrorState message={error} onRetry={() => void refetch()} />
       ) : loading ? (
-        <div role="status" className="space-y-4"><LoadingState label="Loading categories..." /><LoadingState label="Loading categories..." /></div>
+        <AdminCategoryListSkeleton count={3} label="Loading categories" />
       ) : !data || data.categories.length === 0 ? (
         <EmptyState title="No categories found" description="Create a category or adjust your filters." action={<Link href="/admin/dashboard/categories/new" className="rounded-lg bg-[var(--primary)] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[var(--primary-hover)]">Create category</Link>} />
       ) : (
@@ -167,15 +179,7 @@ export default function AdminCategoriesPage() {
               </article>
             ))}
           </div>
-          {(data.pagination.hasPrevious || data.pagination.hasNext) && (
-            <nav aria-label="Category pagination" className="mt-6 flex items-center justify-center gap-4">
-              <button type="button" onClick={() => setPage((c) => Math.max(1, c - 1))} disabled={!data.pagination.hasPrevious}
-                className="rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-semibold text-gray-700 disabled:cursor-not-allowed disabled:opacity-50">Previous</button>
-              <span className="text-sm text-[var(--muted)]">{data.pagination.page} / {data.pagination.totalPages}</span>
-              <button type="button" onClick={() => setPage((c) => c + 1)} disabled={!data.pagination.hasNext}
-                className="rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-semibold text-gray-700 disabled:cursor-not-allowed disabled:opacity-50">Next</button>
-            </nav>
-          )}
+          <PaginationBar page={data.pagination.page} totalPages={data.pagination.totalPages} total={data.pagination.total} limit={limit} onPageChange={(p)=>setPage(p)} onLimitChange={(n)=>{setLimit(n); setPage(1);}} itemLabel="categories" />
         </>
       )}
     </AdminShell>

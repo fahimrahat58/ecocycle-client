@@ -4,12 +4,15 @@ import { useCallback, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import AdminShell from "@/components/admin/admin-shell";
-import { ErrorState, FieldError, LoadingState, StatusBadge } from "@/components/customer/feedback";
+import { ErrorState, FieldError, StatusBadge } from "@/components/customer/feedback";
+import { CategoryEditorSkeleton } from "@/components/ui/skeletons";
+import { useToast } from "@/components/ui/toast";
 import { useAdminApi } from "@/hooks/use-admin-api";
 import { useCustomerResource } from "@/hooks/use-customer-resource";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 import { getAdminCategory, updateAdminCategory, setAdminCategoryStatus, deleteAdminCategory, type AdminCategory } from "@/lib/admin-api";
 import { getApiFieldErrors, getApiMessage } from "@/lib/api";
-import { uploadFile } from "@/lib/upload-api";
+import { fileToBase64, uploadFile, validateImageFile } from "@/lib/upload-api";
 import { formatDate } from "@/lib/request-display";
 
 const FIELDS = ["name", "slug", "description", "acceptedWaste", "imageUrl", "pricePerUnit", "isActive"] as const;
@@ -22,6 +25,8 @@ function parseAcceptedWaste(value: string): string[] {
 function CategoryEditor({ category, onChanged }: { category: AdminCategory; onChanged: () => Promise<void> }) {
   const router = useRouter();
   const { call } = useAdminApi();
+  const toast = useToast();
+  const confirm = useConfirm();
   const [values, setValues] = useState({
     name: category.name,
     slug: category.slug,
@@ -36,23 +41,22 @@ function CategoryEditor({ category, onChanged }: { category: AdminCategory; onCh
   const [actionError, setActionError] = useState("");
   const [actionSuccess, setActionSuccess] = useState("");
   const [uploading, setUploading] = useState(false);
+  const [previewUrl, setPreviewUrl] = useState("");
 
   const handleImageUpload = async (file: File | null) => {
     if (!file) return;
     setErrors((e) => ({ ...e, imageUrl: undefined }));
     setActionError("");
+    const validationError = validateImageFile(file);
+    if (validationError) {
+      setErrors((e) => ({ ...e, imageUrl: validationError }));
+      return;
+    }
+    // Local preview is shown immediately; the uploaded Cloudinary URL replaces it.
+    setPreviewUrl(URL.createObjectURL(file));
     setUploading(true);
     try {
-      const contentBase64 = await new Promise<string>((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onerror = () => reject(new Error("Failed to read image file."));
-        reader.onload = () => {
-          const result = typeof reader.result === "string" ? reader.result : "";
-          const comma = result.indexOf(",");
-          resolve(comma >= 0 ? result.slice(comma + 1) : result);
-        };
-        reader.readAsDataURL(file);
-      });
+      const contentBase64 = await fileToBase64(file);
       const uploaded = await uploadFile(call, {
         fileName: file.name,
         mimeType: file.type,
@@ -60,6 +64,7 @@ function CategoryEditor({ category, onChanged }: { category: AdminCategory; onCh
       });
       setValues((v) => ({ ...v, imageUrl: uploaded.url }));
     } catch (err) {
+      setPreviewUrl("");
       setErrors((e) => ({ ...e, imageUrl: getApiMessage(err) }));
     } finally {
       setUploading(false);
@@ -98,7 +103,8 @@ function CategoryEditor({ category, onChanged }: { category: AdminCategory; onCh
       setErrors(next);
       return;
     }
-    if (!window.confirm("Save changes to this category?")) return;
+    const ok = await confirm({ title: "Save changes?", description: "Your updates to this category will be saved.", confirmLabel: "Save changes", tone: "default" });
+    if (!ok) return;
     setBusy("save");
     try {
       await updateAdminCategory(call, category.id, {
@@ -112,6 +118,7 @@ function CategoryEditor({ category, onChanged }: { category: AdminCategory; onCh
       });
       await onChanged();
       setActionSuccess("Category updated successfully.");
+      toast.success("Category updated successfully.");
     } catch (err) {
       const fieldErrors = getApiFieldErrors(err);
       const mapped: Partial<Record<Field, string>> = {};
@@ -120,6 +127,7 @@ function CategoryEditor({ category, onChanged }: { category: AdminCategory; onCh
       }
       if (Object.keys(mapped).length > 0) setErrors(mapped);
       setActionError(getApiMessage(err));
+      toast.error("Category update failed", getApiMessage(err));
     } finally {
       setBusy(null);
     }
@@ -129,7 +137,8 @@ function CategoryEditor({ category, onChanged }: { category: AdminCategory; onCh
     if (busy) return;
     const nextActive = !category.isActive;
     const label = nextActive ? "activate" : "deactivate";
-    if (!window.confirm(`Are you sure you want to ${label} this category?`)) return;
+    const ok = await confirm({ title: `${nextActive ? "Activate" : "Deactivate"} category?`, description: `Are you sure you want to ${label} "${category.name}"?`, confirmLabel: nextActive ? "Activate" : "Deactivate", tone: nextActive ? "default" : "warning" });
+    if (!ok) return;
     setBusy("toggle");
     setActionError("");
     setActionSuccess("");
@@ -137,8 +146,10 @@ function CategoryEditor({ category, onChanged }: { category: AdminCategory; onCh
       await setAdminCategoryStatus(call, category.id, nextActive);
       await onChanged();
       setActionSuccess(`Category ${nextActive ? "activated" : "deactivated"} successfully.`);
+      toast.success(`Category ${nextActive ? "activated" : "deactivated"} successfully.`);
     } catch (err) {
       setActionError(getApiMessage(err));
+      toast.error("Category status update failed", getApiMessage(err));
     } finally {
       setBusy(null);
     }
@@ -146,21 +157,25 @@ function CategoryEditor({ category, onChanged }: { category: AdminCategory; onCh
 
   const onDelete = async () => {
     if (busy) return;
-    if (!window.confirm(`Delete "${category.name}"? If referenced by collection requests, the backend will deactivate it instead.`)) return;
+    const ok = await confirm({ title: "Delete category?", description: `Delete "${category.name}"? If referenced by collection requests, the backend will deactivate it instead.`, confirmLabel: "Delete", cancelLabel: "Cancel", tone: "danger" });
+    if (!ok) return;
     setBusy("delete");
     setActionError("");
     setActionSuccess("");
     try {
       const result = await deleteAdminCategory(call, category.id);
       if (result.action === "deleted") {
+        toast.success("Category deleted successfully.");
         router.push("/admin/dashboard/categories");
         router.refresh();
         return;
       }
       await onChanged();
       setActionSuccess(`Category was referenced by ${result.referenceCount} collection request(s) and was deactivated instead of deleted.`);
+      toast.success("Referenced category deactivated instead of deleted.");
     } catch (err) {
       setActionError(getApiMessage(err));
+      toast.error("Category delete failed", getApiMessage(err));
     } finally {
       setBusy(null);
     }
@@ -246,7 +261,7 @@ function CategoryEditor({ category, onChanged }: { category: AdminCategory; onCh
           <h2 className="text-lg font-semibold text-[var(--foreground)]">Image preview</h2>
           <p className="mt-1 text-sm text-[var(--muted)]">Preview uses the current image URL; broken URLs may not display.</p>
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={values.imageUrl || category.imageUrl} alt={category.name} className="mt-4 max-h-64 w-full rounded-lg border border-[var(--border)] bg-[var(--surface-muted)] object-contain" onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = "none"; }} />
+          <img src={previewUrl || values.imageUrl || category.imageUrl} alt={category.name} className="mt-4 max-h-64 w-full rounded-lg border border-[var(--border)] bg-[var(--surface-muted)] object-contain" onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = "none"; }} />
         </section>
       </div>
     </div>
@@ -265,7 +280,7 @@ export default function AdminCategoryDetailPage() {
 
   return (
     <AdminShell title="Category details" description="View and edit a waste category." actions={<Link href="/admin/dashboard/categories" className="rounded-lg border border-gray-300 bg-white px-5 py-2.5 text-sm font-semibold text-gray-700 hover:bg-[var(--surface-muted)]">Back to categories</Link>}>
-      {error ? <ErrorState message={error} onRetry={() => void refetch()} /> : loading || !category ? <LoadingState label="Loading category..." /> : <CategoryEditor key={category.updatedAt} category={category} onChanged={async () => { await refetch(); }} />}
+      {error ? <ErrorState message={error} onRetry={() => void refetch()} /> : loading || !category ? <CategoryEditorSkeleton label="Loading category" /> : <CategoryEditor key={category.updatedAt} category={category} onChanged={async () => { await refetch(); }} />}
     </AdminShell>
   );
 }

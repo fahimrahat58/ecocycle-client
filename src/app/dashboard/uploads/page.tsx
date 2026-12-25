@@ -2,7 +2,8 @@
 
 import { useCallback, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import DashboardShell from "@/components/customer/dashboard-shell";
-import { EmptyState, ErrorState, LoadingState } from "@/components/customer/feedback";
+import { EmptyState, ErrorState } from "@/components/customer/feedback";
+import { CardListSkeleton, Skeleton, SkeletonStatus } from "@/components/ui/skeletons";
 import { useCustomerApi } from "@/hooks/use-customer-api";
 import { useCustomerResource } from "@/hooks/use-customer-resource";
 import { getApiMessage } from "@/lib/api";
@@ -208,7 +209,9 @@ export default function CustomerUploadsPage() {
                 ))}
               </select>
               {requests.state.status === "loading" && (
-                <p className="mt-1 text-xs text-[var(--muted)]">Loading your requests…</p>
+                <SkeletonStatus label="Loading your requests" className="mt-2">
+                  <Skeleton className="h-3 w-32" />
+                </SkeletonStatus>
               )}
               {requests.state.status === "error" && (
                 <p className="mt-1 text-xs text-red-600">
@@ -248,7 +251,7 @@ export default function CustomerUploadsPage() {
             </div>
           ) : uploads.state.status === "loading" || !uploadData ? (
             <div className="mt-5">
-              <LoadingState label="Loading documents..." />
+              <CardListSkeleton count={3} variant="document" label="Loading documents" />
             </div>
           ) : uploadData.uploads.length === 0 ? (
             <div className="mt-5">

@@ -1,23 +1,28 @@
 "use client";
 
-import { useCallback, useMemo, useState, type ChangeEvent } from "react";
+import { useCallback, useEffect, useState, type ChangeEvent } from "react";
 import Link from "next/link";
 import OperatorShell from "@/components/operator/operator-shell";
-import { ErrorState, LoadingState, StatusBadge } from "@/components/customer/feedback";
+import { ErrorState, StatusBadge } from "@/components/customer/feedback";
+import { RequestDetailSkeleton } from "@/components/ui/skeletons";
+import { useToast } from "@/components/ui/toast";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 import { useOperatorApi } from "@/hooks/use-operator-api";
-import { useCustomerResource } from "@/hooks/use-customer-resource";
+import {
+  invalidateCustomerResource,
+  refreshCustomerResource,
+  useCustomerResource,
+} from "@/hooks/use-customer-resource";
 import { getApiMessage } from "@/lib/api";
 import {
-  calculateOperatorAssignmentFee,
   completeOperatorAssignment,
   getOperatorAssignment,
   processOperatorRequestItems,
   recordOperatorCollectedWeights,
   scheduleOperatorAssignment,
-  updateOperatorAssignmentStatus,
   type OperatorAssignment,
-  type OperatorUpdatableStatus,
 } from "@/lib/operator-api";
+import { listActiveRecyclingCenters, type ActiveRecyclingCenter } from "@/lib/recycling-center-api";
 import { uploadFile, UPLOAD_ACCEPTED_TYPES, UPLOAD_MAX_BYTES } from "@/lib/upload-api";
 import {
   collectionStatusTone,
@@ -25,19 +30,13 @@ import {
   formatCollectionStatus,
   formatDate,
   formatPaymentStatus,
+  nextRequiredStep,
   paymentStatusTone,
 } from "@/lib/request-display";
 
 interface RequestDetailsProps {
   requestId: string;
 }
-
-type ActionConfig = {
-  label: string;
-  loadingLabel: string;
-  nextStatus: OperatorUpdatableStatus;
-  confirmMessage?: string;
-};
 
 type WeightDraft = {
   actualCollectedWeight: string;
@@ -55,23 +54,13 @@ type RequestItem = NonNullable<OperatorAssignment["items"]>[number];
 
 const ACCEPTED_UPLOAD_ACCEPT = "image/jpeg,image/png,image/webp,application/pdf";
 
-function getActionConfig(status: OperatorAssignment["collectionStatus"]): ActionConfig | null {
-  if (status === "SCHEDULED") {
-    return { label: "Start collection", loadingLabel: "Starting...", nextStatus: "IN_PROGRESS" };
-  }
-  if (status === "ASSIGNED") {
-    return { label: "Start collection", loadingLabel: "Starting...", nextStatus: "IN_PROGRESS" };
-  }
-  if (status === "IN_PROGRESS") {
-    return {
-      label: "Mark as collected",
-      loadingLabel: "Marking as collected...",
-      nextStatus: "COLLECTED",
-      confirmMessage:
-        "Mark this request as collected? Only do this after the waste has been physically collected.",
-    };
-  }
-  return null;
+// Scheduled pickup instant in Bangladesh time (UTC+6, no DST). The backend
+// performs the authoritative check; this only controls the UI affordance.
+function resolveScheduledMs(date: string | null | undefined, time: string | null | undefined): number | null {
+  if (!date || !time) return null;
+  const datePart = date.slice(0, 10);
+  const instant = new Date(`${datePart}T${time}:00+06:00`).getTime();
+  return Number.isNaN(instant) ? null : instant;
 }
 
 function getCategoryId(item: RequestItem): string {
@@ -161,13 +150,20 @@ function readFileAsBase64(file: File): Promise<string> {
 
 export default function OperatorRequestDetails({ requestId }: RequestDetailsProps) {
   const { call, session, isOperator } = useOperatorApi();
-  const [updating, setUpdating] = useState(false);
+  const toast = useToast();
+  const confirm = useConfirm();
+  const userId = session?.user?.id ?? "anonymous";
   const [scheduling, setScheduling] = useState(false);
   const [recordingWeights, setRecordingWeights] = useState(false);
   const [processingItems, setProcessingItems] = useState(false);
-  const [calculatingFee, setCalculatingFee] = useState(false);
   const [completing, setCompleting] = useState(false);
   const [uploadingProof, setUploadingProof] = useState(false);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+
+  useEffect(() => {
+    const timer = setInterval(() => setNowMs(Date.now()), 30_000);
+    return () => clearInterval(timer);
+  }, []);
 
   const [scheduleDate, setScheduleDate] = useState("");
   const [scheduleTime, setScheduleTime] = useState("");
@@ -186,6 +182,9 @@ export default function OperatorRequestDetails({ requestId }: RequestDetailsProp
     requestId: "",
     drafts: {},
   });
+  const [centers, setCenters] = useState<ActiveRecyclingCenter[]>([]);
+  // `null` means still loading; an array (possibly empty on error) means loaded.
+  const [centersLoading, setCentersLoading] = useState<boolean>(true);
 
   const [actionError, setActionError] = useState("");
   const [actionSuccess, setActionSuccess] = useState("");
@@ -196,13 +195,51 @@ export default function OperatorRequestDetails({ requestId }: RequestDetailsProp
   );
 
   const { state, refetch } = useCustomerResource<OperatorAssignment>(
-    `operator-request:${session?.user?.id ?? "anonymous"}:${requestId}`,
+    `operator-request:${userId}:${requestId}`,
     loadRequest,
     isOperator,
+    true,
   );
   const request = state.status === "success" ? state.data ?? null : null;
   const loading = state.status === "loading";
   const error = state.status === "error" ? state.error ?? "" : "";
+
+  // Refresh the operator's cached views (dashboard stats, lists, recycling
+  // queue) after a successful mutation so counts never stay stale.
+  const refreshOperatorCaches = useCallback(async () => {
+    const keys = [
+      `operator-analytics:${userId}`,
+      `operator-recycling:${userId}`,
+    ];
+    await Promise.all(keys.map((key) => refreshCustomerResource(key)));
+    // Drop parameterized request list caches (filter/search/page combos are
+    // open-ended), so the next visit always re-fetches.
+    invalidateCustomerResource(`operator-requests:${userId}`);
+    // Refresh this request's cached detail as well so the view reflects the
+    // server state (and any server-recomputed values) right after a mutation.
+    await refreshCustomerResource(`operator-request:${userId}:${requestId}`);
+  }, [requestId, userId]);
+
+  // Optional recycling center selector: only active centers are selectable.
+  // Loading starts as true and is cleared from the async callback (never
+  // synchronously inside the effect body).
+  useEffect(() => {
+    if (!isOperator) return;
+    let active = true;
+    listActiveRecyclingCenters(call)
+      .then((list) => {
+        if (active) setCenters(list);
+      })
+      .catch(() => {
+        if (active) setCenters([]);
+      })
+      .finally(() => {
+        if (active) setCentersLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [call, isOperator]);
 
   const weightDrafts =
     draftState.requestId === (request?.id ?? "")
@@ -214,49 +251,43 @@ export default function OperatorRequestDetails({ requestId }: RequestDetailsProp
       ? processingDraftState.drafts
       : buildProcessingDrafts(request);
 
-  const busy = updating || scheduling || recordingWeights || processingItems || calculatingFee || completing || uploadingProof;
+  const busy = scheduling || recordingWeights || processingItems || completing || uploadingProof;
   const items = request?.items ?? [];
 
-  const canSchedule = request
-    ? ["ASSIGNED", "APPROVED", "SCHEDULED"].includes(request.collectionStatus)
-    : false;
+  // Step 3: only an APPROVED request can have its pickup schedule confirmed.
+  const canSchedule = request ? request.collectionStatus === "APPROVED" : false;
 
+  // Step 4: only SCHEDULED requests can be collected, and only once the scheduled
+  // pickup time has arrived (server time is authoritative; this is a UI guard).
+  const scheduledMs = request
+    ? resolveScheduledMs(request.confirmedPickupDate, request.confirmedPickupTime)
+    : null;
+  const scheduleReached = scheduledMs === null ? true : nowMs >= scheduledMs;
   const canRecordWeights = request
-    ? ["SCHEDULED", "IN_PROGRESS", "COLLECTED"].includes(request.collectionStatus)
+    ? request.collectionStatus === "SCHEDULED" && scheduleReached
     : false;
 
   const recordableItems = canRecordWeights
     ? items.filter((item) => item.processingStatus !== "PROCESSED" && Boolean(getCategoryId(item)))
     : [];
 
-  const amountDue = useMemo(() => {
-    if (!request) return 0;
-    if (typeof request.finalAmount === "number") return request.finalAmount;
-    if (typeof request.feeCalculation?.totalAmount === "number") return request.feeCalculation.totalAmount;
-    return 0;
-  }, [request]);
-
-  const isPaid = request?.paymentStatus === "PAID";
-  const paymentDue = amountDue > 0 && !isPaid;
-  const feeRecorded =
-    typeof request?.finalAmount === "number" ||
-    typeof request?.feeCalculation?.totalAmount === "number";
-  const canCalculateFee =
-    !!request &&
-    request.collectionStatus === "COLLECTED" &&
-    !feeRecorded &&
-    request.paymentStatus !== "PAID" &&
-    request.paymentStatus !== "PENDING";
+  // Step 7: recycling can only be recorded when the request is PAID and the
+  // payment status is PAID (server-verified payment).
   const canProcess =
     !!request &&
-    isPaid &&
-    ["PAID", "COLLECTED", "AWAITING_PAYMENT", "COMPLETED"].includes(request.collectionStatus);
+    request.collectionStatus === "PAID" &&
+    request.paymentStatus === "PAID";
 
   const processableItems = canProcess
     ? items.filter((item) => item.processingStatus !== "PROCESSED" && Boolean(getCategoryId(item)))
     : [];
 
   const allProcessed = items.length > 0 && items.every((item) => item.processingStatus === "PROCESSED");
+  const canComplete =
+    !!request &&
+    request.collectionStatus === "PAID" &&
+    request.paymentStatus === "PAID" &&
+    allProcessed;
 
   const effectiveScheduleDate = scheduleTouched
     ? scheduleDate
@@ -294,29 +325,6 @@ export default function OperatorRequestDetails({ requestId }: RequestDetailsProp
     });
   };
 
-  const handleStatusUpdate = async (action: ActionConfig) => {
-    if (busy) return;
-    if (action.confirmMessage && !window.confirm(action.confirmMessage)) return;
-
-    setUpdating(true);
-    setActionError("");
-    setActionSuccess("");
-    try {
-      await updateOperatorAssignmentStatus(call, requestId, action.nextStatus);
-      await refetch();
-      setActionSuccess(
-        action.nextStatus === "IN_PROGRESS"
-          ? "Collection started. The request is now in progress."
-          : "Collection marked as collected.",
-      );
-    } catch (caught) {
-      setActionError(getApiMessage(caught));
-      try { await refetch(); } catch { /* keep original error */ }
-    } finally {
-      setUpdating(false);
-    }
-  };
-
   const handleSchedule = async () => {
     if (!request || busy) return;
     const confirmedPickupDate = effectiveScheduleDate;
@@ -335,9 +343,13 @@ export default function OperatorRequestDetails({ requestId }: RequestDetailsProp
       });
       await refetch();
       setActionSuccess("Pickup schedule saved.");
+      toast.success("Pickup scheduled", "The request status is now Scheduled.");
       setScheduleNotes("");
+      await refreshOperatorCaches();
     } catch (caught) {
-      setActionError(getApiMessage(caught));
+      const message = getApiMessage(caught);
+      setActionError(message);
+      toast.error("Could not save schedule", message);
       try { await refetch(); } catch { /* keep original error */ }
     } finally {
       setScheduling(false);
@@ -375,8 +387,11 @@ export default function OperatorRequestDetails({ requestId }: RequestDetailsProp
       });
       setProofUrl(upload.url);
       setActionSuccess("Collection proof uploaded. Save collected weights to attach it to this request.");
+      toast.success("Proof uploaded", "Save collected weights to attach it to this request.");
     } catch (caught) {
-      setActionError(getApiMessage(caught, "Could not upload proof image."));
+      const message = getApiMessage(caught, "Could not upload proof image.");
+      setActionError(message);
+      toast.error("Could not upload proof", message);
     } finally {
       setUploadingProof(false);
     }
@@ -406,9 +421,13 @@ export default function OperatorRequestDetails({ requestId }: RequestDetailsProp
       return;
     }
 
-    const invalidEntry = entries.find((entry) => !entry.categoryId || !Number.isFinite(entry.weight) || entry.weight <= 0);
+    const invalidEntry = entries.find((entry) => !entry.categoryId || !Number.isFinite(entry.weight) || entry.weight < 0);
     if (invalidEntry) {
-      setActionError(`Enter a valid collected weight greater than 0 for ${invalidEntry.name}.`);
+      setActionError(`Enter a valid non-negative collected weight for ${invalidEntry.name}.`);
+      return;
+    }
+    if (entries.reduce((sum, entry) => sum + entry.weight, 0) <= 0) {
+      setActionError("Total collected weight must be greater than 0.");
       return;
     }
 
@@ -427,13 +446,17 @@ export default function OperatorRequestDetails({ requestId }: RequestDetailsProp
         })),
         ...(collectionDate ? { actualWasteRecordedAt: new Date(collectionDate).toISOString() } : {}),
         ...(proofUrl ? { collectionProofImageUrl: proofUrl } : {}),
-        markCollected: request.collectionStatus === "IN_PROGRESS" || request.collectionStatus === "SCHEDULED" ? true : undefined,
       });
       await refetch();
-      setActionSuccess("Collected weights saved.");
+      const successMessage = "Collected weights saved. The final fee was calculated and the customer was notified to pay.";
+      setActionSuccess(successMessage);
+      toast.success("Collected weights saved", successMessage);
       setProofFile(null);
+      await refreshOperatorCaches();
     } catch (caught) {
-      setActionError(getApiMessage(caught));
+      const message = getApiMessage(caught);
+      setActionError(message);
+      toast.error("Could not save collected weights", message);
       try { await refetch(); } catch { /* keep original error */ }
     } finally {
       setRecordingWeights(false);
@@ -445,8 +468,8 @@ export default function OperatorRequestDetails({ requestId }: RequestDetailsProp
     setActionError("");
     setActionSuccess("");
 
-    if (!isPaid) {
-      setActionError("Payment must be completed before recording recycling/processing results.");
+    if (!canProcess) {
+      setActionError("Recycling can only be recorded after payment is verified (status PAID with payment PAID).");
       return;
     }
 
@@ -490,7 +513,7 @@ export default function OperatorRequestDetails({ requestId }: RequestDetailsProp
       }
     }
 
-    const confirmed = window.confirm("Submit recycling processing results? Processed categories cannot be edited.");
+    const confirmed = await confirm({ title: "Submit processing results?", description: "Recycling processing results will be saved. Processed categories cannot be edited.", confirmLabel: "Submit results", tone: "warning" });
     if (!confirmed) return;
 
     setProcessingItems(true);
@@ -508,34 +531,22 @@ export default function OperatorRequestDetails({ requestId }: RequestDetailsProp
       );
       await refetch();
       setActionSuccess("Recycling processing results saved.");
+      toast.success("Processing saved", "Recycling results were recorded for the selected categories.");
+      await refreshOperatorCaches();
     } catch (caught) {
-      setActionError(getApiMessage(caught));
+      const message = getApiMessage(caught);
+      setActionError(message);
+      toast.error("Could not save processing results", message);
       try { await refetch(); } catch { /* keep original error */ }
     } finally {
       setProcessingItems(false);
     }
   };
 
-  const handleCalculateFee = async () => {
-    if (!request || busy) return;
-    setCalculatingFee(true);
-    setActionError("");
-    setActionSuccess("");
-    try {
-      await calculateOperatorAssignmentFee(call, requestId);
-      await refetch();
-      setActionSuccess("Final fee confirmed. The customer has been notified to pay.");
-    } catch (caught) {
-      setActionError(getApiMessage(caught));
-      try { await refetch(); } catch { /* keep original error */ }
-    } finally {
-      setCalculatingFee(false);
-    }
-  };
-
   const handleComplete = async () => {
-    if (!request || busy) return;
-    if (!window.confirm("Mark this request as completed? All categories must already be processed.")) return;
+    if (!request || busy || !canComplete) return;
+    const ok = await confirm({ title: "Mark request as completed?", description: "This request will be marked as completed. Payment must be verified and every category must already be processed.", confirmLabel: "Mark completed", tone: "success" });
+    if (!ok) return;
     setCompleting(true);
     setActionError("");
     setActionSuccess("");
@@ -543,15 +554,17 @@ export default function OperatorRequestDetails({ requestId }: RequestDetailsProp
       await completeOperatorAssignment(call, requestId);
       await refetch();
       setActionSuccess("Collection request completed.");
+      toast.success("Request completed", "All categories were processed and the request is now completed.");
+      await refreshOperatorCaches();
     } catch (caught) {
-      setActionError(getApiMessage(caught));
+      const message = getApiMessage(caught);
+      setActionError(message);
+      toast.error("Could not complete request", message);
       try { await refetch(); } catch { /* keep original error */ }
     } finally {
       setCompleting(false);
     }
   };
-
-  const action = request ? getActionConfig(request.collectionStatus) : null;
 
   return (
     <OperatorShell
@@ -569,7 +582,7 @@ export default function OperatorRequestDetails({ requestId }: RequestDetailsProp
       {error ? (
         <ErrorState message={error} onRetry={() => void refetch()} />
       ) : loading ? (
-        <LoadingState label="Loading assignment details..." />
+        <RequestDetailSkeleton label="Loading assignment details" />
       ) : !request ? (
         <ErrorState message="Assignment details are unavailable." onRetry={() => void refetch()} />
       ) : (
@@ -588,8 +601,11 @@ export default function OperatorRequestDetails({ requestId }: RequestDetailsProp
           <section className="rounded-2xl border border-[var(--border)] bg-white p-6 shadow-sm">
             <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
               <div>
-                <p className="text-sm text-[var(--muted)]">Request ID</p>
-                <p className="font-mono text-sm text-gray-700">{request.id}</p>
+                <p className="text-sm text-[var(--muted)]">Request number</p>
+                <p className="font-mono text-sm font-semibold text-gray-800">
+                  {request.requestNumber ?? `#${request.id.slice(-8).toUpperCase()}`}
+                </p>
+                <p className="mt-1 break-all font-mono text-xs text-gray-500">{request.id}</p>
                 <h2 className="mt-3 text-2xl font-bold text-[var(--foreground)]">
                   {request.wasteCategory?.name || "Unknown category"}
                 </h2>
@@ -610,22 +626,25 @@ export default function OperatorRequestDetails({ requestId }: RequestDetailsProp
               </div>
             </div>
 
-            {action && (
-              <div className="mt-6 border-t border-[var(--border)] pt-5">
-                <p className="text-sm text-[var(--muted)]">
-                  {action.nextStatus === "IN_PROGRESS"
-                    ? "Start collection when you have reached the pickup location and begun the work."
-                    : "Mark as collected when the waste has been physically collected from the customer."}
-                </p>
-                <button
-                  type="button"
-                  onClick={() => void handleStatusUpdate(action)}
-                  disabled={busy}
-                  className="mt-4 rounded-lg bg-green-700 px-5 py-2.5 text-sm font-semibold text-white hover:bg-green-800 disabled:cursor-not-allowed disabled:opacity-60"
-                >
-                  {updating ? action.loadingLabel : action.label}
-                </button>
+            {!["COMPLETED", "CANCELLED", "REJECTED"].includes(request.collectionStatus) && (
+              <div className="mt-6 rounded-xl border border-[var(--border)] bg-[var(--surface-muted)] px-4 py-3 text-sm text-[var(--muted)]">
+                <span className="font-semibold text-[var(--foreground)]">Next required step: </span>
+                {nextRequiredStep(request.collectionStatus)}
               </div>
+            )}
+
+            {request.collectionStatus === "APPROVED" && (
+              <p className="mt-4 rounded-xl bg-violet-50 px-4 py-3 text-sm text-violet-800">
+                Confirm the pickup date and time in the Pickup schedule section below. Scheduling moves the request to SCHEDULED and notifies the customer.
+              </p>
+            )}
+
+            {request.collectionStatus === "SCHEDULED" && !scheduleReached && (
+              <p className="mt-4 rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-800">
+                Collection is not available until the confirmed pickup time
+                {request.confirmedPickupDate ? ` (${formatDate(request.confirmedPickupDate)}${request.confirmedPickupTime ? `, ${request.confirmedPickupTime}` : ""})` : ""}.
+                Recording collected weights unlocks once that time has arrived.
+              </p>
             )}
 
             {request.collectionStatus === "AWAITING_PAYMENT" && (
@@ -638,9 +657,9 @@ export default function OperatorRequestDetails({ requestId }: RequestDetailsProp
                 Payment is verified. Record recycling/processing results below for each collected category.
               </p>
             )}
-            {allProcessed && request.collectionStatus !== "COMPLETED" && (
+            {canComplete && (
               <div className="mt-6 flex flex-col gap-3 rounded-xl bg-emerald-50 px-4 py-3 text-sm text-emerald-800 sm:flex-row sm:items-center sm:justify-between">
-                <p>All categories have been processed. You can mark this request as completed.</p>
+                <p>Payment is verified and all categories have been processed. You can mark this request as completed.</p>
                 <button
                   type="button"
                   onClick={() => void handleComplete()}
@@ -730,7 +749,7 @@ export default function OperatorRequestDetails({ requestId }: RequestDetailsProp
             <section className="rounded-2xl border border-[var(--border)] bg-white p-6 shadow-sm">
               <h3 className="text-lg font-semibold text-[var(--foreground)]">Pickup schedule</h3>
               <p className="mt-2 text-sm text-[var(--muted)]">
-                Confirm the actual pickup date and time. This saves a real schedule (backend workflow) and notifies the customer.
+                Confirm the actual pickup date and time for this approved request. Saving moves the request to SCHEDULED and notifies the customer.
               </p>
               <div className="mt-4 grid gap-4 sm:grid-cols-2">
                 <div>
@@ -775,7 +794,7 @@ export default function OperatorRequestDetails({ requestId }: RequestDetailsProp
                 disabled={busy}
                 className="mt-4 rounded-lg bg-violet-700 px-5 py-2.5 text-sm font-semibold text-white hover:bg-violet-800 disabled:cursor-not-allowed disabled:opacity-60"
               >
-                {scheduling ? "Saving schedule..." : request.collectionStatus === "SCHEDULED" ? "Update schedule" : "Confirm schedule"}
+                {scheduling ? "Saving schedule..." : "Confirm schedule"}
               </button>
             </section>
           )}
@@ -792,8 +811,8 @@ export default function OperatorRequestDetails({ requestId }: RequestDetailsProp
                       <div>
                         <p className="font-medium text-[var(--foreground)]">{getCategoryLabel(item)}</p>
                         <p className="mt-1 text-sm text-[var(--muted)]">Requested: {formatAmount(item.quantity)} {item.unit}</p>
-                        {typeof item.wasteCategory?.pricePerUnit === "number" && (
-                          <p className="mt-1 text-xs text-[var(--muted)]">Saved unit price: {formatAmount(item.wasteCategory.pricePerUnit)} per {item.unit}</p>
+                        {typeof item.estimatedPricePerUnit === "number" && (
+                          <p className="mt-1 text-xs text-[var(--muted)]">Saved unit price: {formatAmount(item.estimatedPricePerUnit)} per {item.unit}</p>
                         )}
                       </div>
                       <StatusBadge
@@ -820,7 +839,7 @@ export default function OperatorRequestDetails({ requestId }: RequestDetailsProp
             <section className="rounded-2xl border border-[var(--border)] bg-white p-6 shadow-sm">
               <h3 className="text-lg font-semibold text-[var(--foreground)]">Record collected weights</h3>
               <p className="mt-2 text-sm text-[var(--muted)]">
-                Enter the actual collected weight for each category. Saved weights cannot be changed after that category is processed.
+                Enter the actual collected weight for every category. Saving validates all categories, calculates the final fee from the saved unit prices on the backend, moves the request to AWAITING_PAYMENT, and notifies the customer to pay.
               </p>
 
               <div className="mt-4 grid gap-4 sm:grid-cols-2">
@@ -895,7 +914,7 @@ export default function OperatorRequestDetails({ requestId }: RequestDetailsProp
                             <input
                               id={weightId}
                               type="number"
-                              min="0.01"
+                              min="0"
                               step="0.01"
                               inputMode="decimal"
                               value={draft.actualCollectedWeight}
@@ -955,19 +974,9 @@ export default function OperatorRequestDetails({ requestId }: RequestDetailsProp
               </div>
             </div>
 
-            {canCalculateFee && (
-              <div className="mt-4 flex flex-col gap-3 rounded-xl bg-orange-50 px-4 py-3 text-sm text-orange-800 sm:flex-row sm:items-center sm:justify-between">
-                <p>Confirm the final fee from recorded weights and saved unit prices. You cannot enter an arbitrary amount.</p>
-                <button
-                  type="button"
-                  onClick={() => void handleCalculateFee()}
-                  disabled={busy}
-                  className="self-start rounded-lg bg-orange-700 px-4 py-2 text-sm font-semibold text-white hover:bg-orange-800 disabled:cursor-not-allowed disabled:opacity-60"
-                >
-                  {calculatingFee ? "Calculating..." : "Confirm final fee"}
-                </button>
-              </div>
-            )}
+            <p className="mt-4 text-sm text-[var(--muted)]">
+              The final fee is calculated automatically by the backend from the actual collected weights and the saved category unit prices when you save collected weights. It cannot be entered or changed manually.
+            </p>
 
             {request.feeCalculation && (
               <>
@@ -1015,15 +1024,23 @@ export default function OperatorRequestDetails({ requestId }: RequestDetailsProp
               Record recyclable and non-recyclable quantities after payment is verified. The two values must equal the actual collected weight.
             </p>
 
-            {!request.finalAmount && !request.feeCalculation && !isPaid && (
+            {request.collectionStatus !== "PAID" && request.collectionStatus !== "COMPLETED" && (
               <p className="mt-4 rounded-xl bg-[var(--surface-muted)] px-4 py-3 text-sm text-gray-700">
-                No final fee has been recorded yet. Fee calculation and payment happen before processing when a payment is required.
+                Recycling is locked until the request is PAID and payment is verified. Current status:{" "}
+                {formatCollectionStatus(request.collectionStatus)} ({formatPaymentStatus(request.paymentStatus)}). Next required step:{" "}
+                {nextRequiredStep(request.collectionStatus)}
               </p>
             )}
 
-            {paymentDue && (
-              <p className="mt-4 rounded-xl bg-orange-50 px-4 py-3 text-sm text-orange-800">
-                Payment is not completed. Processing is locked until the customer pays the final collection fee.
+            {request.collectionStatus === "PAID" && request.paymentStatus !== "PAID" && (
+              <p className="mt-4 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">
+                Payment is not verified as PAID. Recycling cannot be recorded.
+              </p>
+            )}
+
+            {request.collectionStatus === "COMPLETED" && (
+              <p className="mt-4 rounded-xl bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
+                This request is completed. Its recycling records are final.
               </p>
             )}
 
@@ -1089,15 +1106,23 @@ export default function OperatorRequestDetails({ requestId }: RequestDetailsProp
                           </div>
                           <div>
                             <label htmlFor={centerId} className="mb-1 block text-sm font-medium text-gray-700">Recycling center (optional)</label>
-                            <input
+                            <select
                               id={centerId}
-                              type="text"
-                              maxLength={200}
                               value={draft.recyclingCenterName}
                               onChange={(e) => setProcessingDraft(categoryId, { recyclingCenterName: e.target.value })}
-                              disabled={busy}
+                              disabled={busy || centersLoading}
                               className="w-full rounded-lg border border-gray-300 px-4 py-2.5 text-sm text-[var(--foreground)] outline-none focus:border-green-600 focus:ring-2 focus:ring-green-100 disabled:bg-gray-100"
-                            />
+                            >
+                              <option value="">{centersLoading ? "Loading recycling centers..." : "No recycling center"}</option>
+                              {centers.map((center) => (
+                                <option key={center.id} value={center.name}>
+                                  {center.name}
+                                </option>
+                              ))}
+                            </select>
+                            <p className="mt-1 text-xs text-[var(--muted)]">
+                              Only active recycling centers are listed. Leave empty if none was used.
+                            </p>
                           </div>
                           <div>
                             <label htmlFor={notesId} className="mb-1 block text-sm font-medium text-gray-700">Processing notes (optional)</label>
@@ -1132,12 +1157,11 @@ export default function OperatorRequestDetails({ requestId }: RequestDetailsProp
           <section className="rounded-2xl border border-blue-200 bg-blue-50 p-6 text-sm text-blue-900">
             <h3 className="font-semibold">Operator workflow</h3>
             <ul className="mt-2 list-disc space-y-1 pl-5">
-              <li>Confirm pickup schedule for assigned requests.</li>
-              <li>Record actual collected weights and optional proof.</li>
-              <li>Start/mark collection status as work progresses.</li>
-              <li>Confirm the backend-calculated final fee; the customer is notified to pay.</li>
-              <li>After payment is verified, record recycling results for each category.</li>
-              <li>When all categories are processed, mark the request as completed.</li>
+              <li>Confirm the pickup schedule for an APPROVED request (moves it to SCHEDULED).</li>
+              <li>After the scheduled time has arrived, record the actual collected weight for every category. The backend validates all categories, calculates the final fee from saved unit prices, and moves the request to AWAITING_PAYMENT.</li>
+              <li>Wait for the customer to pay through Stripe and for the backend to verify the payment (status PAID).</li>
+              <li>After payment is verified, record recycling results for each category: recyclable + non-recyclable must equal the collected weight.</li>
+              <li>When every category is processed, mark the request as completed.</li>
             </ul>
           </section>
         </div>

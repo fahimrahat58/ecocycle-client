@@ -26,7 +26,7 @@ export default async function DashboardContent({
   }
 
   if (role !== "CUSTOMER") {
-    redirect("/login");
+    redirect("/access-denied");
   }
 
   return <>{children}</>;

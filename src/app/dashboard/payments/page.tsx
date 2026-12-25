@@ -1,13 +1,15 @@
 "use client";
 
 import { useCallback, useState, type ReactNode } from "react";
+import { PaginationBar } from "@/components/ui/pagination-bar";
 import Link from "next/link";
 import DashboardShell from "@/components/customer/dashboard-shell";
-import { EmptyState, ErrorState, LoadingState } from "@/components/customer/feedback";
+import { EmptyState, ErrorState } from "@/components/customer/feedback";
+import { TableSkeleton } from "@/components/ui/skeletons";
 import { useCustomerApi } from "@/hooks/use-customer-api";
 import { useCustomerResource } from "@/hooks/use-customer-resource";
 import { listCustomerPayments, PAYMENT_STATUSES, type CustomerPayment, type CustomerPaymentListData, type PaymentStatus } from "@/lib/customer-api";
-import { formatAmount, formatDate } from "@/lib/request-display";
+import { formatAmount, formatDate, formatRequestNumber } from "@/lib/request-display";
 import { TableWrap, Th, Td } from "@/components/ui/primitives";
 
 type StatusFilter = PaymentStatus | "ALL";
@@ -43,7 +45,7 @@ const PaymentDetails = ({ payment }: { payment: CustomerPayment }) => (
       label="Request number"
       value={payment.collectionRequest ? (
         <Link href={`/dashboard/requests/${payment.collectionRequest.id}`} className="font-medium text-[var(--primary)] hover:underline">
-          {payment.collectionRequest.requestNumber ?? `#${payment.collectionRequest.id.slice(-8).toUpperCase()}`}
+          {payment.collectionRequest.requestNumber ?? formatRequestNumber(payment.collectionRequest.id)}
         </Link>
       ) : "—"}
     />
@@ -62,14 +64,16 @@ const PaymentDetails = ({ payment }: { payment: CustomerPayment }) => (
 export default function CustomerPaymentsPage() {
   const { call, session, isCustomer } = useCustomerApi();
   const [page, setPage] = useState(1);
+  const [limit, setLimit] = useState(10);
   const [status, setStatus] = useState<StatusFilter>("ALL");
+  const [sort, setSort] = useState<"newest" | "oldest">("newest");
   const [expandedId, setExpandedId] = useState<string | null>(null);
 
   const loadPayments = useCallback(async (): Promise<CustomerPaymentListData> =>
-    listCustomerPayments(call, { page, limit: 10, status: status === "ALL" ? undefined : status }), [call, page, status]);
+    listCustomerPayments(call, { page, limit, status: status === "ALL" ? undefined : status, sort }), [call, page, limit, status, sort]);
 
   const { state, refetch } = useCustomerResource<CustomerPaymentListData>(
-    `customer-payments:${session?.user?.id ?? "anonymous"}:${page}:${status}`, loadPayments, isCustomer,
+    `customer-payments:${session?.user?.id ?? "anonymous"}:${page}:${limit}:${status}:${sort}`, loadPayments, isCustomer,
   );
   const data = state.status === "success" ? state.data : null;
 
@@ -77,19 +81,29 @@ export default function CustomerPaymentsPage() {
     <DashboardShell title="Payments" description="Your payment history for collection requests.">
       <div className="eco-card mb-5 p-4">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-          <div>
-            <label htmlFor="payment-status-filter" className="block text-xs font-semibold uppercase tracking-wide text-[var(--muted)]">Filter by status</label>
-            <select id="payment-status-filter" value={status} onChange={(e) => { const v = e.target.value; setStatus(v === "ALL" || PAYMENT_STATUSES.includes(v as PaymentStatus) ? (v as StatusFilter) : "ALL"); setPage(1); setExpandedId(null); }}
-              className="mt-2 w-full rounded-xl border border-gray-300 bg-white px-3 py-2.5 text-sm text-gray-900 outline-none focus:border-[var(--primary)] focus:ring-4 focus:ring-[var(--ring)] sm:w-64">
-              <option value="ALL">All statuses</option>
-              {PAYMENT_STATUSES.map((o) => <option key={o} value={o}>{paymentLabel(o)}</option>)}
-            </select>
+          <div className="flex flex-col gap-3 sm:flex-row">
+            <div>
+              <label htmlFor="payment-status-filter" className="block text-xs font-semibold uppercase tracking-wide text-[var(--muted)]">Filter by status</label>
+              <select id="payment-status-filter" value={status} onChange={(e) => { const v = e.target.value; setStatus(v === "ALL" || PAYMENT_STATUSES.includes(v as PaymentStatus) ? (v as StatusFilter) : "ALL"); setPage(1); setExpandedId(null); }}
+                className="mt-2 w-full rounded-xl border border-gray-300 bg-white px-3 py-2.5 text-sm text-gray-900 outline-none focus:border-[var(--primary)] focus:ring-4 focus:ring-[var(--ring)] sm:w-64">
+                <option value="ALL">All statuses</option>
+                {PAYMENT_STATUSES.map((o) => <option key={o} value={o}>{paymentLabel(o)}</option>)}
+              </select>
+            </div>
+            <div>
+              <label htmlFor="payment-sort" className="block text-xs font-semibold uppercase tracking-wide text-[var(--muted)]">Sort by date</label>
+              <select id="payment-sort" value={sort} onChange={(e) => { setSort(e.target.value as "newest" | "oldest"); setPage(1); setExpandedId(null); }}
+                className="mt-2 w-full rounded-xl border border-gray-300 bg-white px-3 py-2.5 text-sm text-gray-900 outline-none focus:border-[var(--primary)] focus:ring-4 focus:ring-[var(--ring)] sm:w-56">
+                <option value="newest">Newest first</option>
+                <option value="oldest">Oldest first</option>
+              </select>
+            </div>
           </div>
           {data && <p className="text-sm text-[var(--muted)]">{data.pagination.total} payment{data.pagination.total === 1 ? "" : "s"}</p>}
         </div>
       </div>
 
-      {state.status === "loading" && <LoadingState label="Loading payment history..." />}
+      {state.status === "loading" && <TableSkeleton rows={8} columns={7} label="Loading payment history" />}
       {state.status === "error" && <ErrorState message={state.error ?? "Something went wrong."} onRetry={() => void refetch()} />}
       {state.status === "success" && (!data || data.payments.length === 0) && (
         <EmptyState title="No payments yet" description="Payments appear here after you complete checkout for a collected request." action={<Link href="/dashboard/requests" className="rounded-lg bg-[var(--primary)] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[var(--primary-hover)]">View requests</Link>} />
@@ -136,15 +150,7 @@ export default function CustomerPaymentsPage() {
               </tbody>
             </table>
           </TableWrap>
-          {data.pagination.totalPages > 1 && (
-            <div className="mt-6 flex items-center justify-between gap-4">
-              <p className="text-sm text-[var(--muted)]">Page {data.pagination.page} of {data.pagination.totalPages}</p>
-              <div className="flex gap-2">
-                <button type="button" disabled={!data.pagination.hasPrevious} onClick={() => setPage((p) => Math.max(1, p - 1))} className="rounded-lg border border-[var(--border)] bg-white px-4 py-2 text-sm font-semibold text-gray-700 hover:bg-[var(--surface-muted)] disabled:opacity-50">Previous</button>
-                <button type="button" disabled={!data.pagination.hasNext} onClick={() => setPage((p) => p + 1)} className="rounded-lg border border-[var(--border)] bg-white px-4 py-2 text-sm font-semibold text-gray-700 hover:bg-[var(--surface-muted)] disabled:opacity-50">Next</button>
-              </div>
-            </div>
-          )}
+          {<PaginationBar page={data.pagination.page} totalPages={data.pagination.totalPages} total={data.pagination.total} limit={limit} onPageChange={(p)=>setPage(p)} onLimitChange={(n)=>{setLimit(n); setPage(1);}} itemLabel="payments" />}
         </>
       )}
     </DashboardShell>

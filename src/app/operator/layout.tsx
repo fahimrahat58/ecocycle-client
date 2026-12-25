@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import { auth } from "@/lib/auth";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { DashboardFrameSkeleton } from "@/components/ui/skeletons";
 
 async function OperatorLayoutContent({
   children,
@@ -29,7 +30,7 @@ export default function OperatorLayout({
   children: React.ReactNode;
 }) {
   return (
-    <Suspense fallback={<div>Loading...</div>}>
+    <Suspense fallback={<DashboardFrameSkeleton label="Loading operator workspace" />}>
       <OperatorLayoutContent>{children}</OperatorLayoutContent>
     </Suspense>
   );

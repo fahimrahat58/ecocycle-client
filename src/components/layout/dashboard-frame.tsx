@@ -2,12 +2,18 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { authClient } from "@/lib/auth-client";
+import { getAuthErrorMessage } from "@/lib/auth-messages";
 import { Icons } from "@/components/ui/icons";
+import { UserAvatar } from "@/components/ui/user-avatar";
+import { useToast } from "@/components/ui/toast";
+import { DashboardFrameSkeleton, Skeleton } from "@/components/ui/skeletons";
 import { listMyNotifications, markAllNotificationsRead, markNotificationRead, notificationTargetHref, type AppNotification } from "@/lib/notification-api";
 import type { ApiRequestOptions } from "@/lib/api";
-import { ApiRequestError, apiRequest } from "@/lib/api";
+import { useRoleGuard } from "@/hooks/use-auth-session";
+import { authenticatedApiRequest, clearAuthTokenCache } from "@/lib/auth-runtime";
+import { clearProfileUpdate, useEffectiveProfile } from "@/lib/profile-sync";
 
 export type NavItem = { href: string; label: string; icon: keyof typeof Icons; badge?: number };
 
@@ -30,21 +36,22 @@ export function DashboardFrame({
 }) {
   const router = useRouter();
   const pathname = usePathname();
-  const { data: session, isPending } = authClient.useSession();
+  const toast = useToast();
+  const auth = useRoleGuard(role);
+  const { session, status } = auth;
   const [mobileOpen, setMobileOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
   const [notifLoading, setNotifLoading] = useState(false);
+  const [notifError, setNotifError] = useState("");
   const profileRef = useRef<HTMLDivElement>(null);
   const notifRef = useRef<HTMLDivElement>(null);
 
-  const allowed = !isPending && session?.user?.role === role;
-
-  useEffect(() => {
-    if (!isPending && !allowed) router.replace(role === "CUSTOMER" ? "/login" : "/login");
-  }, [allowed, isPending, role, router]);
+  const allowed = status === "authenticated" && auth.role === role;
+  const profile = useEffectiveProfile(session?.user);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- reset transient UI on navigation
@@ -60,32 +67,22 @@ export function DashboardFrame({
     return () => document.removeEventListener("mousedown", onDoc);
   }, []);
 
-  const call = useMemo(() => async <T,>(endpoint: string, options: ApiRequestOptions = {}): Promise<T> => {
-    const tokenResult = await authClient.token();
-    if (tokenResult.error || !tokenResult.data?.token) {
-      router.replace("/login");
-      throw new ApiRequestError(401, "Your session has expired. Please log in again.");
-    }
-    try {
-      return await apiRequest<T>(endpoint, { ...options, token: tokenResult.data.token });
-    } catch (error) {
-      if (error instanceof ApiRequestError && error.status === 401) {
-        await authClient.signOut().catch(() => undefined);
-        router.replace("/login");
-      }
-      throw error;
-    }
-  }, [router]);
+  const call = useCallback(
+    <T,>(endpoint: string, options: ApiRequestOptions = {}): Promise<T> =>
+      authenticatedApiRequest<T>(endpoint, options),
+    [],
+  );
 
   const refreshNotifications = async (openPanel = false) => {
     if (!allowed) return;
     try {
       if (openPanel) setNotifLoading(true);
+      setNotifError("");
       const data = await listMyNotifications(call, { page: 1, limit: 6, unreadOnly: "false" });
       setNotifications(data.notifications ?? []);
       setUnreadCount(data.unreadCount ?? 0);
     } catch {
-      // best-effort
+      if (openPanel) setNotifError("We couldn't load notifications. Please try again.");
     } finally {
       if (openPanel) setNotifLoading(false);
     }
@@ -100,30 +97,76 @@ export function DashboardFrame({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [allowed, pathname]);
 
-  if (isPending || !session || !allowed) {
+  if (status === "loading" || !allowed || !session) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[var(--background)]">
-        <div className="eco-card flex items-center gap-3 px-6 py-4 text-sm text-[var(--muted)]">
-          <span className="h-4 w-4 animate-spin rounded-full border-2 border-[var(--border)] border-t-[var(--primary)]" />
-          Loading dashboard...
-        </div>
-      </div>
+      <DashboardFrameSkeleton
+        label={
+          status === "loading" && auth.reason === "transient-error"
+            ? "Reconnecting to your session"
+            : "Loading dashboard"
+        }
+      />
     );
   }
 
-  const isActive = (href: string) => {
-    const roots: Record<Role, string> = { CUSTOMER: "/dashboard", OPERATOR: "/operator/dashboard", ADMIN: "/admin/dashboard" };
-    if (href === roots[role]) return pathname === href;
-    return pathname === href || pathname.startsWith(`${href}/`);
+  const roots: Record<Role, string> = { CUSTOMER: "/dashboard", OPERATOR: "/operator/dashboard", ADMIN: "/admin/dashboard" };
+  // Only the most specific matching nav item is active, so nested routes such as
+  // /dashboard/requests/new (Request Pickup) do not also highlight /dashboard/requests.
+  // Admin short alias routes map onto their /admin/dashboard/* nav targets.
+  const normalizeAdminAlias = (path: string): string => {
+    const aliases: Array<[string, string]> = [
+      ["/admin/areas", "/admin/dashboard/service-areas"],
+      ["/admin/requests", "/admin/dashboard/requests"],
+      ["/admin/operators", "/admin/dashboard/operators"],
+      ["/admin/categories", "/admin/dashboard/categories"],
+    ];
+    for (const [alias, target] of aliases) {
+      if (path === alias || path.startsWith(`${alias}/`)) return `${target}${path.slice(alias.length)}`;
+    }
+    return path;
   };
-  const initials = (session.user.name || session.user.email || "U").trim().slice(0, 1).toUpperCase();
+  const activePathname =
+    role === "CUSTOMER" && pathname === "/dashboard/request-pickup"
+      ? "/dashboard/requests/new"
+      : role === "ADMIN"
+        ? normalizeAdminAlias(pathname)
+        : pathname;
+  const activeHref = navItems.reduce<string | null>((best, item) => {
+    const matches =
+      item.href === roots[role]
+        ? activePathname === item.href
+        : activePathname === item.href || activePathname.startsWith(`${item.href}/`);
+    if (!matches) return best;
+    return !best || item.href.length > best.length ? item.href : best;
+  }, null);
+  const isActive = (href: string) => href === activeHref;
   const roleLabel = role === "CUSTOMER" ? "Customer" : role === "OPERATOR" ? "Operator" : "Admin";
-  const profileHref = role === "CUSTOMER" ? "/dashboard/profile" : role === "OPERATOR" ? "/operator/dashboard" : "/admin/dashboard";
+  const profileHref =
+    role === "CUSTOMER"
+      ? "/dashboard/profile"
+      : role === "OPERATOR"
+        ? "/operator/dashboard/profile"
+        : "/admin/dashboard/profile";
 
   async function handleLogout() {
-    await authClient.signOut();
-    router.replace("/login");
-    router.refresh();
+    if (signingOut) return;
+    setSigningOut(true);
+    try {
+      const { error } = await authClient.signOut();
+      if (error) throw error;
+      clearAuthTokenCache();
+      clearProfileUpdate();
+      setProfileOpen(false);
+      setMobileOpen(false);
+      setNotifOpen(false);
+      toast.success("Signed out successfully", "You have been signed out securely.");
+      router.replace("/login");
+      router.refresh();
+    } catch (caught) {
+      toast.error("Sign out failed", getAuthErrorMessage(caught, "signout"));
+    } finally {
+      setSigningOut(false);
+    }
   }
 
   async function handleMarkRead(id: string) {
@@ -169,14 +212,14 @@ export function DashboardFrame({
       </div>
       <div className="border-t border-[var(--border)] p-4">
         <div className="flex items-center gap-3 rounded-xl bg-[var(--surface-muted)] p-3">
-          <span className="flex h-9 w-9 items-center justify-center rounded-full bg-[var(--primary-soft)] text-xs font-bold text-[var(--primary)]">{initials}</span>
+          <UserAvatar name={profile.name} image={profile.image} size="md" />
           <div className="min-w-0 flex-1">
-            <p className="truncate text-sm font-semibold text-[var(--foreground)]">{session.user.name || "User"}</p>
+            <p className="truncate text-sm font-semibold text-[var(--foreground)]">{profile.name || "User"}</p>
             <p className="truncate text-xs text-[var(--muted)]">{roleLabel}</p>
           </div>
         </div>
-        <button type="button" onClick={handleLogout} className="mt-3 flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-sm font-medium text-red-700 hover:bg-red-50">
-          <Icons.logout size={17} /> Sign out
+        <button type="button" onClick={handleLogout} disabled={signingOut} className="mt-3 flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-sm font-medium text-red-700 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-60">
+          <Icons.logout size={17} /> {signingOut ? "Signing out..." : "Sign out"}
         </button>
       </div>
     </div>
@@ -203,7 +246,7 @@ export function DashboardFrame({
               <button type="button" className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-[var(--border)] text-[var(--foreground)] hover:bg-[var(--surface-muted)] lg:hidden" aria-label="Open menu" onClick={() => setMobileOpen(true)}><Icons.menu /></button>
               <div className="hidden sm:block">
                 <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[var(--muted)]">{roleLabel} dashboard</p>
-                <p className="text-sm font-medium text-[var(--foreground)]">{session.user.name || session.user.email}</p>
+                <p className="text-sm font-medium text-[var(--foreground)]">{profile.name || session.user.email}</p>
               </div>
             </div>
 
@@ -225,8 +268,23 @@ export function DashboardFrame({
                       {unreadCount > 0 && <button type="button" onClick={() => void handleMarkAllRead()} className="text-xs font-semibold text-[var(--primary)] hover:underline">Mark all read</button>}
                     </div>
                     <div className="max-h-[360px] overflow-y-auto p-2">
-                      {notifLoading ? <p className="px-3 py-6 text-center text-sm text-[var(--muted)]">Loading notifications...</p>
-                        : notifications.length === 0 ? <p className="px-3 py-6 text-center text-sm text-[var(--muted)]">No notifications yet.</p>
+                      {notifLoading ? (
+                        <div role="status" aria-label="Loading notifications" className="space-y-2 px-1 py-2">
+                          {Array.from({ length: 3 }).map((_, index) => (
+                            <div key={index} className="rounded-xl px-3 py-3">
+                              <Skeleton className="h-4 w-2/3" />
+                              <Skeleton className="mt-2 h-3 w-full" />
+                              <Skeleton className="mt-2 h-3 w-4/5" />
+                              <Skeleton className="mt-3 h-3 w-20" />
+                            </div>
+                          ))}
+                        </div>
+                      ) : notifError ? (
+                        <div role="alert" className="px-3 py-6 text-center">
+                          <p className="text-sm text-red-700">{notifError}</p>
+                          <button type="button" onClick={() => void refreshNotifications(true)} className="mt-3 rounded-lg border border-[var(--border)] px-3 py-1.5 text-xs font-semibold text-[var(--foreground)] hover:bg-[var(--surface-muted)]">Try again</button>
+                        </div>
+                      ) : notifications.length === 0 ? <p className="px-3 py-6 text-center text-sm text-[var(--muted)]">No notifications yet.</p>
                         : notifications.map((n) => {
                           const href = notificationTargetHref(role, n);
                           const inner = (
@@ -255,18 +313,18 @@ export function DashboardFrame({
               <div className="relative" ref={profileRef}>
                 <button type="button" onClick={() => { setProfileOpen((v) => !v); setNotifOpen(false); }} aria-haspopup="menu" aria-expanded={profileOpen}
                   className="flex items-center gap-2 rounded-lg border border-[var(--border)] bg-white py-1.5 pl-1.5 pr-2.5 hover:bg-[var(--surface-muted)]">
-                  <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[var(--primary-soft)] text-xs font-bold text-[var(--primary)]">{initials}</span>
-                  <span className="hidden max-w-[120px] truncate text-sm font-medium text-[var(--foreground)] md:block">{session.user.name || "Account"}</span>
+                  <UserAvatar name={profile.name} image={profile.image} size="sm" />
+                  <span className="hidden max-w-[120px] truncate text-sm font-medium text-[var(--foreground)] md:block">{profile.name || "Account"}</span>
                 </button>
                 {profileOpen && (
                   <div role="menu" className="absolute right-0 mt-2 w-56 rounded-xl border border-[var(--border)] bg-white p-1.5 shadow-lg">
                     <div className="mb-1 border-b border-[var(--border)] px-3 py-2.5">
-                      <p className="truncate text-sm font-semibold text-[var(--foreground)]">{session.user.name || "User"}</p>
+                      <p className="truncate text-sm font-semibold text-[var(--foreground)]">{profile.name || "User"}</p>
                       <p className="truncate text-xs text-[var(--muted)]">{session.user.email}</p>
                     </div>
-                    <Link role="menuitem" href={profileHref} onClick={() => setProfileOpen(false)} className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm text-gray-700 hover:bg-[var(--surface-muted)]"><Icons.user size={16} />{role === "CUSTOMER" ? "Profile" : "Dashboard home"}</Link>
+                    <Link role="menuitem" href={profileHref} onClick={() => setProfileOpen(false)} className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm text-gray-700 hover:bg-[var(--surface-muted)]"><Icons.user size={16} />Profile</Link>
                     <Link role="menuitem" href="/" onClick={() => setProfileOpen(false)} className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm text-gray-700 hover:bg-[var(--surface-muted)]"><Icons.home size={16} />Public website</Link>
-                    <button type="button" role="menuitem" onClick={handleLogout} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm text-red-700 hover:bg-red-50"><Icons.logout size={16} />Logout</button>
+                    <button type="button" role="menuitem" onClick={handleLogout} disabled={signingOut} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm text-red-700 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-60"><Icons.logout size={16} />{signingOut ? "Signing out..." : "Logout"}</button>
                   </div>
                 )}
               </div>

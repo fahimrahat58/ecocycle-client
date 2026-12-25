@@ -16,7 +16,15 @@ export default async function PaymentContent({
   }
 
   if (session.user.role !== "CUSTOMER") {
-    redirect("/login");
+    if (session.user.role === "ADMIN") {
+      redirect("/admin/dashboard");
+    }
+
+    if (session.user.role === "OPERATOR") {
+      redirect("/operator/dashboard");
+    }
+
+    redirect("/access-denied");
   }
 
   return <>{children}</>;

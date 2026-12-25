@@ -5,10 +5,11 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import AdminShell from "@/components/admin/admin-shell";
 import { FieldError } from "@/components/customer/feedback";
+import { useToast } from "@/components/ui/toast";
 import { useAdminApi } from "@/hooks/use-admin-api";
 import { createAdminCategory, type CategoryPayload } from "@/lib/admin-api";
 import { getApiFieldErrors, getApiMessage } from "@/lib/api";
-import { uploadFile } from "@/lib/upload-api";
+import { fileToBase64, uploadFile, validateImageFile } from "@/lib/upload-api";
 
 const FIELDS = ["name", "slug", "description", "acceptedWaste", "imageUrl", "pricePerUnit", "isActive"] as const;
 type Field = (typeof FIELDS)[number];
@@ -39,28 +40,28 @@ function validate(values: { name: string; slug: string; description: string; acc
 export default function NewCategoryPage() {
   const router = useRouter();
   const { call, isAdmin } = useAdminApi();
+  const toast = useToast();
   const [values, setValues] = useState({ name: "", slug: "", description: "", acceptedWaste: "", imageUrl: "", pricePerUnit: "", isActive: true });
   const [errors, setErrors] = useState<Partial<Record<Field, string>>>({});
   const [submitError, setSubmitError] = useState("");
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [previewUrl, setPreviewUrl] = useState("");
 
   const handleImageUpload = async (file: File | null) => {
     if (!file) return;
     setErrors((e) => ({ ...e, imageUrl: undefined }));
     setSubmitError("");
+    const validationError = validateImageFile(file);
+    if (validationError) {
+      setErrors((e) => ({ ...e, imageUrl: validationError }));
+      return;
+    }
+    // Local preview is shown immediately; the uploaded Cloudinary URL replaces it.
+    setPreviewUrl(URL.createObjectURL(file));
     setUploading(true);
     try {
-      const contentBase64 = await new Promise<string>((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onerror = () => reject(new Error("Failed to read image file."));
-        reader.onload = () => {
-          const result = typeof reader.result === "string" ? reader.result : "";
-          const comma = result.indexOf(",");
-          resolve(comma >= 0 ? result.slice(comma + 1) : result);
-        };
-        reader.readAsDataURL(file);
-      });
+      const contentBase64 = await fileToBase64(file);
       const uploaded = await uploadFile(call, {
         fileName: file.name,
         mimeType: file.type,
@@ -68,6 +69,7 @@ export default function NewCategoryPage() {
       });
       setValues((v) => ({ ...v, imageUrl: uploaded.url }));
     } catch (err) {
+      setPreviewUrl("");
       setErrors((e) => ({ ...e, imageUrl: getApiMessage(err) }));
     } finally {
       setUploading(false);
@@ -97,6 +99,7 @@ export default function NewCategoryPage() {
     setSaving(true);
     try {
       const created = await createAdminCategory(call, payload);
+      toast.success("Category created successfully.");
       router.push(`/admin/dashboard/categories/${created.id}`);
       router.refresh();
     } catch (err) {
@@ -105,6 +108,7 @@ export default function NewCategoryPage() {
       for (const f of FIELDS) { if (fieldErrors[f]) mapped[f] = fieldErrors[f]; }
       if (Object.keys(mapped).length > 0) setErrors(mapped);
       setSubmitError(getApiMessage(err));
+      toast.error("Category creation failed", getApiMessage(err));
     } finally {
       setSaving(false);
     }
@@ -152,8 +156,12 @@ export default function NewCategoryPage() {
               </label>
             </div>
             <p className="mt-1 text-xs text-[var(--muted)]">Upload a JPG/PNG/WebP image (max 5 MB) or paste a valid image URL.</p>
-            {values.imageUrl && /^https?:\/\//i.test(values.imageUrl) && (
-              <img src={values.imageUrl} alt="Category preview" className="mt-3 h-24 w-24 rounded-xl border border-[var(--border)] object-cover" />
+            {(previewUrl || (values.imageUrl && /^https?:\/\//i.test(values.imageUrl))) && (
+              <img
+                src={previewUrl || values.imageUrl}
+                alt="Category preview"
+                className="mt-3 h-24 w-24 rounded-xl border border-[var(--border)] object-cover"
+              />
             )}
             <FieldError id="imageUrl-error" message={errors.imageUrl} />
           </div>

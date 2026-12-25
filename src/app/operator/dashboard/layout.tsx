@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import OperatorDashboardContent from "./operator-dashboard-content";
+import { DashboardFrameSkeleton } from "@/components/ui/skeletons";
 
 export default function OperatorDashboardLayout({
   children,
@@ -7,7 +8,7 @@ export default function OperatorDashboardLayout({
   children: React.ReactNode;
 }) {
   return (
-    <Suspense fallback={<div>Loading operator dashboard...</div>}>
+    <Suspense fallback={<DashboardFrameSkeleton label="Loading operator dashboard" />}>
       <OperatorDashboardContent>{children}</OperatorDashboardContent>
     </Suspense>
   );

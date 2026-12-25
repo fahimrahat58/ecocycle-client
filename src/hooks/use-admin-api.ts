@@ -1,47 +1,48 @@
 "use client";
 
-import { useCallback, useEffect } from "react";
-import { useRouter } from "next/navigation";
-import { authClient } from "@/lib/auth-client";
-import { ApiRequestError, apiRequest, type ApiRequestOptions } from "@/lib/api";
+import { useCallback, useEffect, useRef } from "react";
+import { ApiRequestError, type ApiRequestOptions } from "@/lib/api";
+import { authenticatedApiRequest } from "@/lib/auth-runtime";
 import type { AdminApiCall } from "@/lib/admin-api";
+import { useRoleGuard } from "./use-auth-session";
 
 export function useAdminApi() {
-  const router = useRouter();
-  const { data: session, isPending } = authClient.useSession();
-  const isAdmin = !isPending && session?.user?.role === "ADMIN";
+  const auth = useRoleGuard("ADMIN");
+  const statusRef = useRef(auth.status);
 
   useEffect(() => {
-    if (!isPending && !isAdmin) {
-      router.replace("/login");
-    }
-  }, [isAdmin, isPending, router]);
+    statusRef.current = auth.status;
+  }, [auth.status]);
 
   const call: AdminApiCall = useCallback(
     async <T,>(endpoint: string, options: ApiRequestOptions = {}): Promise<T> => {
-      const tokenResult = await authClient.token();
-      if (tokenResult.error || !tokenResult.data?.token) {
-        router.replace("/login");
+      if (statusRef.current === "loading") {
         throw new ApiRequestError(
-          401,
-          "Your session has expired. Please log in again.",
+          503,
+          "Your session is still loading. Please try again.",
+          undefined,
+          "AUTH_LOADING",
         );
       }
-      try {
-        return await apiRequest<T>(endpoint, {
-          ...options,
-          token: tokenResult.data.token,
-        });
-      } catch (error) {
-        if (error instanceof ApiRequestError && error.status === 401) {
-          await authClient.signOut().catch(() => undefined);
-          router.replace("/login");
-        }
-        throw error;
+
+      if (statusRef.current !== "authenticated") {
+        throw new ApiRequestError(
+          401,
+          "Please sign in to continue.",
+          undefined,
+          "AUTH_REQUIRED",
+        );
       }
+
+      return authenticatedApiRequest<T>(endpoint, options);
     },
-    [router],
+    [],
   );
 
-  return { call, isAdmin, isPending, session };
+  return {
+    call,
+    isAdmin: auth.status === "authenticated" && auth.role === "ADMIN",
+    isPending: auth.status === "loading",
+    session: auth.session,
+  };
 }

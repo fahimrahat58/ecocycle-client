@@ -1,8 +1,12 @@
 "use client";
 
 import { useCallback, useState } from "react";
+import { PaginationBar } from "@/components/ui/pagination-bar";
 import AdminShell from "@/components/admin/admin-shell";
-import { EmptyState, ErrorState, LoadingState, StatusBadge } from "@/components/customer/feedback";
+import { EmptyState, ErrorState, StatusBadge } from "@/components/customer/feedback";
+import { TableSkeleton } from "@/components/ui/skeletons";
+import { useToast } from "@/components/ui/toast";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 import { useAdminApi } from "@/hooks/use-admin-api";
 import { useCustomerResource } from "@/hooks/use-customer-resource";
 import { getApiMessage } from "@/lib/api";
@@ -22,7 +26,10 @@ const emptyForm = { name: "", cityOrDistrict: "", description: "", isActive: tru
 
 export default function AdminServiceAreasPage() {
   const { call, session, isAdmin } = useAdminApi();
+  const toast = useToast();
+  const confirm = useConfirm();
   const [page, setPage] = useState(1);
+  const [limit, setLimit] = useState(10);
   const [searchInput, setSearchInput] = useState("");
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState<StatusFilter>("all");
@@ -35,14 +42,14 @@ export default function AdminServiceAreasPage() {
   const load = useCallback(async (): Promise<ServiceAreaListData> => {
     return listAdminServiceAreas(call, {
       page,
-      limit: 10,
+      limit,
       search: search || undefined,
       status: status === "all" ? undefined : status,
     });
-  }, [call, page, search, status]);
+  }, [call, page, limit, search, status]);
 
   const { state, refetch } = useCustomerResource<ServiceAreaListData>(
-    `admin-service-areas:${session?.user?.id ?? "anon"}:${page}:${search}:${status}`,
+    `admin-service-areas:${session?.user?.id ?? "anon"}:${page}:${limit}:${search}:${status}`,
     load,
     isAdmin,
   );
@@ -86,17 +93,20 @@ export default function AdminServiceAreasPage() {
         description: form.description.trim() || undefined,
         isActive: form.isActive,
       };
+      const msg = editingId ? "Service area updated." : "Service area created.";
       if (editingId) {
         await updateAdminServiceArea(call, editingId, payload);
-        setMessage("Service area updated.");
+        setMessage(msg);
       } else {
         await createAdminServiceArea(call, payload);
-        setMessage("Service area created.");
+        setMessage(msg);
       }
       reset();
       await refetch();
+      toast.success(msg);
     } catch (err) {
       setError(getApiMessage(err));
+      toast.error("Service area save failed", getApiMessage(err));
     } finally {
       setBusy(null);
     }
@@ -104,7 +114,8 @@ export default function AdminServiceAreasPage() {
 
   const toggleStatus = async (area: AdminServiceArea) => {
     if (busy) return;
-    if (!window.confirm(`${area.isActive ? "Deactivate" : "Activate"} this service area?`)) return;
+    const ok = await confirm({ title: `${area.isActive ? "Deactivate" : "Activate"} service area?`, description: `This will ${area.isActive ? "deactivate" : "activate"} "${area.name}". ${area.isActive ? "Inactive areas cannot be selected for new requests." : "It will become available for new requests."}`, confirmLabel: area.isActive ? "Deactivate" : "Activate", tone: area.isActive ? "warning" : "default" });
+    if (!ok) return;
     setBusy(area.id);
     setError("");
     setMessage("");
@@ -112,8 +123,10 @@ export default function AdminServiceAreasPage() {
       await setAdminServiceAreaStatus(call, area.id, !area.isActive);
       await refetch();
       setMessage(`Service area ${area.isActive ? "deactivated" : "activated"}.`);
+      toast.success(`Service area ${area.isActive ? "deactivated" : "activated"}.`);
     } catch (err) {
       setError(getApiMessage(err));
+      toast.error("Service area status update failed", getApiMessage(err));
     } finally {
       setBusy(null);
     }
@@ -121,7 +134,8 @@ export default function AdminServiceAreasPage() {
 
   const remove = async (area: AdminServiceArea) => {
     if (busy) return;
-    if (!window.confirm("Delete this service area? Deletion is blocked if existing requests reference it.")) return;
+    const ok = await confirm({ title: "Delete service area?", description: `"${area.name}" will be permanently deleted. If existing requests reference it, deletion is blocked and you should deactivate it instead.`, confirmLabel: "Delete", cancelLabel: "Cancel", tone: "danger" });
+    if (!ok) return;
     setBusy(area.id);
     setError("");
     setMessage("");
@@ -129,8 +143,10 @@ export default function AdminServiceAreasPage() {
       await deleteAdminServiceArea(call, area.id);
       await refetch();
       setMessage("Service area deleted.");
+      toast.success("Service area deleted.");
     } catch (err) {
       setError(getApiMessage(err));
+      toast.error("Service area delete failed", getApiMessage(err));
     } finally {
       setBusy(null);
     }
@@ -197,7 +213,7 @@ export default function AdminServiceAreasPage() {
           {loadError ? (
             <ErrorState message={loadError} onRetry={() => void refetch()} />
           ) : loading ? (
-            <div role="status" className="space-y-4"><LoadingState label="Loading service areas..." /><LoadingState label="Loading service areas..." /></div>
+            <TableSkeleton rows={8} columns={5} label="Loading service areas" />
           ) : !data || data.serviceAreas.length === 0 ? (
             <EmptyState title="No service areas found" description="Create a service area or adjust filters." />
           ) : (
@@ -230,6 +246,7 @@ export default function AdminServiceAreasPage() {
                   ))}
                 </tbody>
               </table>
+              <PaginationBar page={data.pagination.page} totalPages={data.pagination.totalPages} total={data.pagination.total} limit={limit} onPageChange={(p)=>setPage(p)} onLimitChange={(n)=>{setLimit(n); setPage(1);}} itemLabel="service areas" />
             </div>
           )}
         </section>

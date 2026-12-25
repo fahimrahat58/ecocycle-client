@@ -7,11 +7,10 @@ import type {
   StatusCount,
 } from "./customer-api";
 
-export type OperatorUpdatableStatus = "SCHEDULED" | "IN_PROGRESS" | "COLLECTED";
-
 export interface OperatorCustomerSummary {
   id: string;
   name: string;
+  email?: string;
 }
 
 export interface OperatorSummary {
@@ -22,6 +21,7 @@ export interface OperatorSummary {
 }
 
 export interface OperatorAssignment extends CollectionRequest {
+  requestNumber?: string;
   customer: OperatorCustomerSummary | null;
   assignedOperator: OperatorSummary | null;
 }
@@ -82,28 +82,38 @@ export const listOperatorAssignments = async (
   return response.data;
 };
 
+// Fetches every page of the operator's own assignments (capped page size is
+// 100 server-side) so client-side workflow views never miss records beyond
+// page 1.
+export const listAllOperatorAssignments = async (
+  call: OperatorApiCall,
+): Promise<OperatorAssignment[]> => {
+  const assignments: OperatorAssignment[] = [];
+  const seen = new Set<string>();
+  let page = 1;
+  let totalPages = 1;
+
+  while (page <= totalPages && page <= 1000) {
+    const data = await listOperatorAssignments(call, { page, limit: 100 });
+    for (const assignment of data.assignments ?? []) {
+      if (seen.has(assignment.id)) continue;
+      seen.add(assignment.id);
+      assignments.push(assignment);
+    }
+    totalPages = data.pagination?.totalPages ?? 1;
+    if (!data.pagination?.hasNext && page >= totalPages) break;
+    page += 1;
+  }
+
+  return assignments;
+};
+
 export const getOperatorAssignment = async (
   call: OperatorApiCall,
   id: string,
 ): Promise<OperatorAssignment> => {
   const response = await call<ApiEnvelope<OperatorAssignment>>(
     `/operator/collection-requests/${encodeURIComponent(id)}`,
-  );
-
-  return response.data;
-};
-
-export const updateOperatorAssignmentStatus = async (
-  call: OperatorApiCall,
-  id: string,
-  collectionStatus: OperatorUpdatableStatus,
-): Promise<OperatorAssignment> => {
-  const response = await call<ApiEnvelope<OperatorAssignment>>(
-    `/operator/collection-requests/${encodeURIComponent(id)}/status`,
-    {
-      method: "PATCH",
-      body: JSON.stringify({ collectionStatus }),
-    },
   );
 
   return response.data;
@@ -119,7 +129,6 @@ export interface RecordCollectedWeightsPayload {
   items: CollectedWeightInput[];
   actualWasteRecordedAt?: string;
   collectionProofImageUrl?: string | null;
-  markCollected?: boolean;
 }
 
 export const recordOperatorCollectedWeights = async (
@@ -175,12 +184,31 @@ export interface OperatorAnalytics {
     scheduledAssignments: number;
     completedAssignments: number;
     collectedAssignments: number;
+    awaitingPaymentAssignments?: number;
+    paidAssignments?: number;
     inProgressAssignments: number;
     totalCollectedWeight: number;
   };
   statusBreakdown: StatusCount[];
   monthlyAssignments: MonthlyCount[];
+  monthlyWasteCollected: Array<{ month: string; amount: number }>;
   categoryBreakdown: OperatorAnalyticsCategory[];
+  areaBreakdown: Array<{
+    areaId: string | null;
+    areaName: string;
+    requestCount: number;
+    collectedWeight: number;
+    recycledQuantity: number;
+    nonRecyclableQuantity: number;
+  }>;
+  recyclingCenterPerformance: Array<{
+    centerName: string;
+    processedItems: number;
+    recycledQuantity: number;
+    nonRecyclableQuantity: number;
+    totalProcessedQuantity: number;
+    lastProcessedAt: string | null;
+  }>;
 }
 
 export const getOperatorAnalytics = async (

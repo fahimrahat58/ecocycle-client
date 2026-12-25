@@ -75,6 +75,7 @@ export interface AdminUserSummary {
   id: string;
   name: string;
   email?: string;
+  phoneNumber?: string;
 }
 
 export interface AdminOperatorSummary {
@@ -83,6 +84,7 @@ export interface AdminOperatorSummary {
   email: string;
   role: "OPERATOR";
   isActive?: boolean;
+  phoneNumber?: string;
 }
 
 export interface AdminCategorySummary {
@@ -102,6 +104,15 @@ export interface AdminServiceAreaSummary {
   isActive: boolean;
 }
 
+export interface AdminRequestItemSummary {
+  categoryName: string;
+  categoryImageUrl: string | null;
+  quantity: number;
+  unit: "kg" | "lb" | "tons" | "liters" | "pieces";
+  estimatedWeight: number | null;
+  actualCollectedWeight: number | null;
+}
+
 export interface AdminCollectionRequest {
   id: string;
   customer: AdminUserSummary | null;
@@ -114,6 +125,9 @@ export interface AdminCollectionRequest {
   finalAmount: number | null;
   quantity: number;
   unit: "kg" | "lb" | "tons" | "liters" | "pieces";
+  itemSummary?: AdminRequestItemSummary[];
+  estimatedWeight?: number | null;
+  actualWeight?: number | null;
   pickupAddress: string;
   preferredPickupDate: string;
   preferredPickupTime: string;
@@ -134,6 +148,10 @@ export interface AdminRequestItem {
   wasteCategory: AdminCategorySummary | null;
   quantity: number;
   unit: "kg" | "lb" | "tons" | "liters" | "pieces";
+  description?: string | null;
+  imageUrl?: string | null;
+  estimatedPricePerUnit?: number | null;
+  estimatedLineTotal?: number | null;
   actualCollectedWeight: number | null;
   recyclableQuantity: number | null;
   nonRecyclableQuantity: number | null;
@@ -192,6 +210,8 @@ export interface AdminPayment {
   amount: number;
   currency: string;
   paymentStatus: AdminPaymentStatus;
+  transactionId?: string | null;
+  paymentMethod?: string | null;
   paidAt: string | null;
   createdAt: string;
   updatedAt: string;
@@ -309,7 +329,57 @@ export interface AdminOperatorListParams {
   search?: string;
   active?: "true" | "false";
   activeOnly?: "true" | "false";
+  sort?: "newest" | "oldest" | "name_asc" | "name_desc" | "status_asc" | "status_desc";
 }
+
+export interface AdminCustomer {
+  id: string;
+  name: string;
+  email: string;
+  phoneNumber?: string;
+  image?: string | null;
+  isActive: boolean;
+  createdAt?: string;
+  updatedAt?: string;
+  stats: {
+    totalRequests: number;
+    completedRequests: number;
+    totalPaid: number;
+  };
+}
+
+export interface CustomerListData {
+  customers: AdminCustomer[];
+  pagination: Pagination;
+}
+
+export interface AdminCustomerListParams {
+  page: number;
+  limit: number;
+  search?: string;
+  status?: "active" | "inactive" | "all";
+  sort?: "newest" | "oldest" | "name_asc" | "name_desc" | "requests_desc" | "requests_asc";
+}
+
+export const listAdminCustomers = async (
+  call: AdminApiCall,
+  params: AdminCustomerListParams,
+): Promise<CustomerListData> => {
+  const response = await call<ApiEnvelope<CustomerListData>>(
+    `/admin/customers${buildQuery(params)}`,
+  );
+  return response.data;
+};
+
+export const getAdminCustomer = async (
+  call: AdminApiCall,
+  id: string,
+): Promise<AdminCustomer> => {
+  const response = await call<ApiEnvelope<AdminCustomer>>(
+    `/admin/customers/${encodeURIComponent(id)}`,
+  );
+  return response.data;
+};
 
 export interface AdminOperatorDetail {
   operator: AdminOperator;
@@ -405,6 +475,7 @@ export interface AdminCollectionRequestListParams {
   paymentStatus?: RequestPaymentStatus;
   category?: string;
   assignedOperator?: string;
+  sort?: "newest" | "oldest";
 }
 
 export const listAdminCollectionRequests = async (
@@ -427,6 +498,8 @@ export const getAdminCollectionRequest = async (
   return response.data;
 };
 
+export type AdminPaymentSort = "newest" | "oldest" | "amount_desc" | "amount_asc";
+
 export interface AdminPaymentListParams {
   page: number;
   limit: number;
@@ -435,6 +508,7 @@ export interface AdminPaymentListParams {
   currency?: string;
   createdFrom?: string;
   createdTo?: string;
+  sort?: AdminPaymentSort;
 }
 
 export const listAdminPayments = async (
@@ -551,7 +625,7 @@ export const completeAdminCollectionRequest = async (
 export const approveAdminCollectionRequest = async (
   call: AdminApiCall,
   requestId: string,
-  payload: { operatorId?: string } = {},
+  payload: { operatorId: string },
 ): Promise<AdminCollectionRequestDetail> => {
   const response = await call<ApiEnvelope<AdminCollectionRequestDetail>>(
     `/admin/collection-requests/${encodeURIComponent(requestId)}/approve`,
@@ -648,6 +722,84 @@ export interface AppNotification {
   updatedAt: string;
 }
 
+export interface AdminRecyclingCenter {
+  id: string;
+  name: string;
+  address?: string;
+  description?: string;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface RecyclingCenterListData {
+  recyclingCenters: AdminRecyclingCenter[];
+  pagination: Pagination;
+}
+
+export interface RecyclingCenterPayload {
+  name: string;
+  address?: string;
+  description?: string;
+  isActive?: boolean;
+}
+
+export const listAdminRecyclingCenters = async (
+  call: AdminApiCall,
+  params: { page: number; limit: number; search?: string; status?: "active" | "inactive" },
+): Promise<RecyclingCenterListData> => {
+  const response = await call<ApiEnvelope<RecyclingCenterListData>>(
+    `/admin/recycling-centers${buildQuery(params)}`,
+  );
+  return response.data;
+};
+
+export const createAdminRecyclingCenter = async (
+  call: AdminApiCall,
+  payload: RecyclingCenterPayload,
+): Promise<AdminRecyclingCenter> => {
+  const response = await call<ApiEnvelope<AdminRecyclingCenter>>(
+    "/admin/recycling-centers",
+    { method: "POST", body: JSON.stringify(payload) },
+  );
+  return response.data;
+};
+
+export const updateAdminRecyclingCenter = async (
+  call: AdminApiCall,
+  id: string,
+  payload: Partial<RecyclingCenterPayload>,
+): Promise<AdminRecyclingCenter> => {
+  const response = await call<ApiEnvelope<AdminRecyclingCenter>>(
+    `/admin/recycling-centers/${encodeURIComponent(id)}`,
+    { method: "PATCH", body: JSON.stringify(payload) },
+  );
+  return response.data;
+};
+
+export const setAdminRecyclingCenterStatus = async (
+  call: AdminApiCall,
+  id: string,
+  isActive: boolean,
+): Promise<AdminRecyclingCenter> => {
+  const response = await call<ApiEnvelope<AdminRecyclingCenter>>(
+    `/admin/recycling-centers/${encodeURIComponent(id)}/status`,
+    { method: "PATCH", body: JSON.stringify({ isActive }) },
+  );
+  return response.data;
+};
+
+export const deleteAdminRecyclingCenter = async (
+  call: AdminApiCall,
+  id: string,
+): Promise<{ action: string; recyclingCenterId: string }> => {
+  const response = await call<ApiEnvelope<{ action: string; recyclingCenterId: string }>>(
+    `/admin/recycling-centers/${encodeURIComponent(id)}`,
+    { method: "DELETE" },
+  );
+  return response.data;
+};
+
 export interface NotificationListData {
   notifications: AppNotification[];
   unreadCount: number;
@@ -690,6 +842,24 @@ export interface AdminAnalyticsPayment {
   amount: number;
 }
 
+export interface AreaWasteStat {
+  areaId: string | null;
+  areaName: string;
+  requestCount: number;
+  collectedWeight: number;
+  recycledQuantity: number;
+  nonRecyclableQuantity: number;
+}
+
+export interface RecyclingCenterStat {
+  centerName: string;
+  processedItems: number;
+  recycledQuantity: number;
+  nonRecyclableQuantity: number;
+  totalProcessedQuantity: number;
+  lastProcessedAt: string | null;
+}
+
 export interface AdminAnalytics {
   summary: {
     totalCustomers: number;
@@ -712,6 +882,8 @@ export interface AdminAnalytics {
   monthlyWasteCollected: Array<{ month: string; amount: number }>;
   categoryBreakdown: AdminAnalyticsCategory[];
   paymentBreakdown: AdminAnalyticsPayment[];
+  areaBreakdown: AreaWasteStat[];
+  recyclingCenterPerformance: RecyclingCenterStat[];
 }
 
 export const getAdminAnalytics = async (

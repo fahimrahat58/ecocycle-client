@@ -107,6 +107,7 @@ export function useCustomerResource<T>(
 ): {
   state: CustomerResourceState<T>;
   refetch: () => Promise<void>;
+  setData: (data: T) => void;
 } {
   const subscribe = useCallback(
     (onStoreChange: () => void) => {
@@ -168,5 +169,45 @@ export function useCustomerResource<T>(
     await runLoader(entry);
   }, [enabled, key, loader]);
 
-  return { state, refetch };
+  /**
+   * Replaces the cached snapshot immediately with data returned by a mutation
+   * (e.g. an updated profile), so consumers render the confirmed server state
+   * without a loading flash.
+   */
+  const setData = useCallback(
+    (data: T): void => {
+      if (!enabled) return;
+      const entry = getEntry<T>(key);
+      entry.loader = loader;
+      entry.activeRequest += 1;
+      entry.inFlight = null;
+      commit(entry, { status: "success", data });
+    },
+    [enabled, key, loader],
+  );
+
+  return { state, refetch, setData };
+}
+
+/**
+ * Refreshes a cached resource by key after a mutation (e.g. an operator
+ * changing a request) so another view never renders stale data from the
+ * in-memory cache. Runs silently in the background; a subsequent mount will
+ * pick up the fresh snapshot.
+ */
+export function refreshCustomerResource(key: string): Promise<void> {
+  const entry = entries.get(key);
+  if (!entry || !entry.loader) return Promise.resolve();
+  return runLoader(entry, entry.state.status === "success");
+}
+
+/**
+ * Drops cached data for a key so the next mount performs a real load.
+ */
+export function invalidateCustomerResource(key: string): void {
+  const entry = entries.get(key);
+  if (!entry) return;
+  entry.activeRequest += 1;
+  entry.inFlight = null;
+  commit(entry, { status: "idle" });
 }

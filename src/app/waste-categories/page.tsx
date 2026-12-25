@@ -4,16 +4,14 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { apiRequest } from "@/lib/api";
 import type { ActiveCategory, CategoryListData, ApiEnvelope } from "@/lib/customer-api";
-import { EmptyState, ErrorState, LoadingState } from "@/components/customer/feedback";
+import { formatPricePerUnit } from "@/lib/media";
+import { EmptyState, ErrorState } from "@/components/customer/feedback";
 import { Icons } from "@/components/ui/icons";
+import { CategoryGridSkeleton } from "@/components/ui/skeletons";
+import { SafeImage } from "@/components/ui/safe-image";
+import { PickupButton } from "@/components/pickup-cta";
 
-const priceFormatter = new Intl.NumberFormat("en-US", { minimumFractionDigits: 0, maximumFractionDigits: 2 });
 const PAGE_SIZE = 12;
-
-function safeImage(url?: string) {
-  if (!url) return null;
-  try { const parsed = new URL(url); return parsed.protocol === "http:" || parsed.protocol === "https:" ? parsed.href : null; } catch { return null; }
-}
 
 type LoadState = { status: "loading" | "ready" | "error"; data: ActiveCategory[]; error: string };
 const initial: LoadState = { status: "loading", data: [], error: "" };
@@ -93,7 +91,9 @@ export default function WasteCategoriesPage(): ReactNode {
 
       <section className="py-12 sm:py-16">
         <div className="eco-container">
-          {state.status === "loading" && <LoadingState label="Loading waste categories..." />}
+          {state.status === "loading" && (
+            <CategoryGridSkeleton count={8} columns="sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4" label="Loading waste categories" />
+          )}
           {state.status === "error" && <ErrorState message={state.error} onRetry={doRetry} />}
           {state.status === "ready" && categories.length === 0 && (
             <EmptyState
@@ -111,18 +111,24 @@ export default function WasteCategoriesPage(): ReactNode {
 
               <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
                 {categories.map((category: ActiveCategory) => {
-                  const image = safeImage(category.imageUrl);
-                  const price = typeof category.pricePerUnit === "number" && Number.isFinite(category.pricePerUnit) ? category.pricePerUnit : null;
+                  const price = formatPricePerUnit(category.pricePerUnit);
+                  const detailHref = `/categories/${encodeURIComponent(category.slug)}`;
                   return (
                     <article key={category.id} className="eco-card group flex flex-col overflow-hidden">
                       <div className="relative h-44 overflow-hidden bg-[#edf5f1]">
-                        {image ? <img src={image} alt={category.name} className="h-full w-full object-cover transition duration-300 group-hover:scale-[1.02]" onError={(e) => { e.currentTarget.style.display = "none"; e.currentTarget.nextElementSibling?.classList.remove("hidden"); }} /> : null}
-                        <div className={`flex h-full items-center justify-center text-[var(--primary)]/45 ${image ? "hidden" : ""}`}><Icons.recycle size={42} /></div>
-                        {price !== null && <span className="absolute left-4 top-4 rounded-full bg-white/95 px-3 py-1 text-xs font-semibold text-[var(--primary)] shadow-sm">{priceFormatter.format(price)} / unit</span>}
+                        <SafeImage
+                          src={category.imageUrl}
+                          alt={category.name}
+                          className="h-full w-full object-cover transition duration-300 group-hover:scale-[1.02]"
+                          fallback={<div className="flex h-full items-center justify-center text-[var(--primary)]/45"><Icons.recycle size={42} /></div>}
+                        />
+                        {price !== null && <span className="absolute left-4 top-4 rounded-full bg-white/95 px-3 py-1 text-xs font-semibold text-[var(--primary)] shadow-sm">{price} / unit</span>}
                       </div>
                       <div className="flex flex-1 flex-col p-5">
                         <div className="flex items-start justify-between gap-3">
-                          <h2 className="text-lg font-semibold text-[var(--foreground)]">{category.name}</h2>
+                          <h2 className="text-lg font-semibold text-[var(--foreground)]">
+                            <Link href={detailHref} className="hover:text-[var(--primary)]">{category.name}</Link>
+                          </h2>
                           <span className="inline-flex shrink-0 rounded-full bg-[var(--primary-soft)] px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wide text-[var(--primary)]">Active</span>
                         </div>
                         <p className="mt-2 line-clamp-3 text-sm leading-6 text-[var(--muted)]">{category.description || "Recyclable materials handled through the EcoCycle collection workflow."}</p>
@@ -137,8 +143,9 @@ export default function WasteCategoriesPage(): ReactNode {
                             <p className="mt-2 text-sm text-[var(--muted)]">See request form for details.</p>
                           )}
                         </div>
-                        <div className="mt-5 border-t border-[var(--border)] pt-4">
-                          <Link href="/dashboard/requests/new" className="inline-flex items-center gap-1.5 text-sm font-semibold text-[var(--primary)] hover:underline">Request pickup <Icons.arrowRight size={14} /></Link>
+                        <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-[var(--border)] pt-4">
+                          <Link href={detailHref} className="inline-flex items-center gap-1.5 text-sm font-semibold text-[var(--primary)] hover:underline">Learn more <Icons.arrowRight size={14} /></Link>
+                          <PickupButton className="inline-flex items-center gap-1.5 text-sm font-semibold text-[var(--foreground)] hover:text-[var(--primary)] disabled:cursor-wait disabled:opacity-70">Request pickup</PickupButton>
                         </div>
                       </div>
                     </article>

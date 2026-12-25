@@ -1,46 +1,55 @@
 "use client";
 
-import { useCallback } from "react";
+import { useCallback, useState } from "react";
 import Link from "next/link";
 import OperatorShell from "@/components/operator/operator-shell";
-import { EmptyState, ErrorState, LoadingState, StatusBadge } from "@/components/customer/feedback";
+import { EmptyState, ErrorState, StatusBadge } from "@/components/customer/feedback";
+import { CardListSkeleton } from "@/components/ui/skeletons";
 import { useOperatorApi } from "@/hooks/use-operator-api";
 import { useCustomerResource } from "@/hooks/use-customer-resource";
-import { listOperatorAssignments, type OperatorAssignment, type OperatorAssignmentListData } from "@/lib/operator-api";
+import { PaginationBar } from "@/components/ui/pagination-bar";
+import { listOperatorAssignments, type OperatorAssignmentListData } from "@/lib/operator-api";
+import { isReadyForRecycling } from "@/lib/operator-queue";
 import { collectionStatusTone, formatAmount, formatCollectionStatus, formatDate } from "@/lib/request-display";
 
-const needsRecycling = (request: OperatorAssignment): boolean => {
-  const items = request.items ?? [];
-  if (items.length === 0) return false;
-  const amountDue = request.finalAmount ?? request.feeCalculation?.totalAmount ?? 0;
-  if (amountDue > 0 && request.paymentStatus !== "PAID") return false;
-  if (items.some((item) => item.actualCollectedWeight === null)) return false;
-  return items.some((item) => item.processingStatus !== "PROCESSED");
-};
+type StatusFilter = "ALL" | "PAID";
 
 export default function OperatorRecyclingPage() {
   const { call, session, isOperator } = useOperatorApi();
+  const [page, setPage] = useState(1);
+  const [limit, setLimit] = useState(10);
+  const [status, setStatus] = useState<StatusFilter>("ALL");
+  const [sort, setSort] = useState<"newest" | "oldest">("newest");
+  const [searchInput, setSearchInput] = useState("");
+  const [search, setSearch] = useState("");
 
   const loadAssignments = useCallback(
-    async (): Promise<OperatorAssignmentListData> =>
-      listOperatorAssignments(call, { page: 1, limit: 100 }),
-    [call],
+    async (): Promise<OperatorAssignmentListData> => listOperatorAssignments(call, {
+      page,
+      limit,
+      status: status === "ALL" ? undefined : status,
+      search: search || undefined,
+      sort,
+    }),
+    [call, page, limit, status, search, sort],
   );
 
   const { state, refetch } = useCustomerResource<OperatorAssignmentListData>(
-    `operator-recycling:${session?.user?.id ?? "anonymous"}`,
+    `operator-recycling:${session?.user?.id ?? "anonymous"}:${page}:${limit}:${status}:${search}:${sort}`,
     loadAssignments,
     isOperator,
+    true,
   );
 
   const data = state.status === "success" ? state.data ?? null : null;
-  const assignments = (data?.assignments ?? []).filter(needsRecycling);
+  const allAssignments = data?.assignments ?? [];
+  const assignments = allAssignments.filter(isReadyForRecycling);
   const error = state.status === "error" ? state.error ?? "" : "";
 
   return (
     <OperatorShell
       title="Waste sorting and recycling"
-      description="Record how paid collections were processed, then mark requests completed."
+      description="Record how paid requests were processed, then mark requests completed."
       actions={
         <Link
           href="/operator/requests"
@@ -50,17 +59,50 @@ export default function OperatorRecyclingPage() {
         </Link>
       }
     >
+      <div className="eco-card mb-5 flex flex-col gap-3 p-4 sm:flex-row sm:items-end sm:justify-between">
+        <form
+          className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end"
+          onSubmit={(e) => { e.preventDefault(); setPage(1); setSearch(searchInput.trim()); }}
+        >
+          <div>
+            <label htmlFor="recycling-search" className="mb-1 block text-sm font-medium text-gray-700">Search</label>
+            <input id="recycling-search" type="search" value={searchInput} onChange={(e) => setSearchInput(e.target.value)} maxLength={100}
+              placeholder="Request number, customer, or address"
+              className="w-full rounded-lg border border-gray-300 bg-white px-4 py-2.5 text-sm text-[var(--foreground)] outline-none focus:border-[var(--primary)] focus:ring-4 focus:ring-[var(--ring)] sm:w-64" />
+          </div>
+          <div>
+            <label htmlFor="recycling-status" className="mb-1 block text-sm font-medium text-gray-700">Collection status</label>
+            <select id="recycling-status" value={status} onChange={(e) => { setStatus(e.target.value as StatusFilter); setPage(1); }}
+              className="rounded-lg border border-gray-300 bg-white px-4 py-2.5 text-sm text-[var(--foreground)] outline-none focus:border-[var(--primary)] focus:ring-4 focus:ring-[var(--ring)]">
+              <option value="ALL">All paid requests</option>
+              <option value="PAID">Paid (payment verified)</option>
+            </select>
+          </div>
+          <div>
+            <label htmlFor="recycling-sort" className="mb-1 block text-sm font-medium text-gray-700">Sort</label>
+            <select id="recycling-sort" value={sort} onChange={(e) => { setSort(e.target.value as "newest" | "oldest"); setPage(1); }}
+              className="rounded-lg border border-gray-300 bg-white px-4 py-2.5 text-sm text-[var(--foreground)] outline-none focus:border-[var(--primary)] focus:ring-4 focus:ring-[var(--ring)]">
+              <option value="newest">Newest first</option>
+              <option value="oldest">Oldest first</option>
+            </select>
+          </div>
+          <button type="submit" className="rounded-lg border border-gray-300 bg-white px-4 py-2.5 text-sm font-semibold text-gray-700 hover:bg-[var(--surface-muted)]">Search</button>
+          {(search || status !== "ALL" || sort !== "newest") && (
+            <button type="button" onClick={() => { setSearchInput(""); setSearch(""); setStatus("ALL"); setSort("newest"); setPage(1); }}
+              className="rounded-lg px-4 py-2.5 text-sm font-semibold text-[var(--muted)] hover:bg-gray-100">Reset</button>
+          )}
+        </form>
+        {data && <p className="text-sm text-[var(--muted)]">Showing ready items from page {data.pagination.page} of {data.pagination.totalPages} ({data.pagination.total} assignments match filter)</p>}
+      </div>
+
       {error ? (
         <ErrorState message={error} onRetry={() => void refetch()} />
       ) : state.status === "loading" ? (
-        <div className="space-y-4">
-          <LoadingState label="Loading recycling work..." />
-          <LoadingState label="Loading recycling work..." />
-        </div>
-      ) : assignments.length === 0 ? (
+        <CardListSkeleton count={3} variant="request" label="Loading recycling work" />
+      ) : !data || assignments.length === 0 ? (
         <EmptyState
-          title="No recycling work pending"
-          description="Paid requests with recorded weights and unprocessed categories will appear here."
+          title="No recycling work pending on this page"
+          description="Only requests with verified payment (status PAID) and unprocessed categories appear here. Try another page or filter."
           action={
             <Link
               href="/operator/requests"
@@ -81,7 +123,7 @@ export default function OperatorRecyclingPage() {
                   <div>
                     <p className="text-xs text-[var(--muted)]">Request number</p>
                     <p className="font-mono text-sm font-semibold text-gray-800">
-                      #{request.id.slice(-8).toUpperCase()}
+                      {request.requestNumber ?? `#${request.id.slice(-8).toUpperCase()}`}
                     </p>
                     <h2 className="mt-3 text-lg font-semibold text-[var(--foreground)]">
                       {request.customer?.name ?? "Customer"}
@@ -103,7 +145,7 @@ export default function OperatorRecyclingPage() {
                   </div>
                   <div>
                     <dt className="text-[var(--muted)]">Final fee</dt>
-                    <dd className="mt-1 font-medium text-gray-800">{formatAmount(request.finalAmount)}</dd>
+                    <dd className="mt-1 font-medium text-gray-800">{formatAmount(request.finalAmount ?? request.feeCalculation?.totalAmount ?? null)}</dd>
                   </div>
                   <div>
                     <dt className="text-[var(--muted)]">Payment</dt>
@@ -138,6 +180,20 @@ export default function OperatorRecyclingPage() {
               </article>
             );
           })}
+        </div>
+      )}
+
+      {data && (
+        <div className="mt-4 overflow-hidden rounded-2xl border border-[var(--border)] bg-white">
+          <PaginationBar
+            page={data.pagination.page}
+            totalPages={data.pagination.totalPages}
+            total={data.pagination.total}
+            limit={limit}
+            onPageChange={(p) => setPage(p)}
+            onLimitChange={(n) => { setLimit(n); setPage(1); }}
+            itemLabel="assignments"
+          />
         </div>
       )}
     </OperatorShell>

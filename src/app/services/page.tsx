@@ -1,13 +1,17 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Icons } from "@/components/ui/icons";
+import { PickupButton } from "@/components/pickup-cta";
+import { CollectionServices } from "./collection-services";
 
 export const metadata: Metadata = {
   title: "Services | EcoCycle",
   description: "Explore EcoCycle services for waste pickup requests, tracking, operator collection, and responsible recycling processing.",
 };
 
-const services = [
+// These are platform capabilities, not collection services. Customer-facing
+// collection services are derived from ACTIVE WasteCategory records below.
+const capabilities = [
   {
     icon: <Icons.file size={24} />,
     title: "Waste pickup requests",
@@ -61,13 +65,22 @@ export default function ServicesPage() {
         </div>
       </section>
 
+      <CollectionServices />
+
       <section className="py-16 sm:py-20">
         <div className="eco-container">
-          <div className="grid gap-6 md:grid-cols-2 xl:grid-cols-3">
-            {services.map((s) => (
+          <div className="max-w-2xl">
+            <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[var(--primary)]">Platform capabilities</p>
+            <h2 className="mt-3 text-3xl font-bold tracking-tight text-[var(--foreground)] sm:text-4xl">How EcoCycle supports every pickup</h2>
+            <p className="mt-3 text-base leading-7 text-[var(--muted)]">
+              These capabilities power every collection service, from request submission through transparent payment and recycling results.
+            </p>
+          </div>
+          <div className="mt-10 grid gap-6 md:grid-cols-2 xl:grid-cols-3">
+            {capabilities.map((s) => (
               <article key={s.title} className="eco-card flex flex-col p-6">
                 <span className="inline-flex h-12 w-12 items-center justify-center rounded-xl bg-[var(--primary-soft)] text-[var(--primary)]">{s.icon}</span>
-                <h2 className="mt-5 text-xl font-semibold text-[var(--foreground)]">{s.title}</h2>
+                <h3 className="mt-5 text-xl font-semibold text-[var(--foreground)]">{s.title}</h3>
                 <p className="mt-2 text-sm leading-6 text-[var(--muted)]">{s.text}</p>
                 <ul className="mt-5 space-y-2.5">
                   {s.points.map((p) => (
@@ -120,7 +133,7 @@ export default function ServicesPage() {
                 <p className="mt-3 max-w-2xl text-sm leading-7 text-emerald-50/80">Create an account, choose your waste categories, and schedule a collection in minutes.</p>
               </div>
               <div className="flex flex-wrap gap-3">
-                <Link href="/dashboard/requests/new" className="inline-flex items-center justify-center rounded-xl bg-white px-6 py-3.5 text-sm font-semibold text-[#123c2d] hover:bg-emerald-50">Request pickup</Link>
+                <PickupButton className="inline-flex items-center justify-center rounded-xl bg-white px-6 py-3.5 text-sm font-semibold text-[#123c2d] hover:bg-emerald-50 disabled:cursor-wait disabled:opacity-80">Request Waste Pickup</PickupButton>
                 <Link href="/waste-categories" className="inline-flex items-center justify-center rounded-xl border border-white/25 bg-white/5 px-6 py-3.5 text-sm font-semibold text-white hover:bg-white/10">View categories</Link>
               </div>
             </div>

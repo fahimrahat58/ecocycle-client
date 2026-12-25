@@ -76,4 +76,43 @@ export const UPLOAD_ACCEPTED_TYPES = [
   "application/pdf",
 ] as const;
 
+export const IMAGE_ACCEPTED_TYPES = [
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+] as const;
+
 export const UPLOAD_MAX_BYTES = 5 * 1024 * 1024;
+
+/**
+ * Validates an image selected for upload before any network request is made.
+ * Returns an error message when invalid, or null when the file is acceptable.
+ */
+export const validateImageFile = (file: File): string | null => {
+  if (!(IMAGE_ACCEPTED_TYPES as readonly string[]).includes(file.type)) {
+    return "Image must be a JPG, PNG, or WebP file.";
+  }
+  if (file.size <= 0) {
+    return "Image file is empty.";
+  }
+  if (file.size > UPLOAD_MAX_BYTES) {
+    return "Image must be 5 MiB or smaller.";
+  }
+  return null;
+};
+
+export const fileToBase64 = (file: File): Promise<string> =>
+  new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const result = reader.result;
+      if (typeof result !== "string") {
+        reject(new Error("Could not read this file."));
+        return;
+      }
+      const commaIndex = result.indexOf(",");
+      resolve(commaIndex >= 0 ? result.slice(commaIndex + 1) : result);
+    };
+    reader.onerror = () => reject(new Error("Could not read this file."));
+    reader.readAsDataURL(file);
+  });

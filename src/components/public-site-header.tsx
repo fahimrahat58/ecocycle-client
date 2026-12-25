@@ -4,15 +4,21 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { authClient } from "@/lib/auth-client";
+import { clearAuthTokenCache } from "@/lib/auth-runtime";
+import { clearProfileUpdate, useEffectiveProfile } from "@/lib/profile-sync";
+import { useAuthSession } from "@/hooks/use-auth-session";
+import { getAuthErrorMessage } from "@/lib/auth-messages";
 import { Icons } from "@/components/ui/icons";
+import { UserAvatar } from "@/components/ui/user-avatar";
+import { useToast } from "@/components/ui/toast";
 
 const HIDDEN_PREFIXES = ["/dashboard", "/admin", "/operator", "/payment"] as const;
 
 const NAV_ITEMS = [
-  { href: "/", label: "Home" },
-  { href: "/about", label: "About Us" },
-  { href: "/services", label: "Services" },
-  { href: "/waste-categories", label: "Categories" },
+  { href: "/", label: "Home", match: ["/"] },
+  { href: "/about", label: "About Us", match: ["/about"] },
+  { href: "/services", label: "Services", match: ["/services"] },
+  { href: "/waste-categories", label: "Categories", match: ["/waste-categories", "/categories"] },
 ] as const;
 
 function dashboardHref(role?: string | null) {
@@ -21,13 +27,24 @@ function dashboardHref(role?: string | null) {
   return "/dashboard";
 }
 
+function profileHref(role?: string | null) {
+  if (role === "ADMIN") return "/admin/dashboard/profile";
+  if (role === "OPERATOR") return "/operator/dashboard/profile";
+  return "/dashboard/profile";
+}
+
 export function PublicSiteHeader() {
   const pathname = usePathname();
   const router = useRouter();
-  const { data: session, isPending } = authClient.useSession();
+  const toast = useToast();
+  const auth = useAuthSession();
+  const session = auth.session;
+  const isPending = auth.status === "loading";
   const [mobileOpen, setMobileOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
+  const profile = useEffectiveProfile(session?.user);
 
   const hide = HIDDEN_PREFIXES.some((p) => pathname.startsWith(p));
 
@@ -48,14 +65,28 @@ export function PublicSiteHeader() {
   const role = (session?.user as { role?: string } | undefined)?.role;
   const loggedIn = !!session?.user;
   const dash = dashboardHref(role);
-  const isActive = (href: string) => (href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(`${href}/`));
-  const initials = (session?.user?.name || session?.user?.email || "U").trim().slice(0, 1).toUpperCase();
+  const profileLink = profileHref(role);
+  const isActive = (item: (typeof NAV_ITEMS)[number]) =>
+    item.match.some((match) => (match === "/" ? pathname === "/" : pathname === match || pathname.startsWith(`${match}/`)));
 
   async function handleLogout() {
-    await authClient.signOut();
-    setProfileOpen(false);
-    router.push("/");
-    router.refresh();
+    if (signingOut) return;
+    setSigningOut(true);
+    try {
+      const { error } = await authClient.signOut();
+      if (error) throw error;
+      clearAuthTokenCache();
+      clearProfileUpdate();
+      setProfileOpen(false);
+      setMobileOpen(false);
+      toast.success("Signed out successfully", "You have been signed out securely.");
+      router.push("/");
+      router.refresh();
+    } catch (caught) {
+      toast.error("Sign out failed", getAuthErrorMessage(caught, "signout"));
+    } finally {
+      setSigningOut(false);
+    }
   }
 
   return (
@@ -71,8 +102,8 @@ export function PublicSiteHeader() {
 
           <nav aria-label="Primary" className="hidden items-center gap-1 lg:flex">
             {NAV_ITEMS.map((item) => (
-              <Link key={item.href} href={item.href} aria-current={isActive(item.href) ? "page" : undefined}
-                className={`rounded-lg px-3.5 py-2 text-sm font-medium ${isActive(item.href) ? "bg-[var(--primary-soft)] text-[var(--primary)]" : "text-[var(--muted)] hover:bg-[var(--surface-muted)] hover:text-[var(--foreground)]"}`}>
+              <Link key={item.href} href={item.href} aria-current={isActive(item) ? "page" : undefined}
+                className={`rounded-lg px-3.5 py-2 text-sm font-medium ${isActive(item) ? "bg-[var(--primary-soft)] text-[var(--primary)]" : "text-[var(--muted)] hover:bg-[var(--surface-muted)] hover:text-[var(--foreground)]"}`}>
                 {item.label}
               </Link>
             ))}
@@ -85,18 +116,18 @@ export function PublicSiteHeader() {
                 <div className="relative" ref={menuRef}>
                   <button type="button" onClick={() => setProfileOpen((v) => !v)} aria-haspopup="menu" aria-expanded={profileOpen}
                     className="flex items-center gap-2 rounded-lg border border-[var(--border)] bg-white py-1.5 pl-1.5 pr-3 text-sm font-medium text-[var(--foreground)] hover:bg-[var(--surface-muted)]">
-                    <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[var(--primary-soft)] text-xs font-bold text-[var(--primary)]">{initials}</span>
-                    <span className="max-w-[140px] truncate">{session.user.name || "Account"}</span>
+                    <UserAvatar name={profile.name} image={profile.image} size="sm" />
+                    <span className="max-w-[140px] truncate">{profile.name || "Account"}</span>
                   </button>
                   {profileOpen && (
                     <div role="menu" className="absolute right-0 mt-2 w-56 rounded-xl border border-[var(--border)] bg-white p-1.5 shadow-lg">
                       <div className="border-b border-[var(--border)] px-3 py-2.5 mb-1">
-                        <p className="truncate text-sm font-semibold text-[var(--foreground)]">{session.user.name || "User"}</p>
+                        <p className="truncate text-sm font-semibold text-[var(--foreground)]">{profile.name || "User"}</p>
                         <p className="truncate text-xs text-[var(--muted)]">{session.user.email}</p>
                       </div>
                       <Link role="menuitem" href={dash} className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm text-gray-700 hover:bg-[var(--surface-muted)]"><Icons.grid size={16} />Dashboard</Link>
-                      {role === "CUSTOMER" && <Link role="menuitem" href="/dashboard/profile" className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm text-gray-700 hover:bg-[var(--surface-muted)]"><Icons.user size={16} />Profile</Link>}
-                      <button type="button" role="menuitem" onClick={handleLogout} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm text-red-700 hover:bg-red-50"><Icons.logout size={16} />Logout</button>
+                      <Link role="menuitem" href={profileLink} className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm text-gray-700 hover:bg-[var(--surface-muted)]"><Icons.user size={16} />Profile</Link>
+                      <button type="button" role="menuitem" onClick={handleLogout} disabled={signingOut} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm text-red-700 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-60"><Icons.logout size={16} />{signingOut ? "Signing out..." : "Logout"}</button>
                     </div>
                   )}
                 </div>
@@ -119,8 +150,8 @@ export function PublicSiteHeader() {
           <div className="border-t border-[var(--border)] py-4 lg:hidden">
             <nav aria-label="Mobile" className="flex flex-col gap-1">
               {NAV_ITEMS.map((item) => (
-                <Link key={item.href} href={item.href} aria-current={isActive(item.href) ? "page" : undefined}
-                  className={`rounded-lg px-3 py-2.5 text-sm font-medium ${isActive(item.href) ? "bg-[var(--primary-soft)] text-[var(--primary)]" : "text-gray-700 hover:bg-[var(--surface-muted)]"}`}>
+                <Link key={item.href} href={item.href} aria-current={isActive(item) ? "page" : undefined}
+                  className={`rounded-lg px-3 py-2.5 text-sm font-medium ${isActive(item) ? "bg-[var(--primary-soft)] text-[var(--primary)]" : "text-gray-700 hover:bg-[var(--surface-muted)]"}`}>
                   {item.label}
                 </Link>
               ))}
@@ -129,8 +160,8 @@ export function PublicSiteHeader() {
               {!isPending && loggedIn ? (
                 <>
                   <Link href={dash} className="rounded-lg bg-[var(--primary)] px-4 py-2.5 text-center text-sm font-semibold text-white hover:bg-[var(--primary-hover)]">Go to dashboard</Link>
-                  {role === "CUSTOMER" && <Link href="/dashboard/profile" className="rounded-lg border border-[var(--border)] px-4 py-2.5 text-center text-sm font-semibold text-gray-700 hover:bg-[var(--surface-muted)]">Profile</Link>}
-                  <button type="button" onClick={handleLogout} className="rounded-lg border border-red-200 bg-red-50 px-4 py-2.5 text-sm font-semibold text-red-700 hover:bg-red-100">Logout</button>
+                  <Link href={profileLink} className="rounded-lg border border-[var(--border)] px-4 py-2.5 text-center text-sm font-semibold text-gray-700 hover:bg-[var(--surface-muted)]">Profile</Link>
+                  <button type="button" onClick={handleLogout} disabled={signingOut} className="rounded-lg border border-red-200 bg-red-50 px-4 py-2.5 text-sm font-semibold text-red-700 hover:bg-red-100 disabled:cursor-not-allowed disabled:opacity-60">{signingOut ? "Signing out..." : "Logout"}</button>
                 </>
               ) : (
                 <>

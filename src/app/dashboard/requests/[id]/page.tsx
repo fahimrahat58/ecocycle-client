@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import RequestDetails from "./request-details";
+import { RequestDetailSkeleton } from "@/components/ui/skeletons";
 
 export default function CollectionRequestDetailsPage({
   params,
@@ -9,10 +10,10 @@ export default function CollectionRequestDetailsPage({
   return (
     <Suspense
       fallback={
-        <div className="flex min-h-screen items-center justify-center bg-gray-50">
-          <p className="text-gray-600" role="status">
-            Loading request...
-          </p>
+        <div className="min-h-screen bg-[var(--background)]">
+          <div className="eco-container py-10">
+            <RequestDetailSkeleton label="Loading request" />
+          </div>
         </div>
       }
     >

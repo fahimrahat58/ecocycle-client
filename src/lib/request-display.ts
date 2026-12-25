@@ -62,24 +62,93 @@ export const formatAmount = (amount: number | null | undefined): string => {
   return new Intl.NumberFormat("en-US", { minimumFractionDigits: 0, maximumFractionDigits: 2 }).format(amount);
 };
 
+// Short public request number, matching the server's formatRequestNumber().
+export const formatRequestNumber = (id: string): string => `#${id.slice(-8).toUpperCase()}`;
+
+export const formatWeight = (value: number | null | undefined): string => {
+  if (typeof value !== "number" || !Number.isFinite(value)) return "-";
+  return `${value.toLocaleString(undefined, { maximumFractionDigits: 2 })} kg`;
+};
+
+// Formats a quantity together with its unit (kg, lb, tons, liters, pieces).
+export const formatQuantityWithUnit = (value: number | null | undefined, unit: string): string => {
+  if (typeof value !== "number" || !Number.isFinite(value)) return "-";
+  const formatted = value.toLocaleString(undefined, { maximumFractionDigits: 3 });
+  return `${formatted} ${unit}`;
+};
+
 // Client-side visibility only. The backend always re-checks these rules.
-// Pre-collection statuses match the assignment (REQUESTED/APPROVED/SCHEDULED)
-// plus this codebase's PENDING/ASSIGNED aliases.
+// Strict workflow: REQUESTED -> CANCELLED and APPROVED -> CANCELLED only.
+// PENDING is kept as the legacy alias of REQUESTED for old records.
 const CANCELLABLE_STATUSES = new Set<CollectionStatus>([
   "PENDING",
   "REQUESTED",
   "APPROVED",
-  "ASSIGNED",
-  "SCHEDULED",
 ]);
 
 export const canCancelRequest = (request: CollectionRequest): boolean =>
-  CANCELLABLE_STATUSES.has(request.collectionStatus);
+  CANCELLABLE_STATUSES.has(request.collectionStatus) && request.paymentStatus === "UNPAID";
 
+// Step 6: payment can only start when the backend has moved the request to
+// AWAITING_PAYMENT after collection and final-fee calculation.
 export const canPayRequest = (request: CollectionRequest): boolean =>
-  (request.collectionStatus === "COLLECTED" || request.collectionStatus === "AWAITING_PAYMENT") &&
+  request.collectionStatus === "AWAITING_PAYMENT" &&
   typeof request.finalAmount === "number" && Number.isFinite(request.finalAmount) && request.finalAmount > 0 &&
   request.paymentStatus !== "PAID" && request.paymentStatus !== "PENDING";
+
+// Human-readable description of the next required workflow step for a status.
+export const nextRequiredStep = (status: CollectionStatus): string => {
+  switch (status) {
+    case "PENDING":
+    case "REQUESTED":
+      return "Waiting for an admin to review the request and assign an operator.";
+    case "APPROVED":
+      return "Waiting for the assigned operator to confirm the pickup schedule.";
+    case "SCHEDULED":
+      return "Waiting for the assigned operator to collect the waste at the scheduled time.";
+    case "COLLECTED":
+      return "Waiting for the backend to calculate the final fee.";
+    case "AWAITING_PAYMENT":
+      return "Waiting for the customer to complete payment through Stripe.";
+    case "PAID":
+      return "Waiting for the assigned operator to record recycling for every category and complete the request.";
+    case "COMPLETED":
+      return "This request is completed.";
+    case "REJECTED":
+      return "This request was rejected.";
+    case "CANCELLED":
+      return "This request was cancelled.";
+    default:
+      return "";
+  }
+};
+
+// Whether the operator can record recycling for the request right now.
+export const canRecordRecycling = (request: CollectionRequest): boolean =>
+  request.collectionStatus === "PAID" &&
+  request.paymentStatus === "PAID" &&
+  (request.items ?? []).some((item) => item.processingStatus !== "PROCESSED");
+
+// Whether every category has a valid completed recycling record.
+export const isRecyclingComplete = (request: CollectionRequest): boolean => {
+  const items = request.items ?? [];
+  if (items.length === 0) return false;
+  return items.every((item) => {
+    if (item.processingStatus !== "PROCESSED") return false;
+    const actual = item.actualCollectedWeight;
+    const recyclable = item.recyclableQuantity;
+    const nonRecyclable = item.nonRecyclableQuantity;
+    return (
+      typeof actual === "number" &&
+      typeof recyclable === "number" &&
+      typeof nonRecyclable === "number" &&
+      actual >= 0 &&
+      recyclable >= 0 &&
+      nonRecyclable >= 0 &&
+      Math.abs(recyclable + nonRecyclable - actual) <= 0.0001
+    );
+  });
+};
 
 export const isPaymentSuccessful = (request: CollectionRequest): boolean => request.paymentStatus === "PAID";
 

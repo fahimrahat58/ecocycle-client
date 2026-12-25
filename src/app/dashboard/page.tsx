@@ -3,11 +3,12 @@
 import { useCallback, useMemo } from "react";
 import Link from "next/link";
 import DashboardShell from "@/components/customer/dashboard-shell";
-import { StatusBadge, LoadingState, ErrorState } from "@/components/customer/feedback";
+import { StatusBadge, ErrorState } from "@/components/customer/feedback";
+import { ChartCardSkeleton, StatGridSkeleton, TableSkeleton } from "@/components/ui/skeletons";
 import { useCustomerApi } from "@/hooks/use-customer-api";
 import { useCustomerResource } from "@/hooks/use-customer-resource";
 import { getCustomerAnalytics, listCustomerRequests, type CollectionRequest } from "@/lib/customer-api";
-import { collectionStatusTone, formatAmount, formatCollectionStatus, formatDate, formatPaymentStatus, paymentStatusTone } from "@/lib/request-display";
+import { collectionStatusTone, formatAmount, formatCollectionStatus, formatDate, formatPaymentStatus, formatRequestNumber, formatWeight, paymentStatusTone } from "@/lib/request-display";
 import { StatCard, SectionCard, MiniEmpty, TableWrap, Th, Td, PrimaryLink } from "@/components/ui/primitives";
 import { Icons } from "@/components/ui/icons";
 import { SimpleDonutChart, ChartLegend, CHART_COLORS, SimpleBarChart } from "@/components/charts/simple-charts";
@@ -34,6 +35,29 @@ export default function CustomerDashboardPage() {
     const monthly = analytics.state.status === "success" ? (analytics.state.data?.monthlyRequests ?? []) : [];
     return monthly.map((m) => ({ month: m.month, requests: m.count }));
   }, [analytics.state]);
+  const recyclingChartData = useMemo(() => {
+    const summary = analytics.state.status === "success" ? analytics.state.data?.summary : null;
+    if (!summary) return [];
+    return [
+      { name: "Recycled", value: summary.totalRecycled },
+      { name: "Non-recyclable", value: summary.totalNonRecyclable },
+    ].filter((item) => item.value > 0);
+  }, [analytics.state]);
+  const monthlyWasteChartData = useMemo(() => {
+    const monthly = analytics.state.status === "success" ? (analytics.state.data?.monthlyWasteCollected ?? []) : [];
+    return monthly.map((m) => ({ month: m.month, collected: m.amount }));
+  }, [analytics.state]);
+  const monthlySpendChartData = useMemo(() => {
+    const monthly = analytics.state.status === "success" ? (analytics.state.data?.monthlyRevenue ?? []) : [];
+    return monthly.map((m) => ({ month: m.month, spent: m.amount }));
+  }, [analytics.state]);
+  const areaRows = useMemo(
+    () => (analytics.state.status === "success" ? (analytics.state.data?.areaBreakdown ?? []) : []),
+    [analytics.state],
+  );
+  const areaChartData = useMemo(() => areaRows.slice(0, 6).map((a) => ({ name: a.areaName, collected: a.collectedWeight })), [areaRows]);
+  const centerRows = analytics.state.status === "success" ? (analytics.state.data?.recyclingCenterPerformance ?? []) : [];
+
   const firstName = session?.user?.name?.trim().split(/\s+/)[0] || "there";
 
   return (
@@ -42,20 +66,31 @@ export default function CustomerDashboardPage() {
       description="Track your pickup requests, payments, and recycling impact from one place."
       actions={<PrimaryLink href="/dashboard/requests/new">Request pickup</PrimaryLink>}
     >
-      {analytics.state.status === "loading" && <div className="mb-6"><LoadingState label="Loading your dashboard..." /></div>}
+      {analytics.state.status === "loading" ? (
+        <div className="space-y-6">
+          <StatGridSkeleton count={6} columns="sm:grid-cols-2 lg:grid-cols-3" label="Loading your dashboard" />
+          <div className="grid gap-6 xl:grid-cols-2">
+            <ChartCardSkeleton label="Loading request status chart" />
+            <ChartCardSkeleton label="Loading monthly requests chart" />
+          </div>
+        </div>
+      ) : (
+        <>
       {analytics.state.status === "error" && <div className="mb-6"><ErrorState message={analytics.state.error ?? "Unable to load analytics."} onRetry={() => void analytics.refetch()} /></div>}
 
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard label="Total requests" value={summary?.totalRequests ?? "â€”"} icon={<Icons.list size={20} />} tone="green" />
-        <StatCard label="Pending" value={summary?.pendingRequests ?? "â€”"} icon={<Icons.clock size={20} />} tone="amber" />
-        <StatCard label="Completed" value={summary?.completedRequests ?? "â€”"} icon={<Icons.checkCircle size={20} />} tone="blue" />
-        <StatCard label="Total paid" value={summary ? formatAmount(summary.totalPaid) : "â€”"} icon={<Icons.wallet size={20} />} tone="slate" detail={summary ? `${formatAmount(summary.totalRecycled)} recycled` : undefined} />
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <StatCard label="Total requests" value={summary?.totalRequests ?? "—"} icon={<Icons.list size={20} />} tone="green" />
+        <StatCard label="Pending requests" value={summary?.pendingRequests ?? "—"} icon={<Icons.clock size={20} />} tone="amber" detail="Awaiting review or approval" />
+        <StatCard label="Scheduled pickups" value={summary?.scheduledRequests ?? "—"} icon={<Icons.calendar size={20} />} tone="green" />
+        <StatCard label="Completed collections" value={summary?.completedRequests ?? "—"} icon={<Icons.checkCircle size={20} />} tone="blue" />
+        <StatCard label="Total waste collected" value={summary ? formatWeight(summary.totalWasteCollected) : "—"} icon={<Icons.recycle size={20} />} tone="slate" detail={summary ? `${formatWeight(summary.totalRecycled)} recycled` : undefined} />
+        <StatCard label="Total amount paid" value={summary ? formatAmount(summary.totalPaid) : "—"} icon={<Icons.wallet size={20} />} tone="slate" />
       </div>
 
       <div className="mt-6 grid gap-6 xl:grid-cols-2">
         <SectionCard title="Request status overview" description="A snapshot of where your requests stand.">
           {statusChartData.length > 0 ? (
-            <div className="grid gap-4 md:grid-cols-[1fr_auto] md:items-center">
+            <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_auto] md:items-center">
               <SimpleDonutChart data={statusChartData} nameKey="name" valueKey="value" />
               <ChartLegend items={statusChartData.map((d, i) => ({ label: `${d.name} (${d.value})`, color: CHART_COLORS[i % CHART_COLORS.length] }))} />
             </div>
@@ -65,7 +100,7 @@ export default function CustomerDashboardPage() {
         </SectionCard>
 
         <SectionCard title="Monthly requests" description="How many requests you created over recent months.">
-          {monthlyChartData.length > 0 ? (
+          {monthlyChartData.some((d) => d.requests > 0) ? (
             <SimpleBarChart data={monthlyChartData} xKey="month" yKey="requests" />
           ) : (
             <MiniEmpty title="No monthly data yet" description="Your request activity will appear here over time." />
@@ -73,9 +108,58 @@ export default function CustomerDashboardPage() {
         </SectionCard>
       </div>
 
+      <div className="mt-6 grid gap-6 xl:grid-cols-2">
+        <SectionCard title="Waste collection & recycling" description="Total waste collected and how it was processed.">
+          {recyclingChartData.length > 0 ? (
+            <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_auto] md:items-center">
+              <SimpleDonutChart data={recyclingChartData} nameKey="name" valueKey="value" />
+              <ChartLegend items={recyclingChartData.map((d, i) => ({ label: `${d.name} (${formatWeight(d.value)})`, color: CHART_COLORS[i % CHART_COLORS.length] }))} />
+            </div>
+          ) : (
+            <MiniEmpty title="No recycling data yet" description="Once collections are processed, your recycling breakdown will appear here." />
+          )}
+        </SectionCard>
+      </div>
+
+      <div className="mt-6 grid gap-6 xl:grid-cols-3">
+        <SectionCard title="Monthly waste collected" description="Actual collected weight by collection date.">
+          {monthlyWasteChartData.some((d) => d.collected > 0) ? <SimpleBarChart data={monthlyWasteChartData} xKey="month" yKey="collected" color="#5aa98a" /> : <MiniEmpty title="No monthly waste data yet" description="Monthly totals appear after your collected weights are recorded." />}
+        </SectionCard>
+        <SectionCard title="Monthly payments" description="Your verified successful payments by month.">
+          {monthlySpendChartData.some((d) => d.spent > 0) ? <SimpleBarChart data={monthlySpendChartData} xKey="month" yKey="spent" color="#d7a84a" /> : <MiniEmpty title="No payment data yet" description="Monthly payment totals appear after successful payments." />}
+        </SectionCard>
+        <SectionCard title="Area-wise collection statistics" description="Collected weight per service area.">
+          {areaChartData.length > 0 ? <SimpleBarChart data={areaChartData} xKey="name" yKey="collected" color="#2f6f95" longLabels /> : <MiniEmpty title="No area data yet" description="Area-wise statistics appear once your requests include service areas." />}
+        </SectionCard>
+      </div>
+
+      {centerRows.length > 0 && (
+        <div className="mt-6">
+          <SectionCard title="Recycling center performance" description="How your processed waste was handled per recycling center.">
+            <TableWrap>
+              <table className="min-w-full divide-y divide-[var(--border)]">
+                <thead className="bg-[var(--surface-muted)]"><tr><Th>Recycling center</Th><Th>Items</Th><Th>Recycled</Th><Th>Non-recyclable</Th></tr></thead>
+                <tbody className="divide-y divide-[var(--border)] bg-white">
+                  {centerRows.slice(0, 8).map((center) => (
+                    <tr key={center.centerName}>
+                      <Td className="font-medium text-[var(--foreground)]">{center.centerName}</Td>
+                      <Td>{center.processedItems}</Td>
+                      <Td>{formatWeight(center.recycledQuantity)}</Td>
+                      <Td>{formatWeight(center.nonRecyclableQuantity)}</Td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </TableWrap>
+          </SectionCard>
+        </div>
+      )}
+        </>
+      )}
+
       <div className="mt-6 grid gap-6 xl:grid-cols-[1.1fr_0.9fr]">
         <SectionCard title="Recent requests" description="Your latest pickup requests and their current status." action={<Link href="/dashboard/requests" className="text-sm font-semibold text-[var(--primary)] hover:underline">View all</Link>}>
-          {recent.state.status === "loading" && <LoadingState label="Loading recent requests..." />}
+          {recent.state.status === "loading" && <TableSkeleton rows={5} columns={6} label="Loading recent requests" />}
           {recent.state.status === "error" && <ErrorState message={recent.state.error ?? "Unable to load requests."} onRetry={() => void recent.refetch()} />}
           {recent.state.status === "success" && requests.length === 0 && (
             <MiniEmpty title="No requests yet" description="When you request a pickup, it will show up here." />
@@ -89,8 +173,8 @@ export default function CustomerDashboardPage() {
                 <tbody className="divide-y divide-[var(--border)] bg-white">
                   {requests.map((r: CollectionRequest) => (
                     <tr key={r.id} className="hover:bg-[#fafdfb]">
-                      <Td><p className="font-medium text-[var(--foreground)]">{r.wasteCategory?.name ?? (r.items?.[0]?.wasteCategory?.name ? `${r.items[0].wasteCategory.name}${(r.items?.length ?? 0) > 1 ? ` +${(r.items?.length ?? 1) - 1}` : ""}` : "Collection request")}</p><p className="mt-0.5 text-xs text-[var(--muted)]">{r.id.slice(-8).toUpperCase()}</p></Td>
-                      <Td>{r.serviceArea?.name ?? "â€”"}</Td>
+                      <Td><p className="font-medium text-[var(--foreground)]">{r.wasteCategory?.name ?? (r.items?.[0]?.wasteCategory?.name ? `${r.items[0].wasteCategory.name}${(r.items?.length ?? 0) > 1 ? ` +${(r.items?.length ?? 1) - 1}` : ""}` : "Collection request")}</p><p className="mt-0.5 text-xs text-[var(--muted)]">{r.requestNumber ?? formatRequestNumber(r.id)}</p></Td>
+                      <Td>{r.serviceArea?.name ?? "—"}</Td>
                       <Td><StatusBadge label={formatCollectionStatus(r.collectionStatus)} tone={collectionStatusTone(r.collectionStatus)} /></Td>
                       <Td><StatusBadge label={formatPaymentStatus(r.paymentStatus)} tone={paymentStatusTone(r.paymentStatus)} /></Td>
                       <Td className="whitespace-nowrap">{formatDate(r.createdAt)}</Td>
