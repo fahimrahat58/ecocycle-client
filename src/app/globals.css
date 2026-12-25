@@ -278,6 +278,7 @@ a, button, input, select, textarea {
 .dark .bg-\[\#f6fbf8\],
 .dark .bg-\[\#f2f9f5\],
 .dark .bg-\[\#f6faf7\],
+.dark .bg-\[\#f3f9f6\],
 .dark .hover\:bg-\[\#fafdfb\]:hover {
   background-color: #12211a;
 }
