@@ -25,6 +25,16 @@ function resolveApiConnectOrigin(): string {
 const API_CONNECT_ORIGIN = resolveApiConnectOrigin();
 
 /**
+ * React's development build relies on `eval()` for debugging features
+ * (component stacks, hook names, fast refresh). Without `'unsafe-eval'` in
+ * `script-src` the browser blocks those calls and logs "eval() is not
+ * supported in this environment". The relaxation applies to `next dev` only;
+ * `next build` inlines `NODE_ENV === "production"`, so the emitted production
+ * policy never contains `'unsafe-eval'`.
+ */
+const IS_DEVELOPMENT = process.env.NODE_ENV !== "production";
+
+/**
  * Content-Security-Policy for the app.
  *
  * Next.js inlines its hydration/RSC payload data in <script> tags, so
@@ -39,7 +49,7 @@ const API_CONNECT_ORIGIN = resolveApiConnectOrigin();
  */
 const CONTENT_SECURITY_POLICY = [
   "default-src 'self'",
-  "script-src 'self' 'unsafe-inline'",
+  `script-src 'self' 'unsafe-inline'${IS_DEVELOPMENT ? " 'unsafe-eval'" : ""}`,
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob: https://images.unsplash.com https://res.cloudinary.com",
   "font-src 'self' data:",
