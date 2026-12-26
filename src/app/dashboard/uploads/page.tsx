@@ -2,11 +2,14 @@
 
 import { useCallback, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import DashboardShell from "@/components/customer/dashboard-shell";
-import { EmptyState, ErrorState } from "@/components/customer/feedback";
+import { EmptyState, ErrorState, FieldError } from "@/components/customer/feedback";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 import { CardListSkeleton, Skeleton, SkeletonStatus } from "@/components/ui/skeletons";
+import { useToast } from "@/components/ui/toast";
 import { useCustomerApi } from "@/hooks/use-customer-api";
 import { useCustomerResource } from "@/hooks/use-customer-resource";
 import { getApiMessage } from "@/lib/api";
+import { syncAfterCustomerRequestMutation } from "@/lib/resource-sync";
 import {
   listCustomerRequests,
   type CollectionRequestListData,
@@ -46,6 +49,8 @@ const formatBytes = (bytes: number): string => {
 
 export default function CustomerUploadsPage() {
   const { call, session, isCustomer } = useCustomerApi();
+  const toast = useToast();
+  const confirm = useConfirm();
   const userId = session?.user?.id ?? "anonymous";
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -54,6 +59,7 @@ export default function CustomerUploadsPage() {
   const [page, setPage] = useState(1);
   const [busy, setBusy] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [fileError, setFileError] = useState("");
   const [formError, setFormError] = useState("");
   const [formSuccess, setFormSuccess] = useState("");
 
@@ -80,62 +86,86 @@ export default function CustomerUploadsPage() {
   const handleFileChange = (event: ChangeEvent<HTMLInputElement>) => {
     const selected = event.target.files?.[0] ?? null;
     setFile(selected);
+    setFileError("");
     setFormError("");
     setFormSuccess("");
   };
 
   const handleUpload = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (busy) return;
+    setFileError("");
     setFormError("");
     setFormSuccess("");
 
+    let validationError = "";
     if (!file) {
-      setFormError("Choose a file to upload.");
-      return;
+      validationError = "Choose a file to upload.";
+    } else if (!UPLOAD_ACCEPTED_TYPES.includes(file.type as (typeof UPLOAD_ACCEPTED_TYPES)[number])) {
+      validationError = "Only JPEG, PNG, WebP, and PDF files are accepted.";
+    } else if (file.size <= 0) {
+      validationError = "This file is empty. Choose a non-empty file.";
+    } else if (file.size > UPLOAD_MAX_BYTES) {
+      validationError = "Files must be 5 MiB or smaller.";
     }
 
-    if (!UPLOAD_ACCEPTED_TYPES.includes(file.type as (typeof UPLOAD_ACCEPTED_TYPES)[number])) {
-      setFormError("Only JPEG, PNG, WebP, and PDF files are accepted.");
-      return;
-    }
-
-    if (file.size > UPLOAD_MAX_BYTES) {
-      setFormError("Files must be 5 MiB or smaller.");
+    if (validationError) {
+      setFileError(validationError);
+      setFormError(validationError);
+      toast.error("Upload failed", validationError);
       return;
     }
 
     setBusy(true);
     try {
-      const contentBase64 = await readFileAsBase64(file);
+      const contentBase64 = await readFileAsBase64(file as File);
       await uploadFile(call, {
-        fileName: file.name,
-        mimeType: file.type,
+        fileName: (file as File).name,
+        mimeType: (file as File).type,
         contentBase64,
         ...(relatedRequestId ? { relatedRequestId } : {}),
       });
       setFormSuccess("File uploaded successfully.");
+      toast.success("File uploaded successfully.");
       setFile(null);
       setRelatedRequestId("");
+      setFileError("");
       if (fileInputRef.current) fileInputRef.current.value = "";
       setPage(1);
+      syncAfterCustomerRequestMutation();
       await uploads.refetch();
     } catch (uploadError) {
-      setFormError(getApiMessage(uploadError, "Upload failed. Please try again."));
+      const message = getApiMessage(uploadError, "Upload failed. Please try again.");
+      setFormError(message);
+      toast.error("Upload failed", message);
     } finally {
       setBusy(false);
     }
   };
 
-  const handleDelete = async (id: string) => {
+  const handleDelete = async (id: string, name: string) => {
+    if (deletingId) return;
+    const ok = await confirm({
+      title: "Delete document?",
+      description: `Delete "${name}"? This removes the file from your documents and cannot be undone.`,
+      confirmLabel: "Delete",
+      cancelLabel: "Cancel",
+      tone: "danger",
+    });
+    if (!ok) return;
     setDeletingId(id);
     setFormError("");
     setFormSuccess("");
     try {
       await deleteUpload(call, id);
       setFormSuccess("Document deleted.");
+      toast.success("Document deleted.");
+      syncAfterCustomerRequestMutation();
       await uploads.refetch();
     } catch (deleteError) {
-      setFormError(getApiMessage(deleteError, "Could not delete this document."));
+      const message = getApiMessage(deleteError, "Could not delete this document.");
+      setFormError(message);
+      toast.error("Document delete failed", message);
     } finally {
       setDeletingId(null);
     }
@@ -146,7 +176,14 @@ export default function CustomerUploadsPage() {
       title="Documents"
       description="Upload supporting files and link them to one of your collection requests."
     >
-      {formError && <ErrorState message={formError} />}
+      {formError && (
+        <div
+          role="alert"
+          className="mb-6 rounded-2xl border border-red-200 bg-red-50 p-4 text-sm font-medium text-red-700"
+        >
+          {formError}
+        </div>
+      )}
       {formSuccess && (
         <div
           role="status"
@@ -163,7 +200,7 @@ export default function CustomerUploadsPage() {
             Accepted: JPEG, PNG, WebP, or PDF up to 5 MiB.
           </p>
 
-          <form onSubmit={handleUpload} className="mt-5 space-y-5">
+          <form onSubmit={handleUpload} noValidate className="mt-5 space-y-5">
             <div>
               <label
                 htmlFor="upload-file"
@@ -178,8 +215,13 @@ export default function CustomerUploadsPage() {
                 accept="image/jpeg,image/png,image/webp,application/pdf"
                 onChange={handleFileChange}
                 disabled={!isCustomer || busy}
-                className="block w-full rounded-xl border border-gray-300 bg-white p-2.5 text-sm text-gray-700 file:mr-3 file:rounded-lg file:border-0 file:bg-[var(--primary-soft)] file:px-3 file:py-2 file:text-sm file:font-semibold file:text-[var(--primary)]"
+                aria-invalid={Boolean(fileError)}
+                aria-describedby={fileError ? "upload-file-error" : undefined}
+                className={`block w-full rounded-xl border bg-white p-2.5 text-sm text-gray-700 file:mr-3 file:rounded-lg file:border-0 file:bg-[var(--primary-soft)] file:px-3 file:py-2 file:text-sm file:font-semibold file:text-[var(--primary)] ${
+                  fileError ? "border-red-400 bg-red-50/40" : "border-gray-300"
+                }`}
               />
+              <FieldError id="upload-file-error" message={fileError} />
               {file && (
                 <p className="mt-2 text-sm text-gray-600">
                   {file.name} · {formatBytes(file.size)}
@@ -290,7 +332,7 @@ export default function CustomerUploadsPage() {
                       </div>
                       <button
                         type="button"
-                        onClick={() => void handleDelete(upload.id)}
+                        onClick={() => void handleDelete(upload.id, upload.originalName)}
                         disabled={deletingId === upload.id}
                         className="self-start rounded-lg border border-red-200 bg-white px-3 py-1.5 text-sm font-semibold text-red-600 hover:bg-red-50 disabled:opacity-50"
                       >

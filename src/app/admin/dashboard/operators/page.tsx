@@ -13,7 +13,7 @@ import { useAdminApi } from "@/hooks/use-admin-api";
 import { useCustomerResource } from "@/hooks/use-customer-resource";
 import { useConfirm } from "@/components/ui/confirm-dialog";
 import { getApiFieldErrors, getApiMessage } from "@/lib/api";
-import { syncAfterAdminMasterDataMutation, syncAfterAdminRequestMutation } from "@/lib/resource-sync";
+import { syncAfterAdminMasterDataMutation } from "@/lib/resource-sync";
 import {
   createAdminOperator,
   deleteAdminOperator,
@@ -41,6 +41,9 @@ import {
 const emptyCreate = { name: "", email: "", password: "", phoneNumber: "" };
 type CreateField = keyof typeof emptyCreate;
 const OPERATOR_CREATE_FIELDS = ["name", "email", "password", "phoneNumber"] as const;
+type EditField = "name" | "email" | "phoneNumber";
+type EditErrors = Partial<Record<EditField, string>>;
+const OPERATOR_EDIT_FIELDS: EditField[] = ["name", "email", "phoneNumber"];
 const ASSIGNMENTS_PAGE_SIZE = 5;
 
 function validateCreateOperator(values: typeof emptyCreate): Partial<Record<CreateField, string>> {
@@ -51,6 +54,18 @@ function validateCreateOperator(values: typeof emptyCreate): Partial<Record<Crea
   if (name.length < 2 || name.length > 100) errors.name = "Name must be between 2 and 100 characters.";
   if (!email || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) errors.email = "Enter a valid email address.";
   if (values.password.length < 8 || values.password.length > 128) errors.password = "Password must be between 8 and 128 characters.";
+  if (phone && (phone.length < 5 || phone.length > 30)) errors.phoneNumber = "Phone number must be between 5 and 30 characters.";
+  return errors;
+}
+
+// Mirrors the backend operator update schema (name 2-100, email <= 254, phone optional 5-30).
+function validateEditOperator(values: { name: string; email: string; phoneNumber: string }): EditErrors {
+  const errors: EditErrors = {};
+  const name = values.name.trim();
+  const email = values.email.trim();
+  const phone = values.phoneNumber.trim();
+  if (name.length < 2 || name.length > 100) errors.name = "Name must be between 2 and 100 characters.";
+  if (!email || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) errors.email = "Enter a valid email address.";
   if (phone && (phone.length < 5 || phone.length > 30)) errors.phoneNumber = "Phone number must be between 5 and 30 characters.";
   return errors;
 }
@@ -89,6 +104,11 @@ export default function AdminOperatorsPage() {
   };
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editForm, setEditForm] = useState({ name: "", email: "", phoneNumber: "" });
+  const [editErrors, setEditErrors] = useState<EditErrors>({});
+  const onEditChange = (field: EditField, value: string) => {
+    setEditForm((p) => ({ ...p, [field]: value }));
+    setEditErrors((p) => ({ ...p, [field]: undefined }));
+  };
   const [busyId, setBusyId] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const [message, setMessage] = useState("");
@@ -178,8 +198,14 @@ export default function AdminOperatorsPage() {
   const startEdit = (op: AdminOperator) => {
     setEditingId(op.id);
     setEditForm({ name: op.name, email: op.email, phoneNumber: op.phoneNumber ?? "" });
+    setEditErrors({});
     setActionError("");
     setMessage("");
+  };
+
+  const cancelEdit = () => {
+    setEditingId(null);
+    setEditErrors({});
   };
 
   const submitCreate = async (e: React.FormEvent) => {
@@ -223,9 +249,12 @@ export default function AdminOperatorsPage() {
   const submitEdit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingId || busyId) return;
-    setBusyId(editingId);
     setActionError("");
     setMessage("");
+    const nextErrors = validateEditOperator(editForm);
+    setEditErrors(nextErrors);
+    if (Object.keys(nextErrors).length > 0) return;
+    setBusyId(editingId);
     try {
       await updateAdminOperator(call, editingId, {
         name: editForm.name.trim(),
@@ -234,13 +263,19 @@ export default function AdminOperatorsPage() {
       });
       const updatedId = editingId;
       setEditingId(null);
+      setEditErrors({});
       setMessage("Operator updated successfully.");
       toast.success("Operator updated successfully.");
       syncAfterAdminMasterDataMutation("operator");
-      syncAfterAdminRequestMutation();
       await refetch();
       await refreshOpenDetails(updatedId);
     } catch (err) {
+      const fieldErrors = getApiFieldErrors(err);
+      const mapped: EditErrors = {};
+      for (const field of OPERATOR_EDIT_FIELDS) {
+        if (fieldErrors[field]) mapped[field] = fieldErrors[field];
+      }
+      if (Object.keys(mapped).length > 0) setEditErrors(mapped);
       const msg = getApiMessage(err);
       setActionError(msg);
       toast.error("Operator update failed", msg);
@@ -263,7 +298,6 @@ export default function AdminOperatorsPage() {
       setMessage(msg);
       toast.success(msg);
       syncAfterAdminMasterDataMutation("operator");
-      syncAfterAdminRequestMutation();
       await refetch();
       await refreshOpenDetails(op.id);
     } catch (err) {
@@ -288,6 +322,7 @@ export default function AdminOperatorsPage() {
       setMessage(msg);
       toast.success(msg);
       if (result.action === "deleted" && selectedOperatorId === op.id) closeDetails();
+      syncAfterAdminMasterDataMutation("operator");
       await refetch();
       await refreshOpenDetails(op.id);
     } catch (err) {
@@ -339,43 +374,72 @@ export default function AdminOperatorsPage() {
         <p className="mt-1">Assign/reassign operators from <Link href="/admin/dashboard/requests" className="font-semibold underline">Collection requests</Link>. Operators with assignment history are deactivated instead of hard-deleted to preserve request records.</p>
       </div>
 
-      {message && <p className="mb-4 rounded-lg bg-green-50 px-3 py-2 text-sm text-green-700">{message}</p>}
-      {actionError && <p className="mb-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{actionError}</p>}
+      {message && <p role="status" className="mb-4 rounded-lg border border-green-200 bg-green-50 px-3 py-2 text-sm text-green-800">{message}</p>}
+      {actionError && <p role="alert" className="mb-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{actionError}</p>}
 
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)]">
         <section className="eco-card min-w-0 p-6">
           <h2 className="text-lg font-semibold text-[var(--foreground)]">{editingId ? "Edit operator" : "Create operator"}</h2>
           <p className="mt-1 text-sm text-[var(--muted)]">New operators can sign in with the email/password you set here.</p>
           {editingId ? (
-            <form onSubmit={submitEdit} className="mt-5 space-y-4">
-              <div><label className="mb-1 block text-sm font-medium text-gray-700">Name</label><input value={editForm.name} onChange={(e) => setEditForm((p) => ({ ...p, name: e.target.value }))} required minLength={2} maxLength={100} className="w-full rounded-lg border border-gray-300 px-4 py-2.5 text-sm outline-none focus:border-[var(--primary)] focus:ring-4 focus:ring-[var(--ring)]" /></div>
-              <div><label className="mb-1 block text-sm font-medium text-gray-700">Email</label><input type="email" value={editForm.email} onChange={(e) => setEditForm((p) => ({ ...p, email: e.target.value }))} required className="w-full rounded-lg border border-gray-300 px-4 py-2.5 text-sm outline-none focus:border-[var(--primary)] focus:ring-4 focus:ring-[var(--ring)]" /></div>
-              <div><label className="mb-1 block text-sm font-medium text-gray-700">Phone (optional)</label><input value={editForm.phoneNumber} onChange={(e) => setEditForm((p) => ({ ...p, phoneNumber: e.target.value }))} maxLength={30} className="w-full rounded-lg border border-gray-300 px-4 py-2.5 text-sm outline-none focus:border-[var(--primary)] focus:ring-4 focus:ring-[var(--ring)]" /></div>
+            <form onSubmit={submitEdit} className="mt-5 space-y-4" noValidate>
+              <div>
+                <label htmlFor="edit-op-name" className="mb-1 block text-sm font-medium text-gray-700">Name</label>
+                <input id="edit-op-name" value={editForm.name} onChange={(e) => onEditChange("name", e.target.value)} required minLength={2} maxLength={100}
+                  aria-invalid={Boolean(editErrors.name)}
+                  aria-describedby={editErrors.name ? "edit-op-name-error" : undefined}
+                  className={`w-full rounded-lg border px-4 py-2.5 text-sm outline-none focus:border-[var(--primary)] focus:ring-4 focus:ring-[var(--ring)] ${editErrors.name ? "border-red-400 bg-red-50/40" : "border-gray-300"}`} />
+                <FieldError id="edit-op-name-error" message={editErrors.name} />
+              </div>
+              <div>
+                <label htmlFor="edit-op-email" className="mb-1 block text-sm font-medium text-gray-700">Email</label>
+                <input id="edit-op-email" type="email" value={editForm.email} onChange={(e) => onEditChange("email", e.target.value)} required maxLength={254}
+                  aria-invalid={Boolean(editErrors.email)}
+                  aria-describedby={editErrors.email ? "edit-op-email-error" : undefined}
+                  className={`w-full rounded-lg border px-4 py-2.5 text-sm outline-none focus:border-[var(--primary)] focus:ring-4 focus:ring-[var(--ring)] ${editErrors.email ? "border-red-400 bg-red-50/40" : "border-gray-300"}`} />
+                <FieldError id="edit-op-email-error" message={editErrors.email} />
+              </div>
+              <div>
+                <label htmlFor="edit-op-phone" className="mb-1 block text-sm font-medium text-gray-700">Phone (optional)</label>
+                <input id="edit-op-phone" value={editForm.phoneNumber} onChange={(e) => onEditChange("phoneNumber", e.target.value)} minLength={5} maxLength={30}
+                  aria-invalid={Boolean(editErrors.phoneNumber)}
+                  aria-describedby={editErrors.phoneNumber ? "edit-op-phone-error" : undefined}
+                  className={`w-full rounded-lg border px-4 py-2.5 text-sm outline-none focus:border-[var(--primary)] focus:ring-4 focus:ring-[var(--ring)] ${editErrors.phoneNumber ? "border-red-400 bg-red-50/40" : "border-gray-300"}`} />
+                <FieldError id="edit-op-phone-error" message={editErrors.phoneNumber} />
+              </div>
               <div className="flex flex-wrap gap-3">
                 <button type="submit" disabled={busyId === editingId} className="rounded-lg bg-[var(--primary)] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[var(--primary-dark)] disabled:opacity-60">{busyId === editingId ? "Saving..." : "Save changes"}</button>
-                <button type="button" onClick={() => setEditingId(null)} className="rounded-lg border border-gray-300 bg-white px-5 py-2.5 text-sm font-semibold text-gray-700 hover:bg-[var(--surface-muted)]">Cancel</button>
+                <button type="button" onClick={cancelEdit} disabled={busyId === editingId} className="rounded-lg border border-gray-300 bg-white px-5 py-2.5 text-sm font-semibold text-gray-700 hover:bg-[var(--surface-muted)] disabled:opacity-60">Cancel</button>
               </div>
             </form>
           ) : (
             <form onSubmit={submitCreate} className="mt-5 space-y-4" noValidate>
               <div>
                 <label htmlFor="create-op-name" className="mb-1 block text-sm font-medium text-gray-700">Name</label>
-                <input id="create-op-name" value={createForm.name} onChange={(e) => onCreateChange("name", e.target.value)} required minLength={2} maxLength={100} aria-invalid={Boolean(createErrors.name)} className="w-full rounded-lg border border-gray-300 px-4 py-2.5 text-sm outline-none focus:border-[var(--primary)] focus:ring-4 focus:ring-[var(--ring)]" />
+                <input id="create-op-name" value={createForm.name} onChange={(e) => onCreateChange("name", e.target.value)} required minLength={2} maxLength={100} aria-invalid={Boolean(createErrors.name)}
+                  aria-describedby={createErrors.name ? "create-op-name-error" : undefined}
+                  className={`w-full rounded-lg border px-4 py-2.5 text-sm outline-none focus:border-[var(--primary)] focus:ring-4 focus:ring-[var(--ring)] ${createErrors.name ? "border-red-400 bg-red-50/40" : "border-gray-300"}`} />
                 <FieldError id="create-op-name-error" message={createErrors.name} />
               </div>
               <div>
                 <label htmlFor="create-op-email" className="mb-1 block text-sm font-medium text-gray-700">Email</label>
-                <input id="create-op-email" type="email" value={createForm.email} onChange={(e) => onCreateChange("email", e.target.value)} required aria-invalid={Boolean(createErrors.email)} className="w-full rounded-lg border border-gray-300 px-4 py-2.5 text-sm outline-none focus:border-[var(--primary)] focus:ring-4 focus:ring-[var(--ring)]" />
+                <input id="create-op-email" type="email" value={createForm.email} onChange={(e) => onCreateChange("email", e.target.value)} required aria-invalid={Boolean(createErrors.email)}
+                  aria-describedby={createErrors.email ? "create-op-email-error" : undefined}
+                  className={`w-full rounded-lg border px-4 py-2.5 text-sm outline-none focus:border-[var(--primary)] focus:ring-4 focus:ring-[var(--ring)] ${createErrors.email ? "border-red-400 bg-red-50/40" : "border-gray-300"}`} />
                 <FieldError id="create-op-email-error" message={createErrors.email} />
               </div>
               <div>
                 <label htmlFor="create-op-password" className="mb-1 block text-sm font-medium text-gray-700">Password</label>
-                <input id="create-op-password" type="password" value={createForm.password} onChange={(e) => onCreateChange("password", e.target.value)} required minLength={8} maxLength={128} aria-invalid={Boolean(createErrors.password)} className="w-full rounded-lg border border-gray-300 px-4 py-2.5 text-sm outline-none focus:border-[var(--primary)] focus:ring-4 focus:ring-[var(--ring)]" />
+                <input id="create-op-password" type="password" value={createForm.password} onChange={(e) => onCreateChange("password", e.target.value)} required minLength={8} maxLength={128} aria-invalid={Boolean(createErrors.password)}
+                  aria-describedby={createErrors.password ? "create-op-password-error" : undefined}
+                  className={`w-full rounded-lg border px-4 py-2.5 text-sm outline-none focus:border-[var(--primary)] focus:ring-4 focus:ring-[var(--ring)] ${createErrors.password ? "border-red-400 bg-red-50/40" : "border-gray-300"}`} />
                 <FieldError id="create-op-password-error" message={createErrors.password} />
               </div>
               <div>
                 <label htmlFor="create-op-phone" className="mb-1 block text-sm font-medium text-gray-700">Phone (optional)</label>
-                <input id="create-op-phone" value={createForm.phoneNumber} onChange={(e) => onCreateChange("phoneNumber", e.target.value)} minLength={5} maxLength={30} aria-invalid={Boolean(createErrors.phoneNumber)} className="w-full rounded-lg border border-gray-300 px-4 py-2.5 text-sm outline-none focus:border-[var(--primary)] focus:ring-4 focus:ring-[var(--ring)]" />
+                <input id="create-op-phone" value={createForm.phoneNumber} onChange={(e) => onCreateChange("phoneNumber", e.target.value)} minLength={5} maxLength={30} aria-invalid={Boolean(createErrors.phoneNumber)}
+                  aria-describedby={createErrors.phoneNumber ? "create-op-phone-error" : undefined}
+                  className={`w-full rounded-lg border px-4 py-2.5 text-sm outline-none focus:border-[var(--primary)] focus:ring-4 focus:ring-[var(--ring)] ${createErrors.phoneNumber ? "border-red-400 bg-red-50/40" : "border-gray-300"}`} />
                 <FieldError id="create-op-phone-error" message={createErrors.phoneNumber} />
               </div>
               <button type="submit" disabled={creating} className="rounded-lg bg-[var(--primary)] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[var(--primary-dark)] disabled:opacity-60">{creating ? "Creating..." : "Create operator"}</button>

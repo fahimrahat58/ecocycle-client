@@ -3,13 +3,13 @@
 import { useCallback, useState } from "react";
 import { PaginationBar } from "@/components/ui/pagination-bar";
 import AdminShell from "@/components/admin/admin-shell";
-import { EmptyState, ErrorState, StatusBadge } from "@/components/customer/feedback";
+import { EmptyState, ErrorState, FieldError, StatusBadge } from "@/components/customer/feedback";
 import { TableSkeleton } from "@/components/ui/skeletons";
 import { useToast } from "@/components/ui/toast";
 import { useConfirm } from "@/components/ui/confirm-dialog";
 import { useAdminApi } from "@/hooks/use-admin-api";
 import { useCustomerResource } from "@/hooks/use-customer-resource";
-import { getApiMessage } from "@/lib/api";
+import { getApiFieldErrors, getApiMessage } from "@/lib/api";
 import { syncAfterAdminMasterDataMutation } from "@/lib/resource-sync";
 import {
   createAdminServiceArea,
@@ -22,8 +22,23 @@ import {
 } from "@/lib/admin-api";
 
 type StatusFilter = "all" | "active" | "inactive";
+type FormField = "name" | "cityOrDistrict" | "description";
+type FormErrors = Partial<Record<FormField, string>>;
 
 const emptyForm = { name: "", cityOrDistrict: "", description: "", isActive: true };
+const SERVICE_AREA_FIELDS: FormField[] = ["name", "cityOrDistrict", "description"];
+
+// Mirrors the backend service-area validation schema (name 2-100, city <= 100, description <= 500).
+function validateServiceArea(values: typeof emptyForm): FormErrors {
+  const errors: FormErrors = {};
+  const name = values.name.trim();
+  const city = values.cityOrDistrict.trim();
+  const description = values.description.trim();
+  if (name.length < 2 || name.length > 100) errors.name = "Name must be between 2 and 100 characters.";
+  if (city.length > 100) errors.cityOrDistrict = "City or district must be 100 characters or fewer.";
+  if (description.length > 500) errors.description = "Description must be 500 characters or fewer.";
+  return errors;
+}
 
 export default function AdminServiceAreasPage() {
   const { call, session, isAdmin } = useAdminApi();
@@ -35,6 +50,7 @@ export default function AdminServiceAreasPage() {
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState<StatusFilter>("all");
   const [form, setForm] = useState(emptyForm);
+  const [formErrors, setFormErrors] = useState<FormErrors>({});
   const [editingId, setEditingId] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [message, setMessage] = useState("");
@@ -72,6 +88,7 @@ export default function AdminServiceAreasPage() {
       description: area.description ?? "",
       isActive: area.isActive,
     });
+    setFormErrors({});
     setMessage("");
     setError("");
   };
@@ -79,14 +96,23 @@ export default function AdminServiceAreasPage() {
   const reset = () => {
     setEditingId(null);
     setForm(emptyForm);
+    setFormErrors({});
+  };
+
+  const onFieldChange = (field: FormField, value: string) => {
+    setForm((p) => ({ ...p, [field]: value }));
+    setFormErrors((p) => ({ ...p, [field]: undefined }));
   };
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (busy) return;
-    setBusy("save");
     setError("");
     setMessage("");
+    const nextErrors = validateServiceArea(form);
+    setFormErrors(nextErrors);
+    if (Object.keys(nextErrors).length > 0) return;
+    setBusy("save");
     try {
       const payload = {
         name: form.name.trim(),
@@ -103,9 +129,16 @@ export default function AdminServiceAreasPage() {
         setMessage(msg);
       }
       reset();
+      syncAfterAdminMasterDataMutation("service-area");
       await refetch();
       toast.success(msg);
     } catch (err) {
+      const fieldErrors = getApiFieldErrors(err);
+      const mapped: FormErrors = {};
+      for (const field of SERVICE_AREA_FIELDS) {
+        if (fieldErrors[field]) mapped[field] = fieldErrors[field];
+      }
+      if (Object.keys(mapped).length > 0) setFormErrors(mapped);
       setError(getApiMessage(err));
       toast.error("Service area save failed", getApiMessage(err));
     } finally {
@@ -122,6 +155,7 @@ export default function AdminServiceAreasPage() {
     setMessage("");
     try {
       await setAdminServiceAreaStatus(call, area.id, !area.isActive);
+      syncAfterAdminMasterDataMutation("service-area");
       await refetch();
       setMessage(`Service area ${area.isActive ? "deactivated" : "activated"}.`);
       toast.success(`Service area ${area.isActive ? "deactivated" : "activated"}.`);
@@ -142,6 +176,7 @@ export default function AdminServiceAreasPage() {
     setMessage("");
     try {
       await deleteAdminServiceArea(call, area.id);
+      syncAfterAdminMasterDataMutation("service-area");
       await refetch();
       setMessage("Service area deleted.");
       toast.success("Service area deleted.");
@@ -159,23 +194,32 @@ export default function AdminServiceAreasPage() {
         <section className="eco-card min-w-0 p-6">
           <h2 className="text-lg font-semibold text-[var(--foreground)]">{editingId ? "Edit service area" : "Create service area"}</h2>
           <p className="mt-1 text-sm text-[var(--muted)]">Public users can only see active service areas.</p>
-          {message && <p className="mt-4 rounded-lg bg-green-50 px-3 py-2 text-sm text-green-700">{message}</p>}
-          {error && <p className="mt-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
-          <form onSubmit={submit} className="mt-5 space-y-4">
+          {message && <p role="status" className="mt-4 rounded-lg border border-green-200 bg-green-50 px-3 py-2 text-sm text-green-800">{message}</p>}
+          {error && <p role="alert" className="mt-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
+          <form onSubmit={submit} className="mt-5 space-y-4" noValidate>
             <div>
               <label htmlFor="sa-name" className="mb-1 block text-sm font-medium text-gray-700">Name</label>
-              <input id="sa-name" value={form.name} onChange={(e) => setForm((p) => ({ ...p, name: e.target.value }))} required minLength={2} maxLength={100}
-                className="w-full rounded-lg border border-gray-300 px-4 py-2.5 text-sm outline-none focus:border-[var(--primary)] focus:ring-4 focus:ring-[var(--ring)]" />
+              <input id="sa-name" value={form.name} onChange={(e) => onFieldChange("name", e.target.value)} required minLength={2} maxLength={100}
+                aria-invalid={Boolean(formErrors.name)}
+                aria-describedby={formErrors.name ? "sa-name-error" : undefined}
+                className={`w-full rounded-lg border px-4 py-2.5 text-sm outline-none focus:border-[var(--primary)] focus:ring-4 focus:ring-[var(--ring)] ${formErrors.name ? "border-red-400 bg-red-50/40" : "border-gray-300"}`} />
+              <FieldError id="sa-name-error" message={formErrors.name} />
             </div>
             <div>
               <label htmlFor="sa-city" className="mb-1 block text-sm font-medium text-gray-700">City or district (optional)</label>
-              <input id="sa-city" value={form.cityOrDistrict} onChange={(e) => setForm((p) => ({ ...p, cityOrDistrict: e.target.value }))} maxLength={100}
-                className="w-full rounded-lg border border-gray-300 px-4 py-2.5 text-sm outline-none focus:border-[var(--primary)] focus:ring-4 focus:ring-[var(--ring)]" />
+              <input id="sa-city" value={form.cityOrDistrict} onChange={(e) => onFieldChange("cityOrDistrict", e.target.value)} maxLength={100}
+                aria-invalid={Boolean(formErrors.cityOrDistrict)}
+                aria-describedby={formErrors.cityOrDistrict ? "sa-city-error" : undefined}
+                className={`w-full rounded-lg border px-4 py-2.5 text-sm outline-none focus:border-[var(--primary)] focus:ring-4 focus:ring-[var(--ring)] ${formErrors.cityOrDistrict ? "border-red-400 bg-red-50/40" : "border-gray-300"}`} />
+              <FieldError id="sa-city-error" message={formErrors.cityOrDistrict} />
             </div>
             <div>
               <label htmlFor="sa-desc" className="mb-1 block text-sm font-medium text-gray-700">Description (optional)</label>
-              <textarea id="sa-desc" value={form.description} onChange={(e) => setForm((p) => ({ ...p, description: e.target.value }))} maxLength={500} rows={3}
-                className="w-full rounded-lg border border-gray-300 px-4 py-2.5 text-sm outline-none focus:border-[var(--primary)] focus:ring-4 focus:ring-[var(--ring)]" />
+              <textarea id="sa-desc" value={form.description} onChange={(e) => onFieldChange("description", e.target.value)} maxLength={500} rows={3}
+                aria-invalid={Boolean(formErrors.description)}
+                aria-describedby={formErrors.description ? "sa-desc-error" : undefined}
+                className={`w-full rounded-lg border px-4 py-2.5 text-sm outline-none focus:border-[var(--primary)] focus:ring-4 focus:ring-[var(--ring)] ${formErrors.description ? "border-red-400 bg-red-50/40" : "border-gray-300"}`} />
+              <FieldError id="sa-desc-error" message={formErrors.description} />
             </div>
             <label className="flex items-center gap-2 text-sm text-gray-700">
               <input type="checkbox" checked={form.isActive} onChange={(e) => setForm((p) => ({ ...p, isActive: e.target.checked }))} className="h-4 w-4 rounded border-gray-300" />

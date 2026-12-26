@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState, type ChangeEvent } from "react";
 import Link from "next/link";
 import OperatorShell from "@/components/operator/operator-shell";
-import { ErrorState, StatusBadge } from "@/components/customer/feedback";
+import { ErrorState, FieldError, StatusBadge } from "@/components/customer/feedback";
 import { RequestDetailSkeleton } from "@/components/ui/skeletons";
 import { useToast } from "@/components/ui/toast";
 import { useConfirm } from "@/components/ui/confirm-dialog";
@@ -50,6 +50,13 @@ type ProcessingDraft = {
 type RequestItem = NonNullable<OperatorAssignment["items"]>[number];
 
 const ACCEPTED_UPLOAD_ACCEPT = "image/jpeg,image/png,image/webp,application/pdf";
+// Mirrors the backend schedule validation (confirmedPickupTime HH:mm, 00:00-23:59).
+const PICKUP_TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
+const MAX_WEIGHT = 1000000;
+
+type FieldErrors = Record<string, string>;
+const INVALID_FIELD_CLASSES = "border-red-400 bg-red-50/40";
+const VALID_FIELD_CLASSES = "border-gray-300";
 
 // Scheduled pickup instant in Bangladesh time (UTC+6, no DST). The backend
 // performs the authoritative check; this only controls the UI affordance.
@@ -185,6 +192,16 @@ export default function OperatorRequestDetails({ requestId }: RequestDetailsProp
 
   const [actionError, setActionError] = useState("");
   const [actionSuccess, setActionSuccess] = useState("");
+  // Per-field validation messages keyed by input id so they render next to the relevant input.
+  const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
+  const clearFieldError = (key: string) => {
+    setFieldErrors((current) => {
+      if (!current[key]) return current;
+      const next = { ...current };
+      delete next[key];
+      return next;
+    });
+  };
 
   const loadRequest = useCallback(
     async () => getOperatorAssignment(call, requestId),
@@ -201,13 +218,7 @@ export default function OperatorRequestDetails({ requestId }: RequestDetailsProp
   const loading = state.status === "loading";
   const error = state.status === "error" ? state.error ?? "" : "";
 
-  // Refresh the operator's cached views (dashboard stats, lists, recycling
-  // queue) after a successful mutation so counts never stay stale.
   // Revalidate affected caches across roles after successful mutation.
-  const refreshOperatorCaches = useCallback(async () => {
-    syncAfterOperatorRequestMutation(requestId);
-  }, [requestId]);
-
   // Optional recycling center selector: only active centers are selectable.
   // Loading starts as true and is cleared from the async callback (never
   // synchronously inside the effect body).
@@ -317,8 +328,17 @@ export default function OperatorRequestDetails({ requestId }: RequestDetailsProp
     if (!request || busy) return;
     const confirmedPickupDate = effectiveScheduleDate;
     const confirmedPickupTime = effectiveScheduleTime.trim();
-    if (!confirmedPickupDate) { setActionError("Select a confirmed pickup date."); return; }
-    if (!/^[0-2]\d:[0-5]\d$/.test(confirmedPickupTime)) { setActionError("Enter a confirmed pickup time in HH:mm format."); return; }
+    if (!confirmedPickupDate) {
+      setFieldErrors({ "schedule-date": "Select a confirmed pickup date." });
+      setActionError("Select a confirmed pickup date.");
+      return;
+    }
+    if (!PICKUP_TIME_PATTERN.test(confirmedPickupTime)) {
+      setFieldErrors({ "schedule-time": "Enter a confirmed pickup time in HH:mm format (00:00-23:59)." });
+      setActionError("Enter a confirmed pickup time in HH:mm format.");
+      return;
+    }
+    setFieldErrors({});
 
     setScheduling(true);
     setActionError("");
@@ -329,11 +349,13 @@ export default function OperatorRequestDetails({ requestId }: RequestDetailsProp
         confirmedPickupTime,
         ...(scheduleNotes.trim() ? { notes: scheduleNotes.trim() } : {}),
       });
+      // Start/refresh affected caches first so the awaited refetch joins the
+      // same in-flight request instead of firing a duplicate API call.
+      syncAfterOperatorRequestMutation();
       await refetch();
       setActionSuccess("Pickup schedule saved.");
       toast.success("Pickup scheduled", "The request status is now Scheduled.");
       setScheduleNotes("");
-      syncAfterOperatorRequestMutation(requestId);
     } catch (caught) {
       const message = getApiMessage(caught);
       setActionError(message);
@@ -349,22 +371,33 @@ export default function OperatorRequestDetails({ requestId }: RequestDetailsProp
     setProofFile(selected);
     setActionError("");
     setActionSuccess("");
+    clearFieldError("proof-file");
   };
 
   const handleUploadProof = async () => {
     if (!proofFile || busy) return;
     if (!UPLOAD_ACCEPTED_TYPES.includes(proofFile.type as (typeof UPLOAD_ACCEPTED_TYPES)[number])) {
-      setActionError("Proof image/document must be JPEG, PNG, WebP, or PDF.");
+      const msg = "Proof image/document must be JPEG, PNG, WebP, or PDF.";
+      setFieldErrors({ "proof-file": msg });
+      setActionError(msg);
+      toast.error("Invalid proof file", msg);
       return;
     }
     if (proofFile.size <= 0) {
-      setActionError("Proof file cannot be empty.");
+      const msg = "Proof file cannot be empty.";
+      setFieldErrors({ "proof-file": msg });
+      setActionError(msg);
+      toast.error("Invalid proof file", msg);
       return;
     }
     if (proofFile.size > UPLOAD_MAX_BYTES) {
-      setActionError("Proof file must be 5 MiB or smaller.");
+      const msg = "Proof file must be 5 MiB or smaller.";
+      setFieldErrors({ "proof-file": msg });
+      setActionError(msg);
+      toast.error("Invalid proof file", msg);
       return;
     }
+    clearFieldError("proof-file");
 
     setUploadingProof(true);
     setActionError("");
@@ -413,20 +446,25 @@ export default function OperatorRequestDetails({ requestId }: RequestDetailsProp
       return;
     }
 
-    const invalidEntry = entries.find((entry) => !entry.categoryId || !Number.isFinite(entry.weight) || entry.weight < 0);
+    const invalidEntry = entries.find((entry) => !entry.categoryId || !Number.isFinite(entry.weight) || entry.weight < 0 || entry.weight > MAX_WEIGHT);
     if (invalidEntry) {
+      const msg = `Enter a valid collected weight between 0 and ${MAX_WEIGHT} for ${invalidEntry.name}.`;
+      setFieldErrors({ [`collected-weight-${invalidEntry.categoryId}`]: msg });
       setActionError(`Enter a valid non-negative collected weight for ${invalidEntry.name}.`);
       return;
     }
     if (entries.reduce((sum, entry) => sum + entry.weight, 0) <= 0) {
+      setFieldErrors({ "collection-total": "Total collected weight must be greater than 0." });
       setActionError("Total collected weight must be greater than 0.");
       return;
     }
 
     if (collectionDate && Number.isNaN(new Date(collectionDate).getTime())) {
+      setFieldErrors({ "collection-date": "Collection date is invalid." });
       setActionError("Collection date is invalid.");
       return;
     }
+    setFieldErrors({});
 
     setRecordingWeights(true);
     try {
@@ -439,12 +477,12 @@ export default function OperatorRequestDetails({ requestId }: RequestDetailsProp
         ...(collectionDate ? { actualWasteRecordedAt: new Date(collectionDate).toISOString() } : {}),
         ...(proofUrl ? { collectionProofImageUrl: proofUrl } : {}),
       });
+      syncAfterOperatorRequestMutation();
       await refetch();
       const successMessage = "Collected weights saved. The final fee was calculated and the customer was notified to pay.";
       setActionSuccess(successMessage);
       toast.success("Collected weights saved", successMessage);
       setProofFile(null);
-      syncAfterOperatorRequestMutation(requestId);
     } catch (caught) {
       const message = getApiMessage(caught);
       setActionError(message);
@@ -468,8 +506,10 @@ export default function OperatorRequestDetails({ requestId }: RequestDetailsProp
     const entries = processableItems.map((item) => {
       const categoryId = getCategoryId(item);
       const draft = getProcessingDraft(processingDrafts, item);
-      const recyclable = Number(draft.recyclableQuantity.trim());
-      const nonRecyclable = Number(draft.nonRecyclableQuantity.trim());
+      const rawRecyclable = draft.recyclableQuantity.trim();
+      const rawNonRecyclable = draft.nonRecyclableQuantity.trim();
+      const recyclable = rawRecyclable === "" ? NaN : Number(rawRecyclable);
+      const nonRecyclable = rawNonRecyclable === "" ? NaN : Number(rawNonRecyclable);
       return {
         categoryId,
         name: getCategoryLabel(item),
@@ -486,24 +526,43 @@ export default function OperatorRequestDetails({ requestId }: RequestDetailsProp
       return;
     }
 
+    const nextFieldErrors: FieldErrors = {};
     for (const entry of entries) {
       if (!entry.categoryId) { setActionError("A category is missing. Refresh and try again."); return; }
-      if (!Number.isFinite(entry.recyclable) || entry.recyclable < 0) {
-        setActionError(`Enter a valid recyclable weight for ${entry.name}.`); return;
+      if (!Number.isFinite(entry.recyclable) || entry.recyclable < 0 || entry.recyclable > MAX_WEIGHT) {
+        nextFieldErrors[`recyclable-${entry.categoryId}`] = `Enter a valid recyclable weight between 0 and ${MAX_WEIGHT}.`;
       }
-      if (!Number.isFinite(entry.nonRecyclable) || entry.nonRecyclable < 0) {
-        setActionError(`Enter a valid non-recyclable weight for ${entry.name}.`); return;
+      if (!Number.isFinite(entry.nonRecyclable) || entry.nonRecyclable < 0 || entry.nonRecyclable > MAX_WEIGHT) {
+        nextFieldErrors[`non-recyclable-${entry.categoryId}`] = `Enter a valid non-recyclable weight between 0 and ${MAX_WEIGHT}.`;
       }
-      if (entry.recyclable + entry.nonRecyclable <= 0) {
-        setActionError(`Recyclable + non-recyclable must be greater than 0 for ${entry.name}.`); return;
+      if (Number.isFinite(entry.recyclable) && Number.isFinite(entry.nonRecyclable) && entry.recyclable >= 0 && entry.nonRecyclable >= 0 && entry.recyclable + entry.nonRecyclable <= 0) {
+        nextFieldErrors[`recyclable-${entry.categoryId}`] = "Recyclable + non-recyclable must be greater than 0.";
       }
-      if (typeof entry.actual === "number" && Math.abs((entry.recyclable + entry.nonRecyclable) - entry.actual) > 0.0001) {
-        setActionError(
-          `For ${entry.name}, recyclable + non-recyclable must equal the actual collected weight (${formatAmount(entry.actual)}).`,
-        );
-        return;
+      if (
+        !nextFieldErrors[`recyclable-${entry.categoryId}`] &&
+        !nextFieldErrors[`non-recyclable-${entry.categoryId}`] &&
+        typeof entry.actual === "number" &&
+        Math.abs((entry.recyclable + entry.nonRecyclable) - entry.actual) > 0.0001
+      ) {
+        nextFieldErrors[`non-recyclable-${entry.categoryId}`] = `Recyclable + non-recyclable must equal the actual collected weight (${formatAmount(entry.actual)}).`;
       }
     }
+    if (Object.keys(nextFieldErrors).length > 0) {
+      setFieldErrors(nextFieldErrors);
+      for (const entry of entries) {
+        if (!entry.categoryId) continue;
+        if (nextFieldErrors[`recyclable-${entry.categoryId}`]) {
+          setActionError(nextFieldErrors[`recyclable-${entry.categoryId}`]);
+          return;
+        }
+        if (nextFieldErrors[`non-recyclable-${entry.categoryId}`]) {
+          setActionError(nextFieldErrors[`non-recyclable-${entry.categoryId}`]);
+          return;
+        }
+      }
+      return;
+    }
+    setFieldErrors({});
 
     const confirmed = await confirm({ title: "Submit processing results?", description: "Recycling processing results will be saved. Processed categories cannot be edited.", confirmLabel: "Submit results", tone: "warning" });
     if (!confirmed) return;
@@ -521,10 +580,10 @@ export default function OperatorRequestDetails({ requestId }: RequestDetailsProp
           ...(entry.recyclingCenterName ? { recyclingCenterName: entry.recyclingCenterName } : {}),
         })),
       );
+      syncAfterOperatorRequestMutation();
       await refetch();
       setActionSuccess("Recycling processing results saved.");
       toast.success("Processing saved", "Recycling results were recorded for the selected categories.");
-      syncAfterOperatorRequestMutation(requestId);
     } catch (caught) {
       const message = getApiMessage(caught);
       setActionError(message);
@@ -544,10 +603,10 @@ export default function OperatorRequestDetails({ requestId }: RequestDetailsProp
     setActionSuccess("");
     try {
       await completeOperatorAssignment(call, requestId);
+      syncAfterOperatorRequestMutation();
       await refetch();
       setActionSuccess("Collection request completed.");
       toast.success("Request completed", "All categories were processed and the request is now completed.");
-      syncAfterOperatorRequestMutation(requestId);
     } catch (caught) {
       const message = getApiMessage(caught);
       setActionError(message);
@@ -750,10 +809,13 @@ export default function OperatorRequestDetails({ requestId }: RequestDetailsProp
                     id="schedule-date"
                     type="date"
                     value={effectiveScheduleDate}
-                    onChange={(e) => { setScheduleTouched(true); setScheduleDate(e.target.value); }}
+                    onChange={(e) => { setScheduleTouched(true); setScheduleDate(e.target.value); clearFieldError("schedule-date"); setActionError(""); }}
                     disabled={busy}
-                    className="w-full rounded-lg border border-gray-300 px-4 py-2.5 text-sm text-[var(--foreground)] outline-none focus:border-green-600 focus:ring-2 focus:ring-green-100 disabled:bg-gray-100"
+                    aria-invalid={Boolean(fieldErrors["schedule-date"])}
+                    aria-describedby={fieldErrors["schedule-date"] ? "schedule-date-error" : undefined}
+                    className={`w-full rounded-lg border px-4 py-2.5 text-sm text-[var(--foreground)] outline-none focus:border-green-600 focus:ring-2 focus:ring-green-100 disabled:bg-gray-100 ${fieldErrors["schedule-date"] ? INVALID_FIELD_CLASSES : VALID_FIELD_CLASSES}`}
                   />
+                  <FieldError id="schedule-date-error" message={fieldErrors["schedule-date"]} />
                 </div>
                 <div>
                   <label htmlFor="schedule-time" className="mb-1 block text-sm font-medium text-gray-700">Confirmed pickup time (HH:mm)</label>
@@ -761,10 +823,13 @@ export default function OperatorRequestDetails({ requestId }: RequestDetailsProp
                     id="schedule-time"
                     type="time"
                     value={effectiveScheduleTime}
-                    onChange={(e) => { setScheduleTouched(true); setScheduleTime(e.target.value); }}
+                    onChange={(e) => { setScheduleTouched(true); setScheduleTime(e.target.value); clearFieldError("schedule-time"); setActionError(""); }}
                     disabled={busy}
-                    className="w-full rounded-lg border border-gray-300 px-4 py-2.5 text-sm text-[var(--foreground)] outline-none focus:border-green-600 focus:ring-2 focus:ring-green-100 disabled:bg-gray-100"
+                    aria-invalid={Boolean(fieldErrors["schedule-time"])}
+                    aria-describedby={fieldErrors["schedule-time"] ? "schedule-time-error" : undefined}
+                    className={`w-full rounded-lg border px-4 py-2.5 text-sm text-[var(--foreground)] outline-none focus:border-green-600 focus:ring-2 focus:ring-green-100 disabled:bg-gray-100 ${fieldErrors["schedule-time"] ? INVALID_FIELD_CLASSES : VALID_FIELD_CLASSES}`}
                   />
+                  <FieldError id="schedule-time-error" message={fieldErrors["schedule-time"]} />
                 </div>
               </div>
               <div className="mt-4">
@@ -841,10 +906,13 @@ export default function OperatorRequestDetails({ requestId }: RequestDetailsProp
                     id="collection-date"
                     type="date"
                     value={collectionDate}
-                    onChange={(e) => setCollectionDate(e.target.value)}
+                    onChange={(e) => { setCollectionDate(e.target.value); clearFieldError("collection-date"); setActionError(""); }}
                     disabled={busy}
-                    className="w-full rounded-lg border border-gray-300 px-4 py-2.5 text-sm text-[var(--foreground)] outline-none focus:border-green-600 focus:ring-2 focus:ring-green-100 disabled:bg-gray-100"
+                    aria-invalid={Boolean(fieldErrors["collection-date"])}
+                    aria-describedby={fieldErrors["collection-date"] ? "collection-date-error" : undefined}
+                    className={`w-full rounded-lg border px-4 py-2.5 text-sm text-[var(--foreground)] outline-none focus:border-green-600 focus:ring-2 focus:ring-green-100 disabled:bg-gray-100 ${fieldErrors["collection-date"] ? INVALID_FIELD_CLASSES : VALID_FIELD_CLASSES}`}
                   />
+                  <FieldError id="collection-date-error" message={fieldErrors["collection-date"]} />
                 </div>
                 <div>
                   <label htmlFor="proof-file" className="mb-1 block text-sm font-medium text-gray-700">Collection proof image/document (optional)</label>
@@ -854,8 +922,11 @@ export default function OperatorRequestDetails({ requestId }: RequestDetailsProp
                     accept={ACCEPTED_UPLOAD_ACCEPT}
                     onChange={handleProofFileChange}
                     disabled={busy}
-                    className="block w-full rounded-lg border border-gray-300 bg-white p-2 text-sm text-gray-700 file:mr-3 file:rounded-lg file:border-0 file:bg-green-50 file:px-3 file:py-2 file:text-sm file:font-semibold file:text-green-700"
+                    aria-invalid={Boolean(fieldErrors["proof-file"])}
+                    aria-describedby={fieldErrors["proof-file"] ? "proof-file-error" : undefined}
+                    className={`block w-full rounded-lg border bg-white p-2 text-sm text-gray-700 file:mr-3 file:rounded-lg file:border-0 file:bg-green-50 file:px-3 file:py-2 file:text-sm file:font-semibold file:text-green-700 ${fieldErrors["proof-file"] ? INVALID_FIELD_CLASSES : VALID_FIELD_CLASSES}`}
                   />
+                  <FieldError id="proof-file-error" message={fieldErrors["proof-file"]} />
                   <div className="mt-2 flex flex-wrap items-center gap-3">
                     <button
                       type="button"
@@ -896,6 +967,7 @@ export default function OperatorRequestDetails({ requestId }: RequestDetailsProp
                     const draft = getWeightDraft(weightDrafts, item);
                     const weightId = `collected-weight-${categoryId}`;
                     const notesId = `collection-notes-${categoryId}`;
+                    const weightError = fieldErrors[weightId];
                     return (
                       <div key={categoryId} className="rounded-xl border border-[var(--border)] bg-[var(--surface-muted)] p-4">
                         <p className="font-medium text-[var(--foreground)]">{getCategoryLabel(item)}</p>
@@ -907,20 +979,24 @@ export default function OperatorRequestDetails({ requestId }: RequestDetailsProp
                               id={weightId}
                               type="number"
                               min="0"
+                              max={MAX_WEIGHT}
                               step="0.01"
                               inputMode="decimal"
                               value={draft.actualCollectedWeight}
-                              onChange={(event) => setWeightDraft(categoryId, { actualCollectedWeight: event.target.value })}
+                              onChange={(event) => { setWeightDraft(categoryId, { actualCollectedWeight: event.target.value }); clearFieldError(weightId); clearFieldError("collection-total"); setActionError(""); }}
                               disabled={busy}
-                              className="w-full rounded-lg border border-gray-300 px-4 py-2.5 text-sm text-[var(--foreground)] outline-none focus:border-green-600 focus:ring-2 focus:ring-green-100 disabled:bg-gray-100"
+                              aria-invalid={Boolean(weightError)}
+                              aria-describedby={weightError ? `${weightId}-error` : undefined}
+                              className={`w-full rounded-lg border px-4 py-2.5 text-sm text-[var(--foreground)] outline-none focus:border-green-600 focus:ring-2 focus:ring-green-100 disabled:bg-gray-100 ${weightError ? INVALID_FIELD_CLASSES : VALID_FIELD_CLASSES}`}
                             />
+                            <FieldError id={`${weightId}-error`} message={weightError} />
                           </div>
                           <div>
                             <label htmlFor={notesId} className="mb-1 block text-sm font-medium text-gray-700">Collection notes (optional)</label>
                             <input
                               id={notesId}
                               type="text"
-                              maxLength={500}
+                              maxLength={1000}
                               value={draft.collectionNotes}
                               onChange={(event) => setWeightDraft(categoryId, { collectionNotes: event.target.value })}
                               disabled={busy}
@@ -931,6 +1007,8 @@ export default function OperatorRequestDetails({ requestId }: RequestDetailsProp
                       </div>
                     );
                   })}
+
+                  <FieldError id="collection-total-error" message={fieldErrors["collection-total"]} />
 
                   <button
                     type="button"
@@ -1051,6 +1129,8 @@ export default function OperatorRequestDetails({ requestId }: RequestDetailsProp
                   const nonRecyclableId = `non-recyclable-${categoryId}`;
                   const centerId = `recycling-center-${categoryId}`;
                   const notesId = `processing-notes-${categoryId}`;
+                  const recyclableError = fieldErrors[recyclableId];
+                  const nonRecyclableError = fieldErrors[nonRecyclableId];
                   const actual = item.actualCollectedWeight;
                   return (
                     <div key={categoryId} className="rounded-xl border border-[var(--border)] bg-[var(--surface-muted)] p-4">
@@ -1074,13 +1154,17 @@ export default function OperatorRequestDetails({ requestId }: RequestDetailsProp
                               id={recyclableId}
                               type="number"
                               min="0"
+                              max={MAX_WEIGHT}
                               step="0.01"
                               inputMode="decimal"
                               value={draft.recyclableQuantity}
-                              onChange={(e) => setProcessingDraft(categoryId, { recyclableQuantity: e.target.value })}
+                              onChange={(e) => { setProcessingDraft(categoryId, { recyclableQuantity: e.target.value }); clearFieldError(recyclableId); clearFieldError(nonRecyclableId); setActionError(""); }}
                               disabled={busy}
-                              className="w-full rounded-lg border border-gray-300 px-4 py-2.5 text-sm text-[var(--foreground)] outline-none focus:border-green-600 focus:ring-2 focus:ring-green-100 disabled:bg-gray-100"
+                              aria-invalid={Boolean(recyclableError)}
+                              aria-describedby={recyclableError ? `${recyclableId}-error` : undefined}
+                              className={`w-full rounded-lg border px-4 py-2.5 text-sm text-[var(--foreground)] outline-none focus:border-green-600 focus:ring-2 focus:ring-green-100 disabled:bg-gray-100 ${recyclableError ? INVALID_FIELD_CLASSES : VALID_FIELD_CLASSES}`}
                             />
+                            <FieldError id={`${recyclableId}-error`} message={recyclableError} />
                           </div>
                           <div>
                             <label htmlFor={nonRecyclableId} className="mb-1 block text-sm font-medium text-gray-700">Non-recyclable weight ({item.unit})</label>
@@ -1088,13 +1172,17 @@ export default function OperatorRequestDetails({ requestId }: RequestDetailsProp
                               id={nonRecyclableId}
                               type="number"
                               min="0"
+                              max={MAX_WEIGHT}
                               step="0.01"
                               inputMode="decimal"
                               value={draft.nonRecyclableQuantity}
-                              onChange={(e) => setProcessingDraft(categoryId, { nonRecyclableQuantity: e.target.value })}
+                              onChange={(e) => { setProcessingDraft(categoryId, { nonRecyclableQuantity: e.target.value }); clearFieldError(nonRecyclableId); clearFieldError(recyclableId); setActionError(""); }}
                               disabled={busy}
-                              className="w-full rounded-lg border border-gray-300 px-4 py-2.5 text-sm text-[var(--foreground)] outline-none focus:border-green-600 focus:ring-2 focus:ring-green-100 disabled:bg-gray-100"
+                              aria-invalid={Boolean(nonRecyclableError)}
+                              aria-describedby={nonRecyclableError ? `${nonRecyclableId}-error` : undefined}
+                              className={`w-full rounded-lg border px-4 py-2.5 text-sm text-[var(--foreground)] outline-none focus:border-green-600 focus:ring-2 focus:ring-green-100 disabled:bg-gray-100 ${nonRecyclableError ? INVALID_FIELD_CLASSES : VALID_FIELD_CLASSES}`}
                             />
+                            <FieldError id={`${nonRecyclableId}-error`} message={nonRecyclableError} />
                           </div>
                           <div>
                             <label htmlFor={centerId} className="mb-1 block text-sm font-medium text-gray-700">Recycling center (optional)</label>

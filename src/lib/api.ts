@@ -106,7 +106,39 @@ export async function apiRequest<T>(
 export const getApiMessage = (
   error: unknown,
   fallback = "Something went wrong. Please try again.",
-): string => (error instanceof Error ? error.message : fallback);
+): string => {
+  if (!(error instanceof Error)) return fallback;
+
+  // Prefer server-provided messages (already user-safe) whenever they exist.
+  if (error instanceof ApiRequestError) {
+    const message = error.message.trim();
+    if (message) return message;
+    if (error.status === 401) return "Your session has expired. Please sign in again.";
+    if (error.status === 403) return "You don't have permission to perform this action.";
+    if (error.status === 429) return "Too many requests. Please wait a moment and try again.";
+    if (error.status >= 500) return "The server is temporarily unavailable. Please try again.";
+    return fallback;
+  }
+
+  // fetch() rejects with a generic TypeError when the network is unreachable.
+  // Surface a friendly message instead of the browser's technical wording.
+  const message = error.message.trim();
+  const lower = message.toLowerCase();
+  if (
+    error.name === "TypeError" ||
+    lower.includes("failed to fetch") ||
+    lower.includes("networkerror") ||
+    lower.includes("load failed") ||
+    lower.includes("network request failed")
+  ) {
+    return "Unable to reach the server. Check your connection and try again.";
+  }
+  if (error.name === "AbortError") {
+    return "The request took too long. Please try again.";
+  }
+
+  return message || fallback;
+};
 
 export const getApiFieldErrors = (error: unknown): Record<string, string> => {
   if (!(error instanceof ApiRequestError)) {

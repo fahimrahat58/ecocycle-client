@@ -7,6 +7,8 @@ import { motion } from "motion/react";
 import { MOTION_EASE, PRESS_TRANSITION } from "@/components/motion/app-motion";
 import { authClient } from "@/lib/auth-client";
 import { clearAuthTokenCache } from "@/lib/auth-runtime";
+import { clearCustomerResourceCache } from "@/hooks/use-customer-resource";
+import { clearProfileUpdate } from "@/lib/profile-sync";
 import { getAuthErrorMessage } from "@/lib/auth-messages";
 import {
   CUSTOMER_PICKUP_PATH,
@@ -113,6 +115,8 @@ function RegisterForm() {
       }
 
       clearAuthTokenCache();
+      clearCustomerResourceCache();
+      clearProfileUpdate();
       const destination = getPostAuthDestination("CUSTOMER", next);
       toast.success(
         "Account created successfully",
@@ -137,6 +141,8 @@ function RegisterForm() {
     setFieldErrors({});
     setLoading(true);
     try {
+      clearCustomerResourceCache();
+      clearProfileUpdate();
       const callbackURL = next ?? "/dashboard";
       const { error: authError } = await authClient.signIn.social({ provider: "google", callbackURL });
       if (authError) {

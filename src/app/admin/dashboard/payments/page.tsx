@@ -3,8 +3,9 @@
 import { useCallback, useState } from "react";
 import { PaginationBar } from "@/components/ui/pagination-bar";
 import AdminShell from "@/components/admin/admin-shell";
-import { EmptyState, ErrorState, StatusBadge } from "@/components/customer/feedback";
+import { EmptyState, ErrorState, FieldError, StatusBadge } from "@/components/customer/feedback";
 import { InlineDetailSkeleton, TableSkeleton } from "@/components/ui/skeletons";
+import { useToast } from "@/components/ui/toast";
 import { useAdminApi } from "@/hooks/use-admin-api";
 import { useCustomerResource } from "@/hooks/use-customer-resource";
 import { getApiMessage } from "@/lib/api";
@@ -46,6 +47,7 @@ const toIsoEnd = (value: string) => (value ? new Date(`${value}T23:59:59.999Z`).
 
 export default function AdminPaymentsPage() {
   const { call, session, isAdmin } = useAdminApi();
+  const toast = useToast();
   const [page, setPage] = useState(1);
   const [limit, setLimit] = useState(10);
   const [searchInput, setSearchInput] = useState("");
@@ -62,6 +64,7 @@ export default function AdminPaymentsPage() {
   const [detail, setDetail] = useState<AdminPayment | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const [detailError, setDetailError] = useState("");
+  const [filterErrors, setFilterErrors] = useState<{ currency?: string; createdTo?: string }>({});
 
   const load = useCallback(async (): Promise<AdminPaymentListData> => {
     return listAdminPayments(call, {
@@ -92,12 +95,14 @@ export default function AdminPaymentsPage() {
       const next = await getAdminPayment(call, id);
       setDetail(next);
     } catch (err) {
+      const message = getApiMessage(err, "Could not load payment details.");
       setDetail(null);
-      setDetailError(getApiMessage(err));
+      setDetailError(message);
+      toast.error("Could not load payment details", message);
     } finally {
       setDetailLoading(false);
     }
-  }, [call]);
+  }, [call, toast]);
 
   const openDetail = (id: string) => {
     setSelectedId(id);
@@ -106,14 +111,25 @@ export default function AdminPaymentsPage() {
 
   const applyFilters = (e: React.FormEvent) => {
     e.preventDefault();
+    const nextErrors: { currency?: string; createdTo?: string } = {};
+    const nextCurrency = currencyInput.trim().toUpperCase();
+    if (nextCurrency && !/^[A-Z]{3}$/.test(nextCurrency)) {
+      nextErrors.currency = "Use a 3-letter currency code, e.g. USD.";
+    }
+    if (createdFromInput && createdToInput && createdFromInput > createdToInput) {
+      nextErrors.createdTo = "The To date must be on or after the From date.";
+    }
+    setFilterErrors(nextErrors);
+    if (Object.keys(nextErrors).length > 0) return;
     setPage(1);
     setSearch(searchInput.trim());
-    setCurrency(currencyInput.trim().toUpperCase());
+    setCurrency(nextCurrency);
     setCreatedFrom(createdFromInput);
     setCreatedTo(createdToInput);
   };
 
   const resetFilters = () => {
+    setFilterErrors({});
     setSearchInput("");
     setSearch("");
     setPaymentStatus("all");
@@ -133,7 +149,7 @@ export default function AdminPaymentsPage() {
         Read-only monitoring only. No manual &quot;mark as paid&quot; action is available. Stripe session/payment intent IDs and secrets are not exposed.
       </div>
 
-      <form onSubmit={applyFilters} className="mb-6 grid grid-cols-1 gap-4 rounded-2xl border border-[var(--border)] bg-white p-4 shadow-sm sm:grid-cols-2 xl:grid-cols-[1.2fr_auto_auto_auto_auto_auto_auto] xl:items-end">
+      <form onSubmit={applyFilters} noValidate className="mb-6 grid grid-cols-1 gap-4 rounded-2xl border border-[var(--border)] bg-white p-4 shadow-sm sm:grid-cols-2 xl:grid-cols-[1.2fr_auto_auto_auto_auto_auto_auto] xl:items-end">
         <div className="min-w-0 sm:col-span-2 xl:col-span-1">
           <label htmlFor="pay-search" className="mb-1 block text-sm font-medium text-gray-700">Search</label>
           <input id="pay-search" value={searchInput} onChange={(e) => setSearchInput(e.target.value)} maxLength={100}
@@ -150,18 +166,22 @@ export default function AdminPaymentsPage() {
         </div>
         <div>
           <label htmlFor="pay-currency" className="mb-1 block text-sm font-medium text-gray-700">Currency</label>
-          <input id="pay-currency" value={currencyInput} onChange={(e) => setCurrencyInput(e.target.value.toUpperCase())} maxLength={3}
-            className="w-full rounded-lg border border-gray-300 bg-white px-4 py-2.5 text-sm uppercase text-[var(--foreground)] outline-none focus:border-[var(--primary)] focus:ring-4 focus:ring-[var(--ring)]" placeholder="USD" />
+          <input id="pay-currency" value={currencyInput} onChange={(e) => { setCurrencyInput(e.target.value.toUpperCase()); setFilterErrors((p) => ({ ...p, currency: undefined })); }} maxLength={3}
+            aria-invalid={Boolean(filterErrors.currency)} aria-describedby={filterErrors.currency ? "pay-currency-error" : undefined}
+            className={`w-full rounded-lg border bg-white px-4 py-2.5 text-sm uppercase text-[var(--foreground)] outline-none focus:border-[var(--primary)] focus:ring-4 focus:ring-[var(--ring)] ${filterErrors.currency ? "border-red-400 bg-red-50/40" : "border-gray-300"}`} placeholder="USD" />
+          <FieldError id="pay-currency-error" message={filterErrors.currency} />
         </div>
         <div>
           <label htmlFor="pay-from" className="mb-1 block text-sm font-medium text-gray-700">From</label>
-          <input id="pay-from" type="date" value={createdFromInput} onChange={(e) => setCreatedFromInput(e.target.value)}
+          <input id="pay-from" type="date" value={createdFromInput} onChange={(e) => { setCreatedFromInput(e.target.value); setFilterErrors((p) => ({ ...p, createdTo: undefined })); }}
             className="w-full rounded-lg border border-gray-300 bg-white px-4 py-2.5 text-sm text-[var(--foreground)] outline-none focus:border-[var(--primary)] focus:ring-4 focus:ring-[var(--ring)]" />
         </div>
         <div>
           <label htmlFor="pay-to" className="mb-1 block text-sm font-medium text-gray-700">To</label>
-          <input id="pay-to" type="date" value={createdToInput} onChange={(e) => setCreatedToInput(e.target.value)}
-            className="w-full rounded-lg border border-gray-300 bg-white px-4 py-2.5 text-sm text-[var(--foreground)] outline-none focus:border-[var(--primary)] focus:ring-4 focus:ring-[var(--ring)]" />
+          <input id="pay-to" type="date" value={createdToInput} onChange={(e) => { setCreatedToInput(e.target.value); setFilterErrors((p) => ({ ...p, createdTo: undefined })); }}
+            aria-invalid={Boolean(filterErrors.createdTo)} aria-describedby={filterErrors.createdTo ? "pay-to-error" : undefined}
+            className={`w-full rounded-lg border bg-white px-4 py-2.5 text-sm text-[var(--foreground)] outline-none focus:border-[var(--primary)] focus:ring-4 focus:ring-[var(--ring)] ${filterErrors.createdTo ? "border-red-400 bg-red-50/40" : "border-gray-300"}`} />
+          <FieldError id="pay-to-error" message={filterErrors.createdTo} />
         </div>
         <div>
           <label htmlFor="pay-sort" className="mb-1 block text-sm font-medium text-gray-700">Sort</label>

@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import AdminShell from "@/components/admin/admin-shell";
 import { AdminRequestDetailsView } from "@/components/admin/request-details-view";
-import { ErrorState } from "@/components/customer/feedback";
+import { ErrorState, FieldError } from "@/components/customer/feedback";
 import { InlineDetailSkeleton } from "@/components/ui/skeletons";
 import { useToast } from "@/components/ui/toast";
 import { useConfirm } from "@/components/ui/confirm-dialog";
@@ -53,6 +53,8 @@ export default function AdminRequestDetailPage() {
   const [actionBusy, setActionBusy] = useState<ActionBusy>(null);
   const [actionError, setActionError] = useState("");
   const [actionSuccess, setActionSuccess] = useState("");
+  const [operatorFieldError, setOperatorFieldError] = useState("");
+  const [reasonFieldError, setReasonFieldError] = useState("");
 
   const applyDetail = useCallback((next: AdminCollectionRequestDetail) => {
     setDetail(next);
@@ -114,11 +116,16 @@ export default function AdminRequestDetailPage() {
   }, [id, invalidId, isAdmin, loadDetail, ensureOperators]);
 
   const refreshAll = async (requestId: string) => {
-    syncAfterAdminRequestMutation(requestId);
+    syncAfterAdminRequestMutation();
     await loadDetail(requestId);
   };
 
-  const runSimpleAction = async (busyAction: Exclude<ActionBusy, null>, operation: () => Promise<unknown>, successMessage: string) => {
+  const runSimpleAction = async (
+    busyAction: Exclude<ActionBusy, null>,
+    operation: () => Promise<unknown>,
+    successMessage: string,
+    failureTitle: string,
+  ) => {
     if (!detail || actionBusy) return;
     setActionBusy(busyAction); setActionError(""); setActionSuccess("");
     try {
@@ -129,7 +136,7 @@ export default function AdminRequestDetailPage() {
     } catch (err) {
       const message = getApiMessage(err);
       setActionError(message);
-      toast.error("Action failed", message);
+      toast.error(failureTitle, message);
     } finally { setActionBusy(null); }
   };
 
@@ -147,36 +154,48 @@ export default function AdminRequestDetailPage() {
   const handleApprove = async () => {
     if (!detail || actionBusy) return;
     if (!operatorId) {
-      setActionError("Select an active operator before approving. Approval must assign an operator.");
+      const msg = "Select an active operator before approving. Approval must assign an operator.";
+      setOperatorFieldError(msg);
+      setActionError(msg);
       return;
     }
+    setOperatorFieldError("");
     const ok = await confirm({ title: "Approve and assign?", description: "This request will be approved and the selected operator will be assigned. The operator will then confirm the pickup schedule.", confirmLabel: "Approve and assign", tone: "default" });
     if (!ok) return;
-    await runSimpleAction("approve", () => approveAdminCollectionRequest(call, detail.id, { operatorId }), "Request approved and operator assigned successfully.");
+    await runSimpleAction("approve", () => approveAdminCollectionRequest(call, detail.id, { operatorId }), "Request approved and operator assigned successfully.", "Request approval failed");
   };
   const handleReject = async () => {
     if (!detail || actionBusy) return;
     const reason = rejectReason.trim();
-    if (reason.length < 5) { setActionError("Rejection reason is required (minimum 5 characters)."); return; }
+    if (reason.length < 5) {
+      const msg = "Rejection reason is required (minimum 5 characters).";
+      setReasonFieldError(msg);
+      setActionError(msg);
+      return;
+    }
+    setReasonFieldError("");
     const ok = await confirm({ title: "Reject request?", description: "This request will be rejected. This action cannot be undone.", confirmLabel: "Reject request", cancelLabel: "Go back", tone: "danger" });
     if (!ok) return;
-    await runSimpleAction("reject", () => rejectAdminCollectionRequest(call, detail.id, reason), "Request rejected successfully.");
+    await runSimpleAction("reject", () => rejectAdminCollectionRequest(call, detail.id, reason), "Request rejected successfully.", "Request rejection failed");
   };
   const handleAssign = async () => {
     if (!detail || !operatorId || actionBusy) return;
     const ok = await confirm({ title: "Assign operator?", description: "The selected operator will be assigned to this approved request.", confirmLabel: "Assign", tone: "default" });
     if (!ok) return;
-    await runSimpleAction("assign", () => assignOperatorToRequest(call, detail.id, operatorId), "Operator assigned successfully.");
+    await runSimpleAction("assign", () => assignOperatorToRequest(call, detail.id, operatorId), "Operator assigned successfully.", "Operator assignment failed");
   };
   const handleReassign = async () => {
     if (!detail || !operatorId || actionBusy) return;
     if (detail.assignedOperator?.id === operatorId) {
-      setActionError("This operator is already assigned to the request.");
+      const msg = "This operator is already assigned to the request.";
+      setOperatorFieldError(msg);
+      setActionError(msg);
       return;
     }
+    setOperatorFieldError("");
     const ok = await confirm({ title: "Reassign operator?", description: "This request will be reassigned to the selected operator.", confirmLabel: "Reassign", tone: "warning" });
     if (!ok) return;
-    await runSimpleAction("reassign", () => reassignOperatorToRequest(call, detail.id, operatorId), "Operator reassigned successfully.");
+    await runSimpleAction("reassign", () => reassignOperatorToRequest(call, detail.id, operatorId), "Operator reassigned successfully.", "Operator reassignment failed");
   };
 
   const busy = actionBusy !== null;
@@ -242,7 +261,14 @@ export default function AdminRequestDetailPage() {
                   <p className="text-sm font-semibold text-red-900">Reject request</p>
                   <p className="mt-1 text-xs text-red-800">A rejection reason is required. Only REQUESTED requests can be rejected.</p>
                   <label htmlFor="admin-reject-reason" className="mt-3 mb-1 block text-xs font-medium text-red-900">Rejection reason</label>
-                  <textarea id="admin-reject-reason" value={rejectReason} onChange={(e) => setRejectReason(e.target.value)} rows={3} maxLength={1000} disabled={busy} className="w-full rounded-lg border border-red-200 bg-white px-3 py-2 text-sm text-[var(--foreground)] outline-none focus:border-red-500 focus:ring-2 focus:ring-red-100 disabled:bg-[var(--surface-muted)]" placeholder="Explain why this request is being rejected..." />
+                  <textarea id="admin-reject-reason" value={rejectReason} onChange={(e) => { setRejectReason(e.target.value); setReasonFieldError(""); setActionError(""); }} rows={3} maxLength={1000} disabled={busy}
+                    aria-invalid={Boolean(reasonFieldError)} aria-describedby={reasonFieldError ? "admin-reject-reason-error" : undefined}
+                    className={`w-full rounded-lg border bg-white px-3 py-2 text-sm text-[var(--foreground)] outline-none focus:ring-2 disabled:bg-[var(--surface-muted)] ${reasonFieldError ? "border-red-500 ring-2 ring-red-100" : "border-red-200 focus:border-red-500 focus:ring-red-100"}`} placeholder="Explain why this request is being rejected..." />
+                  {reasonFieldError ? (
+                    <FieldError id="admin-reject-reason-error" message={reasonFieldError} />
+                  ) : rejectReason.length > 0 && rejectReason.trim().length < 5 ? (
+                    <p className="mt-1.5 text-xs text-red-700">At least 5 characters required ({rejectReason.trim().length}/5).</p>
+                  ) : null}
                   <button type="button" onClick={() => void handleReject()} disabled={busy || rejectReason.trim().length < 5} className="mt-3 rounded-lg bg-red-700 px-4 py-2 text-sm font-semibold text-white hover:bg-red-800 disabled:cursor-not-allowed disabled:opacity-60">{actionBusy === "reject" ? "Rejecting..." : "Reject request"}</button>
                 </div>
               )}
@@ -258,11 +284,14 @@ export default function AdminRequestDetailPage() {
                   <>
                     <label htmlFor="admin-operator-select" className="mb-1 block text-sm font-medium text-gray-700">Active operator</label>
                     {operatorsError ? <p className="mt-2 text-sm text-red-600">{operatorsError}</p> : (
-                      <select id="admin-operator-select" value={operatorId} onChange={(e) => setOperatorId(e.target.value)} disabled={busy} className="mt-1 w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm text-[var(--foreground)] disabled:bg-[var(--surface-muted)]">
+                      <select id="admin-operator-select" value={operatorId} onChange={(e) => { setOperatorId(e.target.value); setOperatorFieldError(""); setActionError(""); }} disabled={busy}
+                        aria-invalid={Boolean(operatorFieldError)} aria-describedby={operatorFieldError ? "admin-operator-select-error" : undefined}
+                        className={`mt-1 w-full rounded-lg border bg-white px-3 py-2.5 text-sm text-[var(--foreground)] disabled:bg-[var(--surface-muted)] ${operatorFieldError ? "border-red-400 bg-red-50/40" : "border-gray-300"}`}>
                         <option value="">Select operator</option>
                         {(operators ?? []).map((op) => <option key={op.id} value={op.id}>{op.name} ({op.email})</option>)}
                       </select>
                     )}
+                    <FieldError id="admin-operator-select-error" message={operatorFieldError} />
                     {!operatorsError && (operators?.length ?? 0) === 0 && <p className="mt-2 text-xs text-[var(--muted)]">No active operators available.</p>}
                     <div className="mt-3 flex flex-wrap gap-2">
                       {showAssign && <button type="button" onClick={() => void handleAssign()} disabled={!operatorId || busy} className={PRIMARY_BUTTON}>{actionBusy === "assign" ? "Assigning..." : "Assign operator"}</button>}

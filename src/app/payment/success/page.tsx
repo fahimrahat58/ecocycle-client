@@ -8,7 +8,7 @@ import { EmptyState, ErrorState, StatusBadge } from "@/components/customer/feedb
 import { useToast } from "@/components/ui/toast";
 import { VerificationSkeleton } from "@/components/ui/skeletons";
 import { useCustomerApi } from "@/hooks/use-customer-api";
-import { refreshCustomerResourcesByPrefix } from "@/hooks/use-customer-resource";
+import { syncAfterCustomerRequestMutation } from "@/lib/resource-sync";
 import {
   confirmCustomerCheckout,
   getCustomerRequest,
@@ -70,6 +70,7 @@ export default function PaymentSuccessPage() {
   const [error, setError] = useState("");
   const [isPolling, setIsPolling] = useState(false);
   const successToastShownRef = useRef(false);
+  const pollErrorToastShownRef = useRef(false);
 
   const canRun = isCustomer && Boolean(requestId);
 
@@ -104,6 +105,7 @@ export default function PaymentSuccessPage() {
       setLoading(true);
       setError("");
       setIsPolling(true);
+      pollErrorToastShownRef.current = false;
 
       // Persist references for refreshes/navigation (session_id is used only as a lookup key).
       rememberCheckoutRequest(requestId, sessionId || undefined);
@@ -123,14 +125,7 @@ export default function PaymentSuccessPage() {
 
             if (next.paymentStatus === "PAID") {
               clearLastCheckoutRequest();
-              refreshCustomerResourcesByPrefix("customer-requests:");
-              refreshCustomerResourcesByPrefix("customer-request:");
-              refreshCustomerResourcesByPrefix("customer-recent:");
-              refreshCustomerResourcesByPrefix("customer-analytics:");
-              refreshCustomerResourcesByPrefix("customer-payments:");
-              refreshCustomerResourcesByPrefix("admin-requests:");
-              refreshCustomerResourcesByPrefix("admin-analytics:");
-              refreshCustomerResourcesByPrefix("admin-payments:");
+              syncAfterCustomerRequestMutation();
               if (!successToastShownRef.current) {
                 successToastShownRef.current = true;
                 toast.success("Payment confirmed", "Your payment was verified successfully.");
@@ -147,8 +142,14 @@ export default function PaymentSuccessPage() {
         } catch (caught) {
           if (cancelled) return;
           // On transient read errors, keep trying until attempts exhausted.
-          setError(getApiMessage(caught, "Unable to verify payment status right now."));
+          const message = getApiMessage(caught, "Unable to verify payment status right now.");
+          setError(message);
           setLoading(false);
+          // Show a single error toast per verification run, not one per retry.
+          if (attempts >= maxAttempts && !pollErrorToastShownRef.current) {
+            pollErrorToastShownRef.current = true;
+            toast.error("Could not verify payment status", message);
+          }
         }
 
         if (attempts < maxAttempts && !cancelled) {
@@ -196,14 +197,7 @@ export default function PaymentSuccessPage() {
         setRequest(next);
         if (next.paymentStatus === "PAID") {
           clearLastCheckoutRequest();
-          refreshCustomerResourcesByPrefix("customer-requests:");
-          refreshCustomerResourcesByPrefix("customer-request:");
-          refreshCustomerResourcesByPrefix("customer-recent:");
-          refreshCustomerResourcesByPrefix("customer-analytics:");
-          refreshCustomerResourcesByPrefix("customer-payments:");
-          refreshCustomerResourcesByPrefix("admin-requests:");
-          refreshCustomerResourcesByPrefix("admin-analytics:");
-          refreshCustomerResourcesByPrefix("admin-payments:");
+          syncAfterCustomerRequestMutation();
           if (!successToastShownRef.current) {
             successToastShownRef.current = true;
             toast.success("Payment confirmed", "Your payment was verified successfully.");
@@ -211,7 +205,9 @@ export default function PaymentSuccessPage() {
         }
       }
     } catch (caught) {
-      setError(getApiMessage(caught, "Unable to verify payment status."));
+      const message = getApiMessage(caught, "Unable to verify payment status.");
+      setError(message);
+      toast.error("Could not verify payment status", message);
     } finally {
       setLoading(false);
     }

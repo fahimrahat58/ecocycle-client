@@ -6,6 +6,7 @@ import { startCustomerCheckout } from "@/lib/customer-api";
 import { useCustomerApi } from "@/hooks/use-customer-api";
 import { useToast } from "@/components/ui/toast";
 import { rememberCheckoutRequest } from "@/lib/payment";
+import { syncAfterCustomerRequestMutation } from "@/lib/resource-sync";
 
 interface PayNowButtonProps {
   requestId: string;
@@ -41,6 +42,9 @@ export default function PayNowButton({
       }
 
       rememberCheckoutRequest(requestId);
+      // Checkout creation moves the request/payment into PENDING; mark cached
+      // lists stale so they refresh after returning from Stripe.
+      syncAfterCustomerRequestMutation();
       window.location.assign(checkoutUrl.toString());
     } catch (caught) {
       const message = getApiMessage(caught);

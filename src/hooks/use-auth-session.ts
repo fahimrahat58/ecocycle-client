@@ -13,6 +13,8 @@ import {
   scheduleSessionRecovery,
   setAuthSubject,
 } from "@/lib/auth-runtime";
+import { clearCustomerResourceCache } from "@/hooks/use-customer-resource";
+import { clearProfileUpdate } from "@/lib/profile-sync";
 
 /**
  * Three-state authentication hook (loading / authenticated / unauthenticated).
@@ -27,6 +29,7 @@ export function useAuthSession() {
   const state = deriveAuthState(snapshot);
   const { refetch, isRefetching } = snapshot;
   const lastLoggedKeyRef = useRef("");
+  const previousUserIdRef = useRef<string | null>(null);
 
   useEffect(() => {
     registerSessionRefetch(refetch);
@@ -36,6 +39,19 @@ export function useAuthSession() {
     setAuthSubject(state.userId);
     if (state.status === "unauthenticated") {
       clearAuthTokenCache();
+      clearCustomerResourceCache();
+      clearProfileUpdate();
+      previousUserIdRef.current = null;
+    } else if (state.status === "authenticated") {
+      if (
+        previousUserIdRef.current &&
+        state.userId &&
+        previousUserIdRef.current !== state.userId
+      ) {
+        clearCustomerResourceCache();
+        clearProfileUpdate();
+      }
+      previousUserIdRef.current = state.userId ?? null;
     }
   }, [state.userId, state.status]);
 

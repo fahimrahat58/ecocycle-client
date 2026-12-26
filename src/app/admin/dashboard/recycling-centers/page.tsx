@@ -3,12 +3,13 @@
 import { useCallback, useState } from "react";
 import { PaginationBar } from "@/components/ui/pagination-bar";
 import AdminShell from "@/components/admin/admin-shell";
-import { EmptyState, ErrorState, StatusBadge } from "@/components/customer/feedback";
+import { EmptyState, ErrorState, FieldError, StatusBadge } from "@/components/customer/feedback";
 import { TableSkeleton } from "@/components/ui/skeletons";
 import { useAdminApi } from "@/hooks/use-admin-api";
 import { useConfirm } from "@/components/ui/confirm-dialog";
+import { useToast } from "@/components/ui/toast";
 import { useCustomerResource } from "@/hooks/use-customer-resource";
-import { getApiMessage } from "@/lib/api";
+import { getApiFieldErrors, getApiMessage } from "@/lib/api";
 import { syncAfterAdminMasterDataMutation } from "@/lib/resource-sync";
 import {
   createAdminRecyclingCenter,
@@ -21,18 +22,35 @@ import {
 } from "@/lib/admin-api";
 
 type StatusFilter = "all" | "active" | "inactive";
+type FormField = "name" | "address" | "description";
+type FormErrors = Partial<Record<FormField, string>>;
 
 const emptyForm = { name: "", address: "", description: "", isActive: true };
+const CENTER_FIELDS: FormField[] = ["name", "address", "description"];
+
+// Mirrors the backend recycling-center validation schema (name 2-200, address <= 200, description <= 500).
+function validateRecyclingCenter(values: typeof emptyForm): FormErrors {
+  const errors: FormErrors = {};
+  const name = values.name.trim();
+  const address = values.address.trim();
+  const description = values.description.trim();
+  if (name.length < 2 || name.length > 200) errors.name = "Name must be between 2 and 200 characters.";
+  if (address.length > 200) errors.address = "Address must be 200 characters or fewer.";
+  if (description.length > 500) errors.description = "Description must be 500 characters or fewer.";
+  return errors;
+}
 
 export default function AdminRecyclingCentersPage() {
   const { call, session, isAdmin } = useAdminApi();
   const confirm = useConfirm();
+  const toast = useToast();
   const [page, setPage] = useState(1);
   const [limit, setLimit] = useState(10);
   const [searchInput, setSearchInput] = useState("");
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState<StatusFilter>("all");
   const [form, setForm] = useState(emptyForm);
+  const [formErrors, setFormErrors] = useState<FormErrors>({});
   const [editingId, setEditingId] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [message, setMessage] = useState("");
@@ -71,6 +89,7 @@ export default function AdminRecyclingCentersPage() {
       description: center.description ?? "",
       isActive: center.isActive,
     });
+    setFormErrors({});
     setMessage("");
     setError("");
   };
@@ -78,14 +97,23 @@ export default function AdminRecyclingCentersPage() {
   const reset = () => {
     setEditingId(null);
     setForm(emptyForm);
+    setFormErrors({});
+  };
+
+  const onFieldChange = (field: FormField, value: string) => {
+    setForm((p) => ({ ...p, [field]: value }));
+    setFormErrors((p) => ({ ...p, [field]: undefined }));
   };
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (busy) return;
-    setBusy("save");
     setError("");
     setMessage("");
+    const nextErrors = validateRecyclingCenter(form);
+    setFormErrors(nextErrors);
+    if (Object.keys(nextErrors).length > 0) return;
+    setBusy("save");
     try {
       const payload = {
         name: form.name.trim(),
@@ -93,17 +121,27 @@ export default function AdminRecyclingCentersPage() {
         description: form.description.trim() || undefined,
         isActive: form.isActive,
       };
+      const msg = editingId ? "Recycling center updated." : "Recycling center created.";
       if (editingId) {
         await updateAdminRecyclingCenter(call, editingId, payload);
-        setMessage("Recycling center updated.");
       } else {
         await createAdminRecyclingCenter(call, payload);
-        setMessage("Recycling center created.");
       }
       reset();
+      syncAfterAdminMasterDataMutation("recycling-center");
       await refetch();
+      setMessage(msg);
+      toast.success(msg);
     } catch (err) {
-      setError(getApiMessage(err));
+      const fieldErrors = getApiFieldErrors(err);
+      const mapped: FormErrors = {};
+      for (const field of CENTER_FIELDS) {
+        if (fieldErrors[field]) mapped[field] = fieldErrors[field];
+      }
+      if (Object.keys(mapped).length > 0) setFormErrors(mapped);
+      const msg = getApiMessage(err);
+      setError(msg);
+      toast.error("Recycling center save failed", msg);
     } finally {
       setBusy(null);
     }
@@ -118,10 +156,15 @@ export default function AdminRecyclingCentersPage() {
     setMessage("");
     try {
       await setAdminRecyclingCenterStatus(call, center.id, !center.isActive);
+      syncAfterAdminMasterDataMutation("recycling-center");
       await refetch();
-      setMessage(`Recycling center ${center.isActive ? "deactivated" : "activated"}.`);
+      const msg = `Recycling center ${center.isActive ? "deactivated" : "activated"}.`;
+      setMessage(msg);
+      toast.success(msg);
     } catch (err) {
-      setError(getApiMessage(err));
+      const msg = getApiMessage(err);
+      setError(msg);
+      toast.error("Recycling center status update failed", msg);
     } finally {
       setBusy(null);
     }
@@ -136,10 +179,14 @@ export default function AdminRecyclingCentersPage() {
     setMessage("");
     try {
       await deleteAdminRecyclingCenter(call, center.id);
+      syncAfterAdminMasterDataMutation("recycling-center");
       await refetch();
       setMessage("Recycling center deleted.");
+      toast.success("Recycling center deleted.");
     } catch (err) {
-      setError(getApiMessage(err));
+      const msg = getApiMessage(err);
+      setError(msg);
+      toast.error("Recycling center delete failed", msg);
     } finally {
       setBusy(null);
     }
@@ -151,23 +198,32 @@ export default function AdminRecyclingCentersPage() {
         <section className="eco-card min-w-0 p-6">
           <h2 className="text-lg font-semibold text-[var(--foreground)]">{editingId ? "Edit recycling center" : "Create recycling center"}</h2>
           <p className="mt-1 text-sm text-[var(--muted)]">Only active recycling centers are selectable during processing.</p>
-          {message && <p className="mt-4 rounded-lg bg-green-50 px-3 py-2 text-sm text-green-700">{message}</p>}
-          {error && <p className="mt-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
-          <form onSubmit={submit} className="mt-5 space-y-4">
+          {message && <p role="status" className="mt-4 rounded-lg border border-green-200 bg-green-50 px-3 py-2 text-sm text-green-800">{message}</p>}
+          {error && <p role="alert" className="mt-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
+          <form onSubmit={submit} className="mt-5 space-y-4" noValidate>
             <div>
               <label htmlFor="rc-name" className="mb-1 block text-sm font-medium text-gray-700">Name</label>
-              <input id="rc-name" value={form.name} onChange={(e) => setForm((p) => ({ ...p, name: e.target.value }))} required minLength={2} maxLength={120}
-                className="w-full rounded-lg border border-gray-300 px-4 py-2.5 text-sm outline-none focus:border-[var(--primary)] focus:ring-4 focus:ring-[var(--ring)]" />
+              <input id="rc-name" value={form.name} onChange={(e) => onFieldChange("name", e.target.value)} required minLength={2} maxLength={200}
+                aria-invalid={Boolean(formErrors.name)}
+                aria-describedby={formErrors.name ? "rc-name-error" : undefined}
+                className={`w-full rounded-lg border px-4 py-2.5 text-sm outline-none focus:border-[var(--primary)] focus:ring-4 focus:ring-[var(--ring)] ${formErrors.name ? "border-red-400 bg-red-50/40" : "border-gray-300"}`} />
+              <FieldError id="rc-name-error" message={formErrors.name} />
             </div>
             <div>
               <label htmlFor="rc-address" className="mb-1 block text-sm font-medium text-gray-700">Address (optional)</label>
-              <input id="rc-address" value={form.address} onChange={(e) => setForm((p) => ({ ...p, address: e.target.value }))} maxLength={200}
-                className="w-full rounded-lg border border-gray-300 px-4 py-2.5 text-sm outline-none focus:border-[var(--primary)] focus:ring-4 focus:ring-[var(--ring)]" />
+              <input id="rc-address" value={form.address} onChange={(e) => onFieldChange("address", e.target.value)} maxLength={200}
+                aria-invalid={Boolean(formErrors.address)}
+                aria-describedby={formErrors.address ? "rc-address-error" : undefined}
+                className={`w-full rounded-lg border px-4 py-2.5 text-sm outline-none focus:border-[var(--primary)] focus:ring-4 focus:ring-[var(--ring)] ${formErrors.address ? "border-red-400 bg-red-50/40" : "border-gray-300"}`} />
+              <FieldError id="rc-address-error" message={formErrors.address} />
             </div>
             <div>
               <label htmlFor="rc-desc" className="mb-1 block text-sm font-medium text-gray-700">Description (optional)</label>
-              <textarea id="rc-desc" value={form.description} onChange={(e) => setForm((p) => ({ ...p, description: e.target.value }))} maxLength={500} rows={3}
-                className="w-full rounded-lg border border-gray-300 px-4 py-2.5 text-sm outline-none focus:border-[var(--primary)] focus:ring-4 focus:ring-[var(--ring)]" />
+              <textarea id="rc-desc" value={form.description} onChange={(e) => onFieldChange("description", e.target.value)} maxLength={500} rows={3}
+                aria-invalid={Boolean(formErrors.description)}
+                aria-describedby={formErrors.description ? "rc-desc-error" : undefined}
+                className={`w-full rounded-lg border px-4 py-2.5 text-sm outline-none focus:border-[var(--primary)] focus:ring-4 focus:ring-[var(--ring)] ${formErrors.description ? "border-red-400 bg-red-50/40" : "border-gray-300"}`} />
+              <FieldError id="rc-desc-error" message={formErrors.description} />
             </div>
             <label className="flex items-center gap-2 text-sm text-gray-700">
               <input type="checkbox" checked={form.isActive} onChange={(e) => setForm((p) => ({ ...p, isActive: e.target.checked }))} className="h-4 w-4 rounded border-gray-300" />

@@ -12,7 +12,7 @@ import { ThemeToggle } from "@/components/theme-toggle";
 import { UserAvatar } from "@/components/ui/user-avatar";
 import { useToast } from "@/components/ui/toast";
 import { DashboardFrameSkeleton, Skeleton } from "@/components/ui/skeletons";
-import { listMyNotifications, markAllNotificationsRead, markNotificationRead, notificationTargetHref, type AppNotification } from "@/lib/notification-api";
+import { listMyNotifications, markAllNotificationsRead, markNotificationRead, NOTIFICATIONS_CHANGED_EVENT, notificationTargetHref, type AppNotification } from "@/lib/notification-api";
 import type { ApiRequestOptions } from "@/lib/api";
 import { useRoleGuard } from "@/hooks/use-auth-session";
 import { authenticatedApiRequest, clearAuthTokenCache } from "@/lib/auth-runtime";
@@ -77,17 +77,27 @@ export function DashboardFrame({
     [],
   );
 
+  const notifRequestRef = useRef(0);
+  const notifInFlightRef = useRef(false);
+
   const refreshNotifications = async (openPanel = false) => {
     if (!allowed) return;
+    if (!openPanel && notifInFlightRef.current) return;
+    const requestId = notifRequestRef.current + 1;
+    notifRequestRef.current = requestId;
+    notifInFlightRef.current = true;
     try {
       if (openPanel) setNotifLoading(true);
       setNotifError("");
       const data = await listMyNotifications(call, { page: 1, limit: 6, unreadOnly: "false" });
+      if (requestId !== notifRequestRef.current) return;
       setNotifications(data.notifications ?? []);
       setUnreadCount(data.unreadCount ?? 0);
     } catch {
+      if (requestId !== notifRequestRef.current) return;
       if (openPanel) setNotifError("We couldn't load notifications. Please try again.");
     } finally {
+      if (requestId === notifRequestRef.current) notifInFlightRef.current = false;
       if (openPanel) setNotifLoading(false);
     }
   };
@@ -97,7 +107,19 @@ export function DashboardFrame({
     // eslint-disable-next-line react-hooks/set-state-in-effect -- initial async load
     void refreshNotifications();
     const id = window.setInterval(() => { void refreshNotifications(); }, 60000);
-    return () => window.clearInterval(id);
+    const onFocus = () => { void refreshNotifications(); };
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "visible") void refreshNotifications();
+    };
+    window.addEventListener("focus", onFocus);
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    window.addEventListener(NOTIFICATIONS_CHANGED_EVENT, onFocus);
+    return () => {
+      window.clearInterval(id);
+      window.removeEventListener("focus", onFocus);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+      window.removeEventListener(NOTIFICATIONS_CHANGED_EVENT, onFocus);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [allowed, pathname]);
 

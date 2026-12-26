@@ -1,7 +1,48 @@
 "use client";
 
 import { useCallback, useEffect, useSyncExternalStore } from "react";
-import { getApiMessage } from "@/lib/api";
+import { ApiRequestError, getApiMessage } from "@/lib/api";
+
+const currentPath = (): string =>
+  typeof window === "undefined" ? "" : window.location.pathname;
+
+const routeListeners = new Set<() => void>();
+let observedPath = "";
+let routeObserverInstalled = false;
+
+/**
+ * Detects client-side route changes (including navigations back to routes the
+ * App Router keeps mounted but hidden) so cached resources can revalidate on
+ * navigation without a full page reload.
+ */
+const installRouteObserver = (): void => {
+  if (routeObserverInstalled || typeof window === "undefined") return;
+  routeObserverInstalled = true;
+  observedPath = currentPath();
+
+  const notify = () => {
+    const next = currentPath();
+    if (next === observedPath) return;
+    observedPath = next;
+    for (const listener of routeListeners) listener();
+  };
+
+  const wrap = (method: "pushState" | "replaceState") => {
+    const original = window.history[method];
+    window.history[method] = function (
+      this: History,
+      ...args: Parameters<History["pushState"]>
+    ) {
+      const result = original.apply(this, args);
+      notify();
+      return result;
+    } as History["pushState"];
+  };
+
+  wrap("pushState");
+  wrap("replaceState");
+  window.addEventListener("popstate", notify);
+};
 
 export interface CustomerResourceState<T> {
   status: "idle" | "loading" | "success" | "error";
@@ -16,6 +57,22 @@ interface ResourceEntry<T> {
   activeRequest: number;
   inFlight: Promise<void> | null;
   stale: boolean;
+  /**
+   * Set when a refresh is requested while a request is already in flight
+   * (for example a mutation finishes during a background revalidation).
+   * The current request may carry pre-mutation data, so exactly one follow-up
+   * request is queued after it settles.
+   */
+  pendingRevalidate: boolean;
+  /** Route path at the time the current snapshot was requested. */
+  routePath: string;
+  /**
+   * True when the last completed load ran while the auth session was still
+   * resolving. The request never reached the API, so the snapshot must not be
+   * treated as the resource's real result; consumers retry as soon as their
+   * loader (which closes over the current session state) is re-subscribed.
+   */
+  awaitingAuth: boolean;
 }
 
 const IDLE_STATE: CustomerResourceState<never> = { status: "idle" };
@@ -33,6 +90,9 @@ const getEntry = <T,>(key: string): ResourceEntry<T> => {
       activeRequest: 0,
       inFlight: null,
       stale: false,
+      pendingRevalidate: false,
+      routePath: currentPath(),
+      awaitingAuth: false,
     };
     entries.set(key, entry);
   }
@@ -73,6 +133,8 @@ const runLoader = <T,>(
   const requestId = entry.activeRequest + 1;
   entry.activeRequest = requestId;
   entry.stale = false;
+  entry.pendingRevalidate = false;
+  entry.routePath = currentPath();
 
   if (!background) {
     commit(entry, { status: "loading" });
@@ -83,19 +145,45 @@ const runLoader = <T,>(
       const data = await loader();
 
       if (requestId === entry.activeRequest) {
+        entry.awaitingAuth = false;
         commit(entry, { status: "success", data });
       }
     } catch (error) {
-      if (requestId === entry.activeRequest && !background) {
-        commit(entry, {
-          status: "error",
-          error: getApiMessage(error),
-        });
+      if (requestId === entry.activeRequest) {
+        // The auth session was still resolving when this load ran. The
+        // request never reached the API, so keep the snapshot in its loading
+        // state (never cache the synthetic failure) and let the next
+        // subscribe with an authenticated loader retry immediately.
+        if (error instanceof ApiRequestError && error.code === "AUTH_LOADING") {
+          entry.awaitingAuth = true;
+          commit(entry, { status: "loading" });
+        } else if (!background) {
+          entry.awaitingAuth = false;
+          commit(entry, {
+            status: "error",
+            error: getApiMessage(error),
+          });
+        }
       }
       // Background revalidation failures preserve the existing snapshot.
     } finally {
       if (requestId === entry.activeRequest) {
         entry.inFlight = null;
+        if (entry.awaitingAuth && entry.listeners.size > 0 && entry.loader) {
+          // The loader captured here may predate the authenticated session.
+          // A new consumer subscribed with a fresh loader while this request
+          // was in flight, so give it one immediate retry with the current
+          // loader. If that loader is still unauthenticated it fails with
+          // AUTH_LOADING again (bounded to one retry per in-flight rejection),
+          // and the next subscribe after the session resolves retries again.
+          entry.awaitingAuth = false;
+          void runLoader(entry, hasData(entry));
+        } else if (entry.pendingRevalidate && entry.listeners.size > 0 && entry.loader) {
+          // A refresh was requested while this request was in flight. Run one
+          // follow-up request so post-mutation data replaces the stale snapshot.
+          entry.pendingRevalidate = false;
+          void runLoader(entry, hasData(entry));
+        }
       }
     }
   })();
@@ -106,11 +194,35 @@ const runLoader = <T,>(
 const hasData = <T,>(entry: ResourceEntry<T>): boolean =>
   entry.state.status === "success" && typeof entry.state.data !== "undefined";
 
-const revalidateEntry = (entry: ResourceEntry<unknown>, force = false): Promise<void> => {
-  if (!entry.loader) return Promise.resolve();
-  if (entry.inFlight) return entry.inFlight;
-  if (!force && !entry.stale && entry.state.status === "success") return Promise.resolve();
+/**
+ * Marks an entry stale and refreshes it if it has active consumers. When the
+ * entry is unmounted it stays cached (so the next mount renders immediately)
+ * and is revalidated on mount. If a request is already in flight, one
+ * follow-up request is queued instead of firing duplicate parallel requests.
+ */
+const refreshEntry = (entry: ResourceEntry<unknown>): Promise<void> => {
+  entry.stale = true;
+  if (!entry.loader || entry.listeners.size === 0) return Promise.resolve();
+  if (entry.inFlight) {
+    entry.pendingRevalidate = true;
+    return entry.inFlight;
+  }
   return runLoader(entry, hasData(entry));
+};
+
+const invalidateEntry = (entry: ResourceEntry<unknown>): void => {
+  entry.stale = true;
+  entry.activeRequest += 1;
+  entry.inFlight = null;
+  entry.pendingRevalidate = false;
+  entry.awaitingAuth = false;
+  if (entry.listeners.size > 0 && entry.loader) {
+    void runLoader(entry, hasData(entry));
+    return;
+  }
+  if (entry.listeners.size > 0) {
+    commit(entry, { status: "loading" } as CustomerResourceState<unknown>);
+  }
 };
 
 const matchesAnyPrefix = (key: string, prefixes: string[]): boolean =>
@@ -139,13 +251,19 @@ export function useCustomerResource<T>(
       if (entry.state.status === "loading" && !entry.inFlight) {
         void runLoader(entry);
       } else if (
-        revalidateOnMount &&
         !entry.inFlight &&
-        (entry.state.status === "success" || entry.state.status === "error" || entry.stale)
+        (entry.awaitingAuth ||
+          (revalidateOnMount &&
+            (entry.state.status === "success" || entry.state.status === "error" || entry.stale)))
       ) {
-        // Revalidate in the background when we already have data, so navigation
-        // back to a page shows fresh data without a loading flash.
+        // A load that ran before the session resolved never reached the API;
+        // the loader captured here closes over the current auth state, so
+        // retry right away. Otherwise revalidate in the background when we
+        // already have data, so navigation back to a page shows fresh data
+        // without a loading flash.
         void runLoader(entry, hasData(entry));
+      } else if (entry.stale && entry.inFlight) {
+        entry.pendingRevalidate = true;
       }
 
       return () => {
@@ -155,17 +273,28 @@ export function useCustomerResource<T>(
     [enabled, key, loader, revalidateOnMount],
   );
 
+  // The App Router keeps previously visited routes mounted but hidden, so a
+  // client-side navigation back does not remount consumers or fire `focus`.
+  // Revalidate mounted resources on route changes and whenever a consumer's
+  // effect is re-established after being hidden, so returning to a page shows
+  // data changed by other sessions without a manual refresh.
   useEffect(() => {
     if (!enabled || typeof window === "undefined") return;
+    installRouteObserver();
+
+    const entry = getEntry<T>(key);
+    entry.loader = loader;
 
     const revalidateIfActive = () => {
-      const entry = getEntry<T>(key);
-      entry.loader = loader;
-      if (entry.listeners.size === 0 || entry.inFlight) return;
-      // Keep existing data visible during focus/reconnect revalidation.
+      if (entry.listeners.size === 0) return;
+      // An in-flight request already reflects the latest server state; only
+      // mutation-driven refreshes queue a follow-up behind it.
+      if (entry.inFlight) return;
+      // Keep existing data visible during focus/reconnect/navigation revalidation.
       void runLoader(entry, hasData(entry));
     };
 
+    const onRouteChange = () => revalidateIfActive();
     const onFocus = () => revalidateIfActive();
     const onVisibilityChange = () => {
       if (document.visibilityState === "visible") revalidateIfActive();
@@ -175,10 +304,20 @@ export function useCustomerResource<T>(
     window.addEventListener("focus", onFocus);
     document.addEventListener("visibilitychange", onVisibilityChange);
     window.addEventListener("online", onOnline);
+    routeListeners.add(onRouteChange);
+
+    // Revalidate when a route that was previously hidden becomes visible
+    // again (the snapshot was requested on another path). The first mount
+    // (routePath === "") is handled by the subscribe branch.
+    if (entry.routePath !== "" && entry.routePath !== currentPath()) {
+      revalidateIfActive();
+    }
+
     return () => {
       window.removeEventListener("focus", onFocus);
       document.removeEventListener("visibilitychange", onVisibilityChange);
       window.removeEventListener("online", onOnline);
+      routeListeners.delete(onRouteChange);
     };
   }, [enabled, key, loader]);
 
@@ -209,6 +348,13 @@ export function useCustomerResource<T>(
     entry.loader = loader;
 
     if (entry.inFlight) {
+      // A mutation may have requested fresh data while this request was
+      // running. Await the queued follow-up so callers observe fresh data.
+      if (entry.pendingRevalidate) {
+        const current = entry.inFlight;
+        await current;
+        return entry.inFlight ?? Promise.resolve();
+      }
       return entry.inFlight;
     }
 
@@ -228,6 +374,8 @@ export function useCustomerResource<T>(
       entry.activeRequest += 1;
       entry.inFlight = null;
       entry.stale = false;
+      entry.pendingRevalidate = false;
+      entry.awaitingAuth = false;
       commit(entry, { status: "success", data });
     },
     [enabled, key, loader],
@@ -243,10 +391,8 @@ export function useCustomerResource<T>(
  */
 export function refreshCustomerResource(key: string): Promise<void> {
   const entry = entries.get(key);
-  if (!entry || !entry.loader) return Promise.resolve();
-  entry.stale = true;
-  if (entry.listeners.size === 0) return Promise.resolve();
-  return runLoader(entry, hasData(entry));
+  if (!entry) return Promise.resolve();
+  return refreshEntry(entry);
 }
 
 /**
@@ -256,73 +402,44 @@ export function refreshCustomerResource(key: string): Promise<void> {
 export function invalidateCustomerResource(key: string): void {
   const entry = entries.get(key);
   if (!entry) return;
-  entry.stale = true;
-  entry.activeRequest += 1;
-  entry.inFlight = null;
-  if (entry.listeners.size > 0 && entry.loader) {
-    void runLoader(entry, hasData(entry));
-    return;
+  invalidateEntry(entry);
+  if (entry.listeners.size === 0) {
+    entries.delete(key);
   }
-  if (entry.listeners.size > 0) {
-    commit(entry, { status: "loading" } as CustomerResourceState<unknown>);
-    return;
-  }
-  entries.delete(key);
 }
 
 export function refreshCustomerResourcesByPrefix(prefix: string): void {
   for (const [key, entry] of entries) {
     if (!key.startsWith(prefix) || !entry.loader) continue;
-    entry.stale = true;
-    if (entry.listeners.size > 0) {
-      void runLoader(entry, hasData(entry));
-    }
+    void refreshEntry(entry);
   }
 }
 
 export function invalidateCustomerResourcesByPrefix(prefix: string): void {
   for (const [key, entry] of entries) {
     if (!key.startsWith(prefix)) continue;
-    entry.stale = true;
-    entry.activeRequest += 1;
-    entry.inFlight = null;
-    if (entry.listeners.size > 0 && entry.loader) {
-      void runLoader(entry, hasData(entry));
-      continue;
+    invalidateEntry(entry);
+    if (entry.listeners.size === 0) {
+      entries.delete(key);
     }
-    if (entry.listeners.size > 0) {
-      commit(entry, { status: "loading" } as CustomerResourceState<unknown>);
-      continue;
-    }
-    entries.delete(key);
   }
 }
 
 export function invalidateCustomerResources(prefixes: string[]): void {
   for (const [key, entry] of entries) {
     if (!matchesAnyPrefix(key, prefixes)) continue;
-    entry.stale = true;
-    entry.activeRequest += 1;
-    entry.inFlight = null;
-    if (entry.listeners.size > 0 && entry.loader) {
-      void runLoader(entry, hasData(entry));
-      continue;
+    invalidateEntry(entry);
+    if (entry.listeners.size === 0) {
+      entries.delete(key);
     }
-    if (entry.listeners.size > 0) {
-      commit(entry, { status: "loading" } as CustomerResourceState<unknown>);
-      continue;
-    }
-    entries.delete(key);
   }
 }
 
 export function refreshCustomerResources(prefixes: string[]): void {
+  const uniquePrefixes = Array.from(new Set(prefixes));
   for (const [key, entry] of entries) {
-    if (!matchesAnyPrefix(key, prefixes) || !entry.loader) continue;
-    entry.stale = true;
-    if (entry.listeners.size > 0) {
-      void runLoader(entry, hasData(entry));
-    }
+    if (!matchesAnyPrefix(key, uniquePrefixes) || !entry.loader) continue;
+    void refreshEntry(entry);
   }
 }
 
@@ -335,6 +452,8 @@ export function clearCustomerResourceCache(): void {
     entry.activeRequest += 1;
     entry.inFlight = null;
     entry.stale = true;
+    entry.pendingRevalidate = false;
+    entry.awaitingAuth = false;
     entry.loader = null;
     if (entry.listeners.size > 0) {
       commit(entry, { status: "idle" } as CustomerResourceState<unknown>);

@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import DashboardShell from "@/components/customer/dashboard-shell";
-import { ErrorState } from "@/components/customer/feedback";
+import { useToast } from "@/components/ui/toast";
 import { useCustomerApi } from "@/hooks/use-customer-api";
 import { sendCustomerChatMessage, type ChatMessage } from "@/lib/ai-api";
 import { getApiMessage } from "@/lib/api";
@@ -19,6 +19,7 @@ const SUGGESTIONS = [
 
 export default function CustomerAssistantPage() {
   const { call, isCustomer } = useCustomerApi();
+  const toast = useToast();
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
@@ -34,14 +35,18 @@ export default function CustomerAssistantPage() {
     const trimmed = content.trim();
     if (!trimmed || busy) return;
     if (trimmed.length > MAX_MESSAGE_CHARS) {
-      setError(`Messages must be ${MAX_MESSAGE_CHARS} characters or fewer.`);
+      const message = `Messages must be ${MAX_MESSAGE_CHARS} characters or fewer.`;
+      setError(message);
+      toast.error("Message not sent", message);
       return;
     }
     const userMessage: ChatMessage = { role: "user", content: trimmed };
     const outgoing = [...messages, userMessage].slice(-12);
     const totalChars = outgoing.reduce((sum, item) => sum + item.content.length, 0);
     if (totalChars > MAX_CONVERSATION_CHARS) {
-      setError("This conversation is too long. Start a new chat to continue.");
+      const message = "This conversation is too long. Start a new chat to continue.";
+      setError(message);
+      toast.error("Message not sent", message);
       return;
     }
     setMessages((current) => [...current, userMessage]);
@@ -58,8 +63,10 @@ export default function CustomerAssistantPage() {
         const last = current[current.length - 1];
         return last === userMessage ? current.slice(0, -1) : current;
       });
+      const message = getApiMessage(sendError, "The assistant is unavailable right now.");
       setFailedMessage(trimmed);
-      setError(getApiMessage(sendError, "The assistant is unavailable right now."));
+      setError(message);
+      toast.error("Message not sent", message);
     } finally {
       setBusy(false);
     }
@@ -194,21 +201,26 @@ export default function CustomerAssistantPage() {
 
           {error && (
             <div className="px-5 pb-3">
-              <ErrorState message={error} />
-              {failedMessage && (
-                <button
-                  type="button"
-                  onClick={retryLast}
-                  disabled={busy || !isCustomer}
-                  className="mt-2 rounded-xl border border-[var(--border)] bg-white px-4 py-2 text-xs font-semibold text-[var(--foreground)] hover:bg-[var(--surface-muted)] disabled:opacity-60"
-                >
-                  {busy ? "Retrying..." : "Retry message"}
-                </button>
-              )}
+              <div
+                role="alert"
+                className="flex flex-col gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 sm:flex-row sm:items-center sm:justify-between"
+              >
+                <p className="font-medium">{error}</p>
+                {failedMessage && (
+                  <button
+                    type="button"
+                    onClick={retryLast}
+                    disabled={busy || !isCustomer}
+                    className="shrink-0 self-start rounded-lg border border-red-200 bg-white px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-100 disabled:opacity-60 sm:self-auto"
+                  >
+                    {busy ? "Retrying..." : "Retry message"}
+                  </button>
+                )}
+              </div>
             </div>
           )}
 
-          <form onSubmit={handleSubmit} className="border-t border-[var(--border)] bg-white p-4">
+          <form onSubmit={handleSubmit} noValidate className="border-t border-[var(--border)] bg-white p-4">
             <label htmlFor="assistant-message" className="sr-only">
               Your message
             </label>
@@ -225,8 +237,12 @@ export default function CustomerAssistantPage() {
                 maxLength={MAX_MESSAGE_CHARS}
                 rows={3}
                 disabled={!isCustomer || busy}
+                aria-invalid={Boolean(error)}
+                aria-describedby={error ? "assistant-message-error" : undefined}
                 placeholder="Ask a question about recycling or EcoCycle..."
-                className="flex-1 rounded-xl border border-gray-300 bg-white px-4 py-3 text-sm text-gray-900 outline-none focus:border-[var(--primary)] focus:ring-4 focus:ring-[var(--ring)] disabled:bg-gray-100"
+                className={`flex-1 rounded-xl border bg-white px-4 py-3 text-sm text-gray-900 outline-none focus:border-[var(--primary)] focus:ring-4 focus:ring-[var(--ring)] disabled:bg-gray-100 ${
+                  error ? "border-red-400 bg-red-50/40" : "border-gray-300"
+                }`}
               />
               <button
                 type="submit"
@@ -236,6 +252,11 @@ export default function CustomerAssistantPage() {
                 {busy ? "Sending..." : "Send"}
               </button>
             </div>
+            {error && (
+              <p id="assistant-message-error" className="mt-2 text-sm text-red-600">
+                {error}
+              </p>
+            )}
             <div className="mt-2 flex items-center justify-between gap-3">
               <p className="text-xs text-[var(--muted)]">
                 Enter to send, Shift + Enter for a new line. Don&apos;t include sensitive personal or

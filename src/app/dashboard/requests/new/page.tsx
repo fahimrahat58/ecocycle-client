@@ -18,7 +18,8 @@ import { useToast } from "@/components/ui/toast";
 import { useConfirm } from "@/components/ui/confirm-dialog";
 import { Icons } from "@/components/ui/icons";
 import { useCustomerApi } from "@/hooks/use-customer-api";
-import { refreshCustomerResourcesByPrefix, useCustomerResource } from "@/hooks/use-customer-resource";
+import { useCustomerResource } from "@/hooks/use-customer-resource";
+import { syncAfterCustomerRequestMutation } from "@/lib/resource-sync";
 import { getApiMessage } from "@/lib/api";
 import {
   createCustomerRequest,
@@ -476,11 +477,7 @@ export default function NewCollectionRequestPage() {
       applyStep(1);
       scrollTop();
       // Refresh affected cached dashboards/lists so new request appears without manual reload.
-      refreshCustomerResourcesByPrefix("customer-requests:");
-      refreshCustomerResourcesByPrefix("customer-recent:");
-      refreshCustomerResourcesByPrefix("customer-analytics:");
-      refreshCustomerResourcesByPrefix("admin-requests:");
-      refreshCustomerResourcesByPrefix("admin-analytics:");
+      syncAfterCustomerRequestMutation();
       toast.success(
         "Collection request submitted",
         `Request ${request.requestNumber ?? formatRequestNumber(request.id)} is now awaiting review.`,

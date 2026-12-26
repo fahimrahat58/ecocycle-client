@@ -7,6 +7,8 @@ import { motion } from "motion/react";
 import { MOTION_EASE, PRESS_TRANSITION } from "@/components/motion/app-motion";
 import { authClient } from "@/lib/auth-client";
 import { clearAuthTokenCache, primeAuthToken } from "@/lib/auth-runtime";
+import { clearCustomerResourceCache } from "@/hooks/use-customer-resource";
+import { clearProfileUpdate } from "@/lib/profile-sync";
 import { apiRequest } from "@/lib/api";
 import { getAuthErrorMessage } from "@/lib/auth-messages";
 import {
@@ -61,8 +63,10 @@ function LoginForm() {
         return;
       }
 
-      // A new session must never reuse a token cached for a previous user.
+      // A new session must never reuse a token or cached resource data from a previous user.
       clearAuthTokenCache();
+      clearCustomerResourceCache();
+      clearProfileUpdate();
 
       const { data: tokenData, error: tokenError } = await authClient.token();
       if (tokenError || !tokenData?.token) {
@@ -111,6 +115,8 @@ function LoginForm() {
     setFieldErrors({});
     setLoading(true);
     try {
+      clearCustomerResourceCache();
+      clearProfileUpdate();
       const callbackURL = next ?? "/dashboard";
       const { error: authError } = await authClient.signIn.social({ provider: "google", callbackURL });
       if (authError) {

@@ -71,6 +71,7 @@ export default function AdminCategoriesPage() {
     setActionSuccess("");
     try {
       await setAdminCategoryStatus(call, id, nextActive);
+      syncAfterAdminMasterDataMutation("category");
       await refetch();
       setActionSuccess(`Category ${nextActive ? "activated" : "deactivated"} successfully.`);
       toast.success(`Category ${nextActive ? "activated" : "deactivated"} successfully.`);
@@ -91,6 +92,7 @@ export default function AdminCategoriesPage() {
     setActionSuccess("");
     try {
       const result = await deleteAdminCategory(call, id);
+      syncAfterAdminMasterDataMutation("category");
       await refetch();
       const msg = result.action === "deactivated"
         ? `Category was referenced by ${result.referenceCount} collection request(s) and was deactivated instead of deleted.`

@@ -8,11 +8,13 @@ import { EmptyState, ErrorState, StatusBadge } from "@/components/customer/feedb
 import { CardListSkeleton } from "@/components/ui/skeletons";
 import { useCustomerApi } from "@/hooks/use-customer-api";
 import { useCustomerResource } from "@/hooks/use-customer-resource";
+import { useToast } from "@/components/ui/toast";
 import { getApiMessage } from "@/lib/api";
 import { listMyNotifications, markAllNotificationsRead, markNotificationRead, notificationTargetHref, type NotificationListData } from "@/lib/notification-api";
 
 export default function CustomerNotificationsPage() {
   const { call, session, isCustomer } = useCustomerApi();
+  const toast = useToast();
   const [page, setPage] = useState(1);
   const [limit, setLimit] = useState(10);
   const [unreadOnly, setUnreadOnly] = useState(false);
@@ -31,14 +33,33 @@ export default function CustomerNotificationsPage() {
 
   const markOne = async (id: string) => {
     if (busy) return; setBusy(id); setActionError(""); setMessage("");
-    try { await markNotificationRead(call, id); await refetch(); }
-    catch (err) { setActionError(getApiMessage(err)); }
+    try {
+      await markNotificationRead(call, id);
+      toast.success("Notification marked as read.");
+      await refetch();
+    }
+    catch (err) {
+      const msg = getApiMessage(err);
+      setActionError(msg);
+      toast.error("Could not update notification", msg);
+    }
     finally { setBusy(null); }
   };
   const markAll = async () => {
     if (busy) return; setBusy("all"); setActionError(""); setMessage("");
-    try { const res = await markAllNotificationsRead(call); await refetch(); setMessage(res.updatedCount > 0 ? `${res.updatedCount} notification(s) marked as read.` : "No unread notifications."); }
-    catch (err) { setActionError(getApiMessage(err)); }
+    try {
+      const res = await markAllNotificationsRead(call);
+      await refetch();
+      const msg = res.updatedCount > 0 ? `${res.updatedCount} notification(s) marked as read.` : "No unread notifications.";
+      setMessage(msg);
+      if (res.updatedCount > 0) toast.success(msg);
+      else toast.info(msg);
+    }
+    catch (err) {
+      const msg = getApiMessage(err);
+      setActionError(msg);
+      toast.error("Could not mark notifications as read", msg);
+    }
     finally { setBusy(null); }
   };
 
@@ -57,8 +78,8 @@ export default function CustomerNotificationsPage() {
         </button>
       </div>
 
-      {message && <p className="mb-4 rounded-xl border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800">{message}</p>}
-      {actionError && <p className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{actionError}</p>}
+      {message && <p role="status" className="mb-4 rounded-xl border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800">{message}</p>}
+      {actionError && <p role="alert" className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{actionError}</p>}
 
       {state.status === "loading" && <CardListSkeleton count={4} variant="notification" label="Loading notifications" />}
       {state.status === "error" && <ErrorState message={state.error ?? "Something went wrong."} onRetry={() => void refetch()} />}

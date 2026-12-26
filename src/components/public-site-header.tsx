@@ -8,6 +8,7 @@ import { MOTION_EASE, PRESS_TRANSITION } from "@/components/motion/app-motion";
 import { authClient } from "@/lib/auth-client";
 import { clearAuthTokenCache } from "@/lib/auth-runtime";
 import { clearProfileUpdate, useEffectiveProfile } from "@/lib/profile-sync";
+import { clearCustomerResourceCache } from "@/hooks/use-customer-resource";
 import { useAuthSession } from "@/hooks/use-auth-session";
 import { getAuthErrorMessage } from "@/lib/auth-messages";
 import { Icons } from "@/components/ui/icons";
@@ -79,6 +80,7 @@ export function PublicSiteHeader() {
       const { error } = await authClient.signOut();
       if (error) throw error;
       clearAuthTokenCache();
+      clearCustomerResourceCache();
       clearProfileUpdate();
       setProfileOpen(false);
       setMobileOpen(false);

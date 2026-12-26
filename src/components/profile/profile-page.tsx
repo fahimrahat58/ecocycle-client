@@ -9,15 +9,13 @@ import {
   type FormEvent,
   type ReactNode,
 } from "react";
-import { ErrorState } from "@/components/customer/feedback";
+import { ErrorState, FieldError } from "@/components/customer/feedback";
 import { ProfileSkeleton } from "@/components/ui/skeletons";
 import { Icons } from "@/components/ui/icons";
 import { useToast } from "@/components/ui/toast";
 import { UserAvatar } from "@/components/ui/user-avatar";
-import {
-  refreshCustomerResource,
-  useCustomerResource,
-} from "@/hooks/use-customer-resource";
+import { useCustomerResource } from "@/hooks/use-customer-resource";
+import { syncAfterProfileMutation } from "@/lib/resource-sync";
 import { ApiRequestError, getApiMessage } from "@/lib/api";
 import {
   getProfile,
@@ -106,6 +104,8 @@ function ProfileEditor({
   const [saving, setSaving] = useState(false);
   const [phase, setPhase] = useState<"idle" | "uploading" | "saving">("idle");
   const [formError, setFormError] = useState("");
+  const [nameError, setNameError] = useState("");
+  const [phoneError, setPhoneError] = useState("");
 
   // Revoke the object URL whenever a new preview replaces it or the editor unmounts.
   useEffect(() => {
@@ -126,17 +126,23 @@ function ProfileEditor({
     if (!file) return;
 
     if (!isSupportedImageType(file.type)) {
-      setFormError("Profile image must be a JPEG, PNG, or WebP file.");
+      const message = "Profile image must be a JPEG, PNG, or WebP file.";
+      setFormError(message);
+      toast.error("Invalid profile image", message);
       event.target.value = "";
       return;
     }
     if (file.size <= 0) {
-      setFormError("Profile image file cannot be empty.");
+      const message = "Profile image file cannot be empty.";
+      setFormError(message);
+      toast.error("Invalid profile image", message);
       event.target.value = "";
       return;
     }
     if (file.size > UPLOAD_MAX_BYTES) {
-      setFormError("Profile image must be 5 MiB or smaller.");
+      const message = "Profile image must be 5 MiB or smaller.";
+      setFormError(message);
+      toast.error("Invalid profile image", message);
       event.target.value = "";
       return;
     }
@@ -163,37 +169,48 @@ function ProfileEditor({
     setImageFile(null);
     setPreviewUrl(null);
     setFormError("");
+    setNameError("");
+    setPhoneError("");
     if (fileInputRef.current) fileInputRef.current.value = "";
     onReset?.();
   };
 
+  // Returns the first blocking error (for the summary banner) while recording
+  // per-field messages so each input shows its own error next to it.
   const validate = (): string => {
+    let firstError = "";
     const trimmedName = name.trim();
-    if (trimmedName.length < 2) return "Full name must be at least 2 characters.";
-    if (trimmedName.length > 100) return "Full name must be 100 characters or fewer.";
+    let nextNameError = "";
+    if (trimmedName.length < 2) nextNameError = "Full name must be at least 2 characters.";
+    else if (trimmedName.length > 100) nextNameError = "Full name must be 100 characters or fewer.";
+    setNameError(nextNameError);
+    if (nextNameError && !firstError) firstError = nextNameError;
 
+    let nextPhoneError = "";
     if (allowPhone) {
       const trimmedPhone = phoneNumber.trim();
       if (trimmedPhone && !/^[+0-9()\-\s]+$/.test(trimmedPhone)) {
-        return "Phone number contains invalid characters.";
-      }
-      if (trimmedPhone && (trimmedPhone.length < 7 || trimmedPhone.length > 30)) {
-        return "Phone number must be between 7 and 30 characters.";
+        nextPhoneError = "Phone number contains invalid characters.";
+      } else if (trimmedPhone && (trimmedPhone.length < 7 || trimmedPhone.length > 30)) {
+        nextPhoneError = "Phone number must be between 7 and 30 characters.";
       }
     }
+    setPhoneError(nextPhoneError);
+    if (nextPhoneError && !firstError) firstError = nextPhoneError;
 
     if (imageFile) {
       if (!isSupportedImageType(imageFile.type)) {
-        return "Profile image must be a JPEG, PNG, or WebP file.";
+        return firstError || "Profile image must be a JPEG, PNG, or WebP file.";
       }
       if (imageFile.size <= 0) {
-        return "Profile image file cannot be empty.";
+        return firstError || "Profile image file cannot be empty.";
       }
       if (imageFile.size > UPLOAD_MAX_BYTES) {
-        return "Profile image must be 5 MiB or smaller.";
+        return firstError || "Profile image must be 5 MiB or smaller.";
       }
     }
 
+    if (firstError) return firstError;
     if (!hasChanges) return "You haven't made any changes yet.";
     return "";
   };
@@ -257,6 +274,7 @@ function ProfileEditor({
       setBaseline(nextBaseline);
       if (fileInputRef.current) fileInputRef.current.value = "";
       onSaved(updated);
+      toast.success("Profile updated successfully.");
     } catch (caught) {
       // If the upload succeeded but the profile update was rejected, remove the
       // orphaned upload so no duplicate/abandoned image is left behind. Network
@@ -324,12 +342,15 @@ function ProfileEditor({
             <input
               id="profile-name"
               value={name}
-              onChange={(event) => setName(event.target.value)}
+              onChange={(event) => { setName(event.target.value); setNameError(""); setFormError(""); }}
               autoComplete="name"
               maxLength={100}
               disabled={saving}
-              className={INPUT_CLASSES}
+              aria-invalid={Boolean(nameError)}
+              aria-describedby={nameError ? "profile-name-error" : undefined}
+              className={`${INPUT_CLASSES} ${nameError ? "border-red-400 bg-red-50/40" : ""}`}
             />
+            <FieldError id="profile-name-error" message={nameError} />
           </div>
 
           {allowPhone && (
@@ -340,13 +361,16 @@ function ProfileEditor({
               <input
                 id="profile-phone"
                 value={phoneNumber}
-                onChange={(event) => setPhoneNumber(event.target.value)}
+                onChange={(event) => { setPhoneNumber(event.target.value); setPhoneError(""); setFormError(""); }}
                 autoComplete="tel"
                 inputMode="tel"
                 maxLength={30}
                 disabled={saving}
-                className={INPUT_CLASSES}
+                aria-invalid={Boolean(phoneError)}
+                aria-describedby={phoneError ? "profile-phone-error" : undefined}
+                className={`${INPUT_CLASSES} ${phoneError ? "border-red-400 bg-red-50/40" : ""}`}
               />
+              <FieldError id="profile-phone-error" message={phoneError} />
             </div>
           )}
 
@@ -463,8 +487,9 @@ export function ProfilePageBody({
       name: updated.name,
       image: updated.image ?? null,
     });
-    // Silently revalidate in the background; the confirmed response is already displayed.
-    void refreshCustomerResource(resourceKey);
+    // Silently revalidate the profile and identity-bearing lists in the background;
+    // the confirmed response is already displayed.
+    syncAfterProfileMutation();
   };
 
   return (

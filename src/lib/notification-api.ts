@@ -44,13 +44,22 @@ export const listMyNotifications = async (
   return response.data;
 };
 
+export const NOTIFICATIONS_CHANGED_EVENT = "ecocycle:notifications-changed";
+
+export const notifyNotificationsChanged = (): void => {
+  if (typeof window === "undefined") return;
+  window.dispatchEvent(new Event(NOTIFICATIONS_CHANGED_EVENT));
+};
+
 export const markNotificationRead = async (call: NotificationApiCall, id: string): Promise<AppNotification> => {
   const response = await call<ApiEnvelope<AppNotification>>(`/notifications/${encodeURIComponent(id)}/read`, { method: "PATCH" });
+  notifyNotificationsChanged();
   return response.data;
 };
 
 export const markAllNotificationsRead = async (call: NotificationApiCall): Promise<{ updatedCount: number }> => {
   const response = await call<ApiEnvelope<{ updatedCount: number }>>("/notifications/read-all", { method: "PATCH" });
+  notifyNotificationsChanged();
   return response.data;
 };
 

@@ -8,6 +8,7 @@ import { EmptyState, ErrorState } from "@/components/customer/feedback";
 import { CardListSkeleton } from "@/components/ui/skeletons";
 import { useOperatorApi } from "@/hooks/use-operator-api";
 import { useCustomerResource } from "@/hooks/use-customer-resource";
+import { useToast } from "@/components/ui/toast";
 import { getApiMessage } from "@/lib/api";
 import {
   listMyNotifications,
@@ -21,6 +22,7 @@ import { Icons } from "@/components/ui/icons";
 
 export default function OperatorNotificationsPage() {
   const { call, session, isOperator } = useOperatorApi();
+  const toast = useToast();
   const [page, setPage] = useState(1);
   const [limit, setLimit] = useState(10);
   const [unreadOnly, setUnreadOnly] = useState(false);
@@ -42,16 +44,35 @@ export default function OperatorNotificationsPage() {
   const markOne = async (id: string) => {
     if (busy) return;
     setBusy(id); setActionError(""); setMessage("");
-    try { await markNotificationRead(call, id); await refetch(); }
-    catch (err) { setActionError(getApiMessage(err)); }
+    try {
+      await markNotificationRead(call, id);
+      toast.success("Notification marked as read.");
+      await refetch();
+    }
+    catch (err) {
+      const msg = getApiMessage(err);
+      setActionError(msg);
+      toast.error("Could not update notification", msg);
+    }
     finally { setBusy(null); }
   };
 
   const markAll = async () => {
     if (busy) return;
     setBusy("all"); setActionError(""); setMessage("");
-    try { const result = await markAllNotificationsRead(call); await refetch(); setMessage(result.updatedCount > 0 ? `${result.updatedCount} notification(s) marked as read.` : "No unread notifications."); }
-    catch (err) { setActionError(getApiMessage(err)); }
+    try {
+      const result = await markAllNotificationsRead(call);
+      await refetch();
+      const msg = result.updatedCount > 0 ? `${result.updatedCount} notification(s) marked as read.` : "No unread notifications.";
+      setMessage(msg);
+      if (result.updatedCount > 0) toast.success(msg);
+      else toast.info(msg);
+    }
+    catch (err) {
+      const msg = getApiMessage(err);
+      setActionError(msg);
+      toast.error("Could not mark notifications as read", msg);
+    }
     finally { setBusy(null); }
   };
 

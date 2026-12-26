@@ -56,6 +56,7 @@ export default function NewCategoryPage() {
     const validationError = validateImageFile(file);
     if (validationError) {
       setErrors((e) => ({ ...e, imageUrl: validationError }));
+      toast.error("Image upload failed", validationError);
       return;
     }
     // Local preview is shown immediately; the uploaded Cloudinary URL replaces it.
@@ -69,9 +70,12 @@ export default function NewCategoryPage() {
         contentBase64,
       });
       setValues((v) => ({ ...v, imageUrl: uploaded.url }));
+      toast.success("Image uploaded successfully.");
     } catch (err) {
+      const message = getApiMessage(err, "Could not upload image.");
       setPreviewUrl("");
-      setErrors((e) => ({ ...e, imageUrl: getApiMessage(err) }));
+      setErrors((e) => ({ ...e, imageUrl: message }));
+      toast.error("Image upload failed", message);
     } finally {
       setUploading(false);
     }
@@ -80,6 +84,7 @@ export default function NewCategoryPage() {
   const onChange = (field: keyof typeof values, value: string | boolean) => {
     setValues((v) => ({ ...v, [field]: value }));
     setErrors((e) => ({ ...e, [field]: undefined }));
+    setSubmitError("");
   };
 
   const onSubmit = async (e: React.FormEvent) => {
@@ -118,31 +123,35 @@ export default function NewCategoryPage() {
 
   return (
     <AdminShell title="Create category" description="Add a new waste category. Fields follow the backend validation rules." actions={<Link href="/admin/dashboard/categories" className="rounded-lg border border-gray-300 bg-white px-5 py-2.5 text-sm font-semibold text-gray-700 hover:bg-[var(--surface-muted)]">Back to categories</Link>}>
-      <form onSubmit={onSubmit} className="max-w-3xl eco-card p-6">
+      <form onSubmit={onSubmit} className="max-w-3xl eco-card p-6" noValidate>
         <div className="grid gap-5">
           <div>
             <label htmlFor="name" className="mb-1 block text-sm font-medium text-gray-700">Name</label>
             <input id="name" value={values.name} onChange={(e) => onChange("name", e.target.value)} maxLength={100} required
-              className="w-full rounded-lg border border-gray-300 px-4 py-2.5 text-sm outline-none focus:border-[var(--primary)] focus:ring-4 focus:ring-[var(--ring)]" />
+              aria-invalid={Boolean(errors.name)} aria-describedby={errors.name ? "name-error" : undefined}
+              className={`w-full rounded-lg border px-4 py-2.5 text-sm outline-none focus:border-[var(--primary)] focus:ring-4 focus:ring-[var(--ring)] ${errors.name ? "border-red-400 bg-red-50/40" : "border-gray-300"}`} />
             <FieldError id="name-error" message={errors.name} />
           </div>
           <div>
             <label htmlFor="slug" className="mb-1 block text-sm font-medium text-gray-700">Slug</label>
             <input id="slug" value={values.slug} onChange={(e) => onChange("slug", e.target.value)} maxLength={120} required placeholder="e.g. plastic-waste"
-              className="w-full rounded-lg border border-gray-300 px-4 py-2.5 text-sm outline-none focus:border-[var(--primary)] focus:ring-4 focus:ring-[var(--ring)]" />
+              aria-invalid={Boolean(errors.slug)} aria-describedby={errors.slug ? "slug-error" : undefined}
+              className={`w-full rounded-lg border px-4 py-2.5 text-sm outline-none focus:border-[var(--primary)] focus:ring-4 focus:ring-[var(--ring)] ${errors.slug ? "border-red-400 bg-red-50/40" : "border-gray-300"}`} />
             <p className="mt-1 text-xs text-[var(--muted)]">Letters, numbers, and single hyphens only.</p>
             <FieldError id="slug-error" message={errors.slug} />
           </div>
           <div>
             <label htmlFor="description" className="mb-1 block text-sm font-medium text-gray-700">Description</label>
             <textarea id="description" value={values.description} onChange={(e) => onChange("description", e.target.value)} minLength={10} maxLength={1000} required rows={4}
-              className="w-full rounded-lg border border-gray-300 px-4 py-2.5 text-sm outline-none focus:border-[var(--primary)] focus:ring-4 focus:ring-[var(--ring)]" />
+              aria-invalid={Boolean(errors.description)} aria-describedby={errors.description ? "description-error" : undefined}
+              className={`w-full rounded-lg border px-4 py-2.5 text-sm outline-none focus:border-[var(--primary)] focus:ring-4 focus:ring-[var(--ring)] ${errors.description ? "border-red-400 bg-red-50/40" : "border-gray-300"}`} />
             <FieldError id="description-error" message={errors.description} />
           </div>
           <div>
             <label htmlFor="acceptedWaste" className="mb-1 block text-sm font-medium text-gray-700">Accepted waste items</label>
             <textarea id="acceptedWaste" value={values.acceptedWaste} onChange={(e) => onChange("acceptedWaste", e.target.value)} required rows={4} placeholder="One item per line or comma-separated"
-              className="w-full rounded-lg border border-gray-300 px-4 py-2.5 text-sm outline-none focus:border-[var(--primary)] focus:ring-4 focus:ring-[var(--ring)]" />
+              aria-invalid={Boolean(errors.acceptedWaste)} aria-describedby={errors.acceptedWaste ? "acceptedWaste-error" : undefined}
+              className={`w-full rounded-lg border px-4 py-2.5 text-sm outline-none focus:border-[var(--primary)] focus:ring-4 focus:ring-[var(--ring)] ${errors.acceptedWaste ? "border-red-400 bg-red-50/40" : "border-gray-300"}`} />
             <p className="mt-1 text-xs text-[var(--muted)]">At least 1 item, max 50 items, each max 200 characters.</p>
             <FieldError id="acceptedWaste-error" message={errors.acceptedWaste} />
           </div>
@@ -150,7 +159,8 @@ export default function NewCategoryPage() {
             <label htmlFor="imageUrl" className="mb-1 block text-sm font-medium text-gray-700">Category image (required)</label>
             <div className="flex flex-col gap-3 sm:flex-row sm:items-start">
               <input id="imageUrl" value={values.imageUrl} onChange={(e) => onChange("imageUrl", e.target.value)} maxLength={500} required placeholder="https://..."
-                className="w-full rounded-lg border border-gray-300 px-4 py-2.5 text-sm outline-none focus:border-[var(--primary)] focus:ring-4 focus:ring-[var(--ring)]" />
+                aria-invalid={Boolean(errors.imageUrl)} aria-describedby={errors.imageUrl ? "imageUrl-error" : undefined}
+                className={`w-full rounded-lg border px-4 py-2.5 text-sm outline-none focus:border-[var(--primary)] focus:ring-4 focus:ring-[var(--ring)] ${errors.imageUrl ? "border-red-400 bg-red-50/40" : "border-gray-300"}`} />
               <label className="inline-flex cursor-pointer items-center justify-center rounded-lg border border-gray-300 bg-white px-4 py-2.5 text-sm font-semibold text-gray-700 hover:bg-[var(--surface-muted)]">
                 {uploading ? "Uploading..." : "Upload image"}
                 <input type="file" accept="image/jpeg,image/png,image/webp" className="hidden" disabled={uploading}
@@ -170,7 +180,8 @@ export default function NewCategoryPage() {
           <div>
             <label htmlFor="pricePerUnit" className="mb-1 block text-sm font-medium text-gray-700">Price per unit (optional)</label>
             <input id="pricePerUnit" type="number" min="0" step="0.01" value={values.pricePerUnit} onChange={(e) => onChange("pricePerUnit", e.target.value)} placeholder="e.g. 25"
-              className="w-full rounded-lg border border-gray-300 px-4 py-2.5 text-sm outline-none focus:border-[var(--primary)] focus:ring-4 focus:ring-[var(--ring)]" />
+              aria-invalid={Boolean(errors.pricePerUnit)} aria-describedby={errors.pricePerUnit ? "pricePerUnit-error" : undefined}
+              className={`w-full rounded-lg border px-4 py-2.5 text-sm outline-none focus:border-[var(--primary)] focus:ring-4 focus:ring-[var(--ring)] ${errors.pricePerUnit ? "border-red-400 bg-red-50/40" : "border-gray-300"}`} />
             <p className="mt-1 text-xs text-[var(--muted)]">Used by backend fee calculation (actual collected weight x price per unit). Leave blank if not configured.</p>
             <FieldError id="pricePerUnit-error" message={errors.pricePerUnit} />
           </div>
