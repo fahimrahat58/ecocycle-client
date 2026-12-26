@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -16,6 +16,7 @@ import { listMyNotifications, markAllNotificationsRead, markNotificationRead, no
 import type { ApiRequestOptions } from "@/lib/api";
 import { useRoleGuard } from "@/hooks/use-auth-session";
 import { authenticatedApiRequest, clearAuthTokenCache } from "@/lib/auth-runtime";
+import { clearCustomerResourceCache } from "@/hooks/use-customer-resource";
 import { clearProfileUpdate, useEffectiveProfile } from "@/lib/profile-sync";
 
 export type NavItem = { href: string; label: string; icon: keyof typeof Icons; badge?: number };
@@ -158,6 +159,7 @@ export function DashboardFrame({
       const { error } = await authClient.signOut();
       if (error) throw error;
       clearAuthTokenCache();
+      clearCustomerResourceCache();
       clearProfileUpdate();
       setProfileOpen(false);
       setMobileOpen(false);
@@ -394,3 +396,4 @@ export function DashboardFrame({
     </div>
   );
 }
+

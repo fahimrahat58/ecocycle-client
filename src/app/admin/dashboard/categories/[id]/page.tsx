@@ -12,6 +12,7 @@ import { useCustomerResource } from "@/hooks/use-customer-resource";
 import { useConfirm } from "@/components/ui/confirm-dialog";
 import { getAdminCategory, updateAdminCategory, setAdminCategoryStatus, deleteAdminCategory, type AdminCategory } from "@/lib/admin-api";
 import { getApiFieldErrors, getApiMessage } from "@/lib/api";
+import { syncAfterAdminMasterDataMutation } from "@/lib/resource-sync";
 import { fileToBase64, uploadFile, validateImageFile } from "@/lib/upload-api";
 import { formatDate } from "@/lib/request-display";
 
@@ -280,7 +281,7 @@ export default function AdminCategoryDetailPage() {
 
   return (
     <AdminShell title="Category details" description="View and edit a waste category." actions={<Link href="/admin/dashboard/categories" className="rounded-lg border border-gray-300 bg-white px-5 py-2.5 text-sm font-semibold text-gray-700 hover:bg-[var(--surface-muted)]">Back to categories</Link>}>
-      {error ? <ErrorState message={error} onRetry={() => void refetch()} /> : loading || !category ? <CategoryEditorSkeleton label="Loading category" /> : <CategoryEditor key={category.updatedAt} category={category} onChanged={async () => { await refetch(); }} />}
+      {error ? <ErrorState message={error} onRetry={() => void refetch()} /> : loading || !category ? <CategoryEditorSkeleton label="Loading category" /> : <CategoryEditor key={category.updatedAt} category={category} onChanged={async () => { syncAfterAdminMasterDataMutation("category"); await refetch(); }} />}
     </AdminShell>
   );
 }

@@ -8,11 +8,8 @@ import { RequestDetailSkeleton } from "@/components/ui/skeletons";
 import { useToast } from "@/components/ui/toast";
 import { useConfirm } from "@/components/ui/confirm-dialog";
 import { useOperatorApi } from "@/hooks/use-operator-api";
-import {
-  invalidateCustomerResource,
-  refreshCustomerResource,
-  useCustomerResource,
-} from "@/hooks/use-customer-resource";
+import { useCustomerResource } from "@/hooks/use-customer-resource";
+import { syncAfterOperatorRequestMutation } from "@/lib/resource-sync";
 import { getApiMessage } from "@/lib/api";
 import {
   completeOperatorAssignment,
@@ -206,19 +203,10 @@ export default function OperatorRequestDetails({ requestId }: RequestDetailsProp
 
   // Refresh the operator's cached views (dashboard stats, lists, recycling
   // queue) after a successful mutation so counts never stay stale.
+  // Revalidate affected caches across roles after successful mutation.
   const refreshOperatorCaches = useCallback(async () => {
-    const keys = [
-      `operator-analytics:${userId}`,
-      `operator-recycling:${userId}`,
-    ];
-    await Promise.all(keys.map((key) => refreshCustomerResource(key)));
-    // Drop parameterized request list caches (filter/search/page combos are
-    // open-ended), so the next visit always re-fetches.
-    invalidateCustomerResource(`operator-requests:${userId}`);
-    // Refresh this request's cached detail as well so the view reflects the
-    // server state (and any server-recomputed values) right after a mutation.
-    await refreshCustomerResource(`operator-request:${userId}:${requestId}`);
-  }, [requestId, userId]);
+    syncAfterOperatorRequestMutation(requestId);
+  }, [requestId]);
 
   // Optional recycling center selector: only active centers are selectable.
   // Loading starts as true and is cleared from the async callback (never
@@ -345,7 +333,7 @@ export default function OperatorRequestDetails({ requestId }: RequestDetailsProp
       setActionSuccess("Pickup schedule saved.");
       toast.success("Pickup scheduled", "The request status is now Scheduled.");
       setScheduleNotes("");
-      await refreshOperatorCaches();
+      syncAfterOperatorRequestMutation(requestId);
     } catch (caught) {
       const message = getApiMessage(caught);
       setActionError(message);
@@ -456,7 +444,7 @@ export default function OperatorRequestDetails({ requestId }: RequestDetailsProp
       setActionSuccess(successMessage);
       toast.success("Collected weights saved", successMessage);
       setProofFile(null);
-      await refreshOperatorCaches();
+      syncAfterOperatorRequestMutation(requestId);
     } catch (caught) {
       const message = getApiMessage(caught);
       setActionError(message);
@@ -536,7 +524,7 @@ export default function OperatorRequestDetails({ requestId }: RequestDetailsProp
       await refetch();
       setActionSuccess("Recycling processing results saved.");
       toast.success("Processing saved", "Recycling results were recorded for the selected categories.");
-      await refreshOperatorCaches();
+      syncAfterOperatorRequestMutation(requestId);
     } catch (caught) {
       const message = getApiMessage(caught);
       setActionError(message);
@@ -559,7 +547,7 @@ export default function OperatorRequestDetails({ requestId }: RequestDetailsProp
       await refetch();
       setActionSuccess("Collection request completed.");
       toast.success("Request completed", "All categories were processed and the request is now completed.");
-      await refreshOperatorCaches();
+      syncAfterOperatorRequestMutation(requestId);
     } catch (caught) {
       const message = getApiMessage(caught);
       setActionError(message);

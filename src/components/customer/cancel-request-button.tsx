@@ -9,6 +9,7 @@ import {
 import { useCustomerApi } from "@/hooks/use-customer-api";
 import { useToast } from "@/components/ui/toast";
 import { useConfirm } from "@/components/ui/confirm-dialog";
+import { refreshCustomerResourcesByPrefix } from "@/hooks/use-customer-resource";
 
 interface CancelRequestButtonProps {
   requestId: string;
@@ -48,6 +49,12 @@ export default function CancelRequestButton({
 
     try {
       const updated = await cancelCustomerRequest(call, requestId);
+      refreshCustomerResourcesByPrefix("customer-requests:");
+      refreshCustomerResourcesByPrefix("customer-request:");
+      refreshCustomerResourcesByPrefix("customer-recent:");
+      refreshCustomerResourcesByPrefix("customer-analytics:");
+      refreshCustomerResourcesByPrefix("admin-requests:");
+      refreshCustomerResourcesByPrefix("admin-analytics:");
       toast.success("Request cancelled", "This collection request has been cancelled.");
       onCancelled?.(updated);
     } catch (caught) {

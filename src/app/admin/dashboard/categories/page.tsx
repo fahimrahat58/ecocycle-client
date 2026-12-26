@@ -17,6 +17,7 @@ import {
   type CategoryListData,
 } from "@/lib/admin-api";
 import { getApiMessage } from "@/lib/api";
+import { syncAfterAdminMasterDataMutation } from "@/lib/resource-sync";
 import { formatDate } from "@/lib/request-display";
 
 type StatusFilter = "all" | "active" | "inactive";

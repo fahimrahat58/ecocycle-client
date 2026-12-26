@@ -11,6 +11,7 @@ import { useToast } from "@/components/ui/toast";
 import { useConfirm } from "@/components/ui/confirm-dialog";
 import { useAdminApi } from "@/hooks/use-admin-api";
 import { getApiMessage } from "@/lib/api";
+import { syncAfterAdminRequestMutation } from "@/lib/resource-sync";
 import {
   approveAdminCollectionRequest,
   assignOperatorToRequest,
@@ -112,7 +113,10 @@ export default function AdminRequestDetailPage() {
     return () => { cancelled = true; };
   }, [id, invalidId, isAdmin, loadDetail, ensureOperators]);
 
-  const refreshAll = async (requestId: string) => { await Promise.all([loadDetail(requestId)]); };
+  const refreshAll = async (requestId: string) => {
+    syncAfterAdminRequestMutation(requestId);
+    await loadDetail(requestId);
+  };
 
   const runSimpleAction = async (busyAction: Exclude<ActionBusy, null>, operation: () => Promise<unknown>, successMessage: string) => {
     if (!detail || actionBusy) return;

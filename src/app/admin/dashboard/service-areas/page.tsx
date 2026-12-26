@@ -10,6 +10,7 @@ import { useConfirm } from "@/components/ui/confirm-dialog";
 import { useAdminApi } from "@/hooks/use-admin-api";
 import { useCustomerResource } from "@/hooks/use-customer-resource";
 import { getApiMessage } from "@/lib/api";
+import { syncAfterAdminMasterDataMutation } from "@/lib/resource-sync";
 import {
   createAdminServiceArea,
   deleteAdminServiceArea,

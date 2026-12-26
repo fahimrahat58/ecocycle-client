@@ -8,6 +8,7 @@ import { EmptyState, ErrorState, StatusBadge } from "@/components/customer/feedb
 import { useToast } from "@/components/ui/toast";
 import { VerificationSkeleton } from "@/components/ui/skeletons";
 import { useCustomerApi } from "@/hooks/use-customer-api";
+import { refreshCustomerResourcesByPrefix } from "@/hooks/use-customer-resource";
 import {
   confirmCustomerCheckout,
   getCustomerRequest,
@@ -122,6 +123,14 @@ export default function PaymentSuccessPage() {
 
             if (next.paymentStatus === "PAID") {
               clearLastCheckoutRequest();
+              refreshCustomerResourcesByPrefix("customer-requests:");
+              refreshCustomerResourcesByPrefix("customer-request:");
+              refreshCustomerResourcesByPrefix("customer-recent:");
+              refreshCustomerResourcesByPrefix("customer-analytics:");
+              refreshCustomerResourcesByPrefix("customer-payments:");
+              refreshCustomerResourcesByPrefix("admin-requests:");
+              refreshCustomerResourcesByPrefix("admin-analytics:");
+              refreshCustomerResourcesByPrefix("admin-payments:");
               if (!successToastShownRef.current) {
                 successToastShownRef.current = true;
                 toast.success("Payment confirmed", "Your payment was verified successfully.");
@@ -187,6 +196,14 @@ export default function PaymentSuccessPage() {
         setRequest(next);
         if (next.paymentStatus === "PAID") {
           clearLastCheckoutRequest();
+          refreshCustomerResourcesByPrefix("customer-requests:");
+          refreshCustomerResourcesByPrefix("customer-request:");
+          refreshCustomerResourcesByPrefix("customer-recent:");
+          refreshCustomerResourcesByPrefix("customer-analytics:");
+          refreshCustomerResourcesByPrefix("customer-payments:");
+          refreshCustomerResourcesByPrefix("admin-requests:");
+          refreshCustomerResourcesByPrefix("admin-analytics:");
+          refreshCustomerResourcesByPrefix("admin-payments:");
           if (!successToastShownRef.current) {
             successToastShownRef.current = true;
             toast.success("Payment confirmed", "Your payment was verified successfully.");

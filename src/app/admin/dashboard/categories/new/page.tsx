@@ -9,6 +9,7 @@ import { useToast } from "@/components/ui/toast";
 import { useAdminApi } from "@/hooks/use-admin-api";
 import { createAdminCategory, type CategoryPayload } from "@/lib/admin-api";
 import { getApiFieldErrors, getApiMessage } from "@/lib/api";
+import { syncAfterAdminMasterDataMutation } from "@/lib/resource-sync";
 import { fileToBase64, uploadFile, validateImageFile } from "@/lib/upload-api";
 
 const FIELDS = ["name", "slug", "description", "acceptedWaste", "imageUrl", "pricePerUnit", "isActive"] as const;
@@ -99,6 +100,7 @@ export default function NewCategoryPage() {
     setSaving(true);
     try {
       const created = await createAdminCategory(call, payload);
+      syncAfterAdminMasterDataMutation("category");
       toast.success("Category created successfully.");
       router.push(`/admin/dashboard/categories/${created.id}`);
       router.refresh();

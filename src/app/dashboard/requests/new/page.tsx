@@ -15,9 +15,10 @@ import { EmptyState, ErrorState, FieldError, StatusBadge } from "@/components/cu
 import { SafeImage } from "@/components/ui/safe-image";
 import { RequestFormSkeleton } from "@/components/ui/skeletons";
 import { useToast } from "@/components/ui/toast";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 import { Icons } from "@/components/ui/icons";
 import { useCustomerApi } from "@/hooks/use-customer-api";
-import { useCustomerResource } from "@/hooks/use-customer-resource";
+import { refreshCustomerResourcesByPrefix, useCustomerResource } from "@/hooks/use-customer-resource";
 import { getApiMessage } from "@/lib/api";
 import {
   createCustomerRequest,
@@ -56,10 +57,10 @@ const INPUT_CLASSES =
   "w-full rounded-xl border border-gray-300 bg-white px-4 py-3 text-sm text-gray-900 outline-none focus:border-[var(--primary)] focus:ring-4 focus:ring-[var(--ring)]";
 
 const STEPS = [
-  { id: 1, label: "Categories", title: "Select waste categories", description: "Choose every category you need collected. You can select more than one." },
+  { id: 1, label: "Create request", title: "Select waste categories", description: "Choose every category you need collected. You can select more than one." },
   { id: 2, label: "Quantities", title: "Estimated quantities", description: "Give us a rough weight so we can estimate your fee. The operator records the actual weight after collection." },
-  { id: 3, label: "Pickup", title: "Pickup information", description: "Tell us where and when the waste should be collected." },
-  { id: 4, label: "Review", title: "Review request", description: "Check the details below, then submit your request." },
+  { id: 3, label: "Pickup details", title: "Pickup information", description: "Tell us where and when the waste should be collected." },
+  { id: 4, label: "Review & confirm", title: "Review and confirm your request", description: "Review every detail below. You must explicitly confirm before the request is submitted." },
 ] as const;
 
 const PICKUP_FIELDS: RequestFormField[] = [
@@ -91,21 +92,20 @@ const filterErrorsForStep = (errors: RequestFieldErrors, stepId: number): Reques
 export default function NewCollectionRequestPage() {
   const { call, isCustomer } = useCustomerApi();
   const toast = useToast();
+  const confirm = useConfirm();
 
   const loadCategories = useCallback(async () => listActiveCategories(call), [call]);
   const loadServiceAreas = useCallback(async () => listActiveServiceAreas(call), [call]);
-  const { state: categoriesState, refetch: refetchCategories } = useCustomerResource(
-    "active-categories",
-    loadCategories,
-    isCustomer,
-    true,
-  );
-  const { state: serviceAreasState, refetch: refetchServiceAreas } = useCustomerResource(
-    "active-service-areas",
-    loadServiceAreas,
-    isCustomer,
-    true,
-  );
+  const {
+    state: categoriesState,
+    refetch: refetchCategories,
+    setData: setCategoriesData,
+  } = useCustomerResource("active-categories", loadCategories, isCustomer, true);
+  const {
+    state: serviceAreasState,
+    refetch: refetchServiceAreas,
+    setData: setServiceAreasData,
+  } = useCustomerResource("active-service-areas", loadServiceAreas, isCustomer, true);
 
   const categories = useMemo<ActiveCategory[]>(
     () => (categoriesState.status === "success" ? categoriesState.data ?? [] : []),
@@ -126,12 +126,18 @@ export default function NewCollectionRequestPage() {
   const [fieldErrors, setFieldErrors] = useState<RequestFieldErrors>({});
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [reviewConfirmed, setReviewConfirmed] = useState(false);
   const [createdRequest, setCreatedRequest] = useState<CollectionRequest | null>(null);
+  const submittingRef = useRef(false);
 
   // Keep a synchronous ref so rapid clicks always validate/advance from the
   // latest step instead of a stale render closure.
   const applyStep = (next: number) => {
     const clamped = Math.min(STEPS.length, Math.max(1, next));
+    // Leaving the review step invalidates explicit confirmation.
+    if (stepRef.current === 4 && clamped !== 4) {
+      setReviewConfirmed(false);
+    }
     stepRef.current = clamped;
     setStep(clamped);
   };
@@ -170,7 +176,15 @@ export default function NewCollectionRequestPage() {
     });
     const complete = lines.every((line) => line.lineTotal !== null);
     const total = Math.round(lines.reduce((sum, line) => sum + (line.lineTotal ?? 0), 0) * 100) / 100;
-    return { lines, complete, total };
+    const units = [...new Set(lines.map((line) => line.item.unit).filter(Boolean))];
+    const totalQuantity = lines.reduce((sum, line) => (Number.isFinite(line.quantity) && line.quantity > 0 ? sum + line.quantity : sum), 0);
+    const quantitySummary =
+      units.length === 1 && totalQuantity > 0
+        ? `${Number(totalQuantity.toFixed(3))} ${units[0]}`
+        : units.length === 0
+          ? "Unavailable"
+          : "Mixed units";
+    return { lines, complete, total, quantitySummary, currency: "USD" };
   }, [values.items, categories]);
 
   const serviceAreaName = useMemo(
@@ -224,6 +238,7 @@ export default function NewCollectionRequestPage() {
       };
     });
     clearItemErrors();
+    setReviewConfirmed(false);
   };
 
   const setItemField = (
@@ -238,6 +253,7 @@ export default function NewCollectionRequestPage() {
       ),
     }));
     clearItemErrors();
+    setReviewConfirmed(false);
   };
 
   const setItemImage = (index: number, file: File | null) => {
@@ -251,6 +267,7 @@ export default function NewCollectionRequestPage() {
       ),
     }));
     clearItemErrors();
+    setReviewConfirmed(false);
   };
 
   const removeItem = (index: number) => {
@@ -261,11 +278,13 @@ export default function NewCollectionRequestPage() {
       items: current.items.filter((_, itemIndex) => itemIndex !== index),
     }));
     clearItemErrors();
+    setReviewConfirmed(false);
   };
 
   const setPickupField = (field: RequestFormField, value: string) => {
     setValues((current) => ({ ...current, [field]: value }));
     setFieldErrors((current) => ({ ...current, [field]: undefined }));
+    setReviewConfirmed(false);
   };
 
   const itemError = (index: number, field: "wasteCategory" | "quantity" | "unit" | "description" | "image") =>
@@ -315,16 +334,24 @@ export default function NewCollectionRequestPage() {
     setValues(createEmptyRequestForm());
     setFieldErrors({});
     setError("");
+    setReviewConfirmed(false);
   };
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (submitting) return;
+    if (submittingRef.current) return;
 
     // Submitting before the review step (for example pressing Enter in an
     // input) advances the wizard instead of sending an incomplete request.
     if (stepRef.current < STEPS.length) {
       goNext();
+      return;
+    }
+
+    // The review step requires an explicit confirmation before any API call.
+    if (!reviewConfirmed) {
+      setError("Please confirm that the request details are correct before submitting.");
+      scrollTop();
       return;
     }
 
@@ -334,7 +361,8 @@ export default function NewCollectionRequestPage() {
     const validation = validateRequestForm(values, { wasteDetailsFallback: buildWasteDetails() });
     if (!validation.payload || !validation.payload.items) {
       setFieldErrors(validation.errors);
-      setError("Please correct the highlighted fields.");
+      setError("Please correct the highlighted fields before submitting.");
+      setReviewConfirmed(false);
       for (const candidate of [1, 2, 3]) {
         if (Object.keys(filterErrorsForStep(validation.errors, candidate)).length > 0) {
           applyStep(candidate);
@@ -345,12 +373,87 @@ export default function NewCollectionRequestPage() {
       return;
     }
 
+    const payload = validation.payload;
+    const payloadItems = payload.items ?? [];
+    const requestSummary = payloadItems
+      .map((item, index) => {
+        const name = categories.find((category) => category.id === item.wasteCategory)?.name ?? `Category ${index + 1}`;
+        return `${name} (${item.quantity} ${item.unit})`;
+      })
+      .join(", ");
+
+    const confirmed = await confirm({
+      title: "Confirm collection request?",
+      description: `Submit this collection request now? Categories: ${requestSummary}. Pickup: ${serviceAreaName ?? "selected area"}, ${values.preferredPickupDate || "selected date"} ${values.preferredPickupTime || ""}. The backend will calculate the final estimate using current admin-defined prices.`,
+      confirmLabel: "Confirm & submit",
+      cancelLabel: "Go back",
+      tone: "warning",
+    });
+    if (!confirmed) return;
+
+    submittingRef.current = true;
     setSubmitting(true);
     try {
+      // Re-check current category pricing/availability and service area status
+      // before submission. The backend remains authoritative, but this prevents
+      // silently submitting an outdated displayed estimate.
+      const [freshCategories, freshServiceAreas] = await Promise.all([
+        listActiveCategories(call),
+        listActiveServiceAreas(call),
+      ]);
+      setCategoriesData(freshCategories);
+      setServiceAreasData(freshServiceAreas);
+
+      const freshCategoryMap = new Map(freshCategories.map((category) => [category.id, category]));
+      const selectedServiceArea = freshServiceAreas.find((area) => area.id === payload.serviceArea);
+
+      if (!selectedServiceArea) {
+        setFieldErrors({ serviceArea: "The selected service area is no longer active. Please choose an active service area." });
+        setError("The selected service area is no longer active. Review the updated details and confirm again.");
+        setReviewConfirmed(false);
+        applyStep(3);
+        scrollTop();
+        return;
+      }
+
+      const staleCategoryIssues: string[] = [];
+      const nextFieldErrors: RequestFieldErrors = {};
+      payloadItems.forEach((item, index) => {
+        const fresh = freshCategoryMap.get(item.wasteCategory);
+        const previous = categories.find((category) => category.id === item.wasteCategory);
+        if (!fresh) {
+          nextFieldErrors[`items.${index}.wasteCategory`] = "This category is no longer active. Remove it or choose another category.";
+          staleCategoryIssues.push(`${previous?.name ?? "A selected category"} is no longer active.`);
+          return;
+        }
+        const previousPrice = typeof previous?.pricePerUnit === "number" && Number.isFinite(previous.pricePerUnit) ? previous.pricePerUnit : null;
+        const freshPrice = typeof fresh.pricePerUnit === "number" && Number.isFinite(fresh.pricePerUnit) ? fresh.pricePerUnit : null;
+        if (previousPrice !== freshPrice) {
+          staleCategoryIssues.push(
+            `${fresh.name} price changed from ${previousPrice === null ? "unavailable" : formatAmount(previousPrice)} to ${freshPrice === null ? "unavailable" : formatAmount(freshPrice)} per unit.`,
+          );
+        }
+      });
+
+      if (staleCategoryIssues.length > 0) {
+        setFieldErrors(nextFieldErrors);
+        setError(
+          `Pricing or availability changed before submission. The review was updated with the latest values. Please review and confirm again. ${staleCategoryIssues.join(" ")}`,
+        );
+        setReviewConfirmed(false);
+        if (Object.keys(nextFieldErrors).some((key) => key.includes("wasteCategory"))) {
+          applyStep(1);
+        } else {
+          applyStep(4);
+        }
+        scrollTop();
+        return;
+      }
+
       // Upload optional waste images first; the backend verifies each URL is an
       // image upload owned by this customer before linking it to the request.
-      const payloadItems = await Promise.all(
-        validation.payload.items.map(async (item, index) => {
+      const payloadItemsWithImages = await Promise.all(
+        payloadItems.map(async (item, index) => {
           const file = values.items[index]?.imageFile;
           if (!file) return item;
           const contentBase64 = await fileToBase64(file);
@@ -366,12 +469,18 @@ export default function NewCollectionRequestPage() {
         }),
       );
 
-      const payload: CreateCollectionRequestPayload = { ...validation.payload, items: payloadItems };
-      const request = await createCustomerRequest(call, payload);
+      const submitPayload: CreateCollectionRequestPayload = { ...payload, items: payloadItemsWithImages };
+      const request = await createCustomerRequest(call, submitPayload);
       setCreatedRequest(request);
       resetForm();
       applyStep(1);
       scrollTop();
+      // Refresh affected cached dashboards/lists so new request appears without manual reload.
+      refreshCustomerResourcesByPrefix("customer-requests:");
+      refreshCustomerResourcesByPrefix("customer-recent:");
+      refreshCustomerResourcesByPrefix("customer-analytics:");
+      refreshCustomerResourcesByPrefix("admin-requests:");
+      refreshCustomerResourcesByPrefix("admin-analytics:");
       toast.success(
         "Collection request submitted",
         `Request ${request.requestNumber ?? formatRequestNumber(request.id)} is now awaiting review.`,
@@ -381,6 +490,7 @@ export default function NewCollectionRequestPage() {
       const apiFieldErrors = mapApiFieldErrors(caught);
       setError(message);
       setFieldErrors(apiFieldErrors);
+      setReviewConfirmed(false);
       toast.error("Could not submit request", message);
       for (const candidate of [1, 2, 3]) {
         if (Object.keys(filterErrorsForStep(apiFieldErrors, candidate)).length > 0) {
@@ -389,6 +499,7 @@ export default function NewCollectionRequestPage() {
         }
       }
     } finally {
+      submittingRef.current = false;
       setSubmitting(false);
     }
   };
@@ -447,10 +558,10 @@ export default function NewCollectionRequestPage() {
         description="Your collection request has been sent to the EcoCycle team for review."
         actions={
           <Link
-            href="/dashboard/requests"
+            href="/dashboard"
             className="inline-flex items-center rounded-lg border border-[var(--border)] bg-white px-4 py-2.5 text-sm font-semibold text-[var(--foreground)] hover:bg-[var(--surface-muted)]"
           >
-            Back to requests
+            Go to dashboard
           </Link>
         }
       >
@@ -458,11 +569,10 @@ export default function NewCollectionRequestPage() {
           <span className="inline-flex h-12 w-12 items-center justify-center rounded-full bg-[var(--primary-soft)] text-[var(--primary)]">
             <Icons.checkCircle size={24} />
           </span>
-          <h2 className="mt-4 text-xl font-bold text-[var(--foreground)]">Collection request submitted</h2>
+          <p className="mt-4 text-xs font-semibold uppercase tracking-wide text-[var(--primary)]">Success</p>
+          <h2 className="mt-1 text-xl font-bold text-[var(--foreground)]">Request Submitted Successfully</h2>
           <p className="mt-1 text-sm text-[var(--muted)]">
-            Your request number is{" "}
-            <span className="font-mono font-semibold text-[var(--foreground)]">{requestNumber}</span>. Keep
-            it for reference — you can track progress from My Requests at any time.
+            Your collection request was created only after your confirmation. Keep the request number for reference.
           </p>
 
           <div className="mt-4 flex flex-wrap items-center gap-2">
@@ -476,10 +586,26 @@ export default function NewCollectionRequestPage() {
             />
           </div>
 
-          <dl className="mt-6 grid gap-4 rounded-xl border border-[var(--border)] bg-[var(--surface-muted)] p-4 sm:grid-cols-3">
+          <dl className="mt-6 grid gap-4 rounded-xl border border-[var(--border)] bg-[var(--surface-muted)] p-4 sm:grid-cols-2 lg:grid-cols-3">
             <div>
-              <dt className="text-xs font-semibold uppercase tracking-wide text-[var(--muted)]">Estimated fee</dt>
+              <dt className="text-xs font-semibold uppercase tracking-wide text-[var(--muted)]">Request number</dt>
+              <dd className="mt-1 font-mono text-sm font-semibold text-[var(--foreground)]">{requestNumber}</dd>
+            </div>
+            <div>
+              <dt className="text-xs font-semibold uppercase tracking-wide text-[var(--muted)]">Request status</dt>
+              <dd className="mt-1 text-sm font-semibold text-[var(--foreground)]">{formatCollectionStatus(createdRequest.collectionStatus)}</dd>
+            </div>
+            <div>
+              <dt className="text-xs font-semibold uppercase tracking-wide text-[var(--muted)]">Estimated collection fee</dt>
               <dd className="mt-1 text-sm font-semibold text-[var(--foreground)]">{formatAmount(createdRequest.estimatedAmount)}</dd>
+            </div>
+            <div>
+              <dt className="text-xs font-semibold uppercase tracking-wide text-[var(--muted)]">Selected categories</dt>
+              <dd className="mt-1 text-sm text-[var(--foreground)]">
+                {(createdRequest.items ?? []).length > 0
+                  ? (createdRequest.items ?? []).map((item) => item.wasteCategory?.name ?? "Category").join(", ")
+                  : createdRequest.wasteCategory?.name ?? "Selected category"}
+              </dd>
             </div>
             <div>
               <dt className="text-xs font-semibold uppercase tracking-wide text-[var(--muted)]">Preferred pickup</dt>
@@ -494,8 +620,9 @@ export default function NewCollectionRequestPage() {
           </dl>
 
           <p className="mt-4 text-sm text-[var(--muted)]">
-            A collection fee is only an estimate until the operator records the actual collected weight.
-            Payment status is <span className="font-medium">unpaid</span> until you complete checkout after collection.
+            The estimated fee is based on current admin-defined category pricing at submission time. The final fee is
+            confirmed after actual collected weight is recorded. Payment status is{" "}
+            <span className="font-medium">{formatPaymentStatus(createdRequest.paymentStatus).toLowerCase()}</span>.
           </p>
 
           <div className="mt-6 flex flex-wrap gap-3">
@@ -503,7 +630,13 @@ export default function NewCollectionRequestPage() {
               href={`/dashboard/requests/${createdRequest.id}`}
               className="rounded-lg bg-[var(--primary)] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[var(--primary-hover)]"
             >
-              View request
+              View request details
+            </Link>
+            <Link
+              href="/dashboard"
+              className="rounded-lg border border-[var(--border)] bg-white px-5 py-2.5 text-sm font-semibold text-gray-700 hover:bg-[var(--surface-muted)]"
+            >
+              Go to customer dashboard
             </Link>
             <button
               type="button"
@@ -530,41 +663,28 @@ export default function NewCollectionRequestPage() {
       description="Tell us what needs to be collected and when."
     >
       <div className="max-w-4xl">
-        {/* Stepper */}
-        <nav aria-label="Request steps" className="mb-6">
-          <ol className="flex flex-wrap items-center gap-2">
-            {STEPS.map((s, index) => {
-              const isCurrent = s.id === step;
-              const isComplete = s.id < step;
+        {/* Progress indicator (required flow: Create Request -> Review -> Confirmation) */}
+        <nav aria-label="Request progress" className="mb-6">
+          <ol className="grid gap-3 sm:grid-cols-3">
+            {[
+              { id: 1, label: "Create request", detail: step < 4 ? `Step ${step} of 3` : "Completed" },
+              { id: 2, label: "Review", detail: step === 4 ? "Confirm details" : step > 4 ? "Completed" : "Pending" },
+              { id: 3, label: "Confirmation", detail: "After submission" },
+            ].map((stage) => {
+              const currentStage = step < 4 ? 1 : 2;
+              const isCurrent = stage.id === currentStage;
+              const isComplete = stage.id < currentStage;
               return (
-                <li key={s.id} className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => goToStep(s.id)}
-                    disabled={s.id >= step}
-                    aria-current={isCurrent ? "step" : undefined}
-                    className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-semibold transition ${
-                      isCurrent
-                        ? "border-[var(--primary)] bg-[var(--primary)] text-white"
-                        : isComplete
-                          ? "border-[var(--primary)] bg-[var(--primary-soft)] text-[var(--primary)] hover:bg-[var(--primary-soft)]"
-                          : "border-[var(--border)] bg-white text-[var(--muted)]"
-                    } disabled:cursor-default`}
-                  >
-                    <span
-                      className={`inline-flex h-5 w-5 items-center justify-center rounded-full text-[11px] ${
-                        isCurrent
-                          ? "bg-white/20 text-white"
-                          : isComplete
-                            ? "bg-[var(--primary)] text-white"
-                            : "bg-[var(--surface-muted)] text-[var(--muted)]"
-                      }`}
-                    >
-                      {isComplete ? <Icons.checkCircle size={12} /> : s.id}
+                <li key={stage.id} className={`rounded-xl border px-4 py-3 ${isCurrent ? "border-[var(--primary)] bg-[var(--primary-soft)]" : isComplete ? "border-emerald-200 bg-emerald-50" : "border-[var(--border)] bg-white"}`}>
+                  <div className="flex items-center gap-3">
+                    <span className={`inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-bold ${isCurrent ? "bg-[var(--primary)] text-white" : isComplete ? "bg-emerald-600 text-white" : "bg-[var(--surface-muted)] text-[var(--muted)]"}`}>
+                      {isComplete ? <Icons.checkCircle size={14} /> : stage.id}
                     </span>
-                    {s.label}
-                  </button>
-                  {index < STEPS.length - 1 && <span aria-hidden className="h-px w-4 bg-[var(--border)] sm:w-6" />}
+                    <div className="min-w-0">
+                      <p className={`text-sm font-semibold ${isCurrent || isComplete ? "text-[var(--foreground)]" : "text-[var(--muted)]"}`}>{stage.label}</p>
+                      <p className="text-xs text-[var(--muted)]">{stage.detail}</p>
+                    </div>
+                  </div>
                 </li>
               );
             })}
@@ -1019,14 +1139,61 @@ export default function NewCollectionRequestPage() {
             </div>
           )}
 
-          {/* STEP 4: Review */}
+          {/* STEP 4: Review & explicit confirmation */}
           {step === 4 && (
             <div className="space-y-5">
+              <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+                <p className="font-semibold">Review before submitting</p>
+                <p className="mt-1 text-amber-800">
+                  Check every detail below. The request is created only after you explicitly confirm and submit it.
+                  The server recalculates the estimate from the current admin-defined category prices.
+                </p>
+              </div>
+
+              <section className="rounded-xl border border-[var(--border)] bg-white p-4">
+                <div className="flex items-center justify-between gap-3">
+                  <h3 className="text-sm font-semibold text-[var(--foreground)]">Request summary</h3>
+                  <span className="rounded-full bg-[var(--surface-muted)] px-3 py-1 text-xs font-semibold text-[var(--muted)]">
+                    {values.items.length} {values.items.length === 1 ? "category" : "categories"}
+                  </span>
+                </div>
+                <dl className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                  <div>
+                    <dt className="text-xs font-semibold uppercase tracking-wide text-[var(--muted)]">Selected categories</dt>
+                    <dd className="mt-1 text-sm font-semibold text-[var(--foreground)]">{values.items.length}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs font-semibold uppercase tracking-wide text-[var(--muted)]">Total estimated quantity</dt>
+                    <dd className="mt-1 text-sm font-semibold text-[var(--foreground)]">{estimate.quantitySummary}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs font-semibold uppercase tracking-wide text-[var(--muted)]">Estimated total fee</dt>
+                    <dd className="mt-1 text-sm font-semibold text-[var(--foreground)]">
+                      {estimate.complete ? `${formatAmount(estimate.total)} ${estimate.currency}` : "Unavailable"}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs font-semibold uppercase tracking-wide text-[var(--muted)]">Pickup location</dt>
+                    <dd className="mt-1 text-sm text-[var(--foreground)]">{serviceAreaName ?? "Not selected"}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs font-semibold uppercase tracking-wide text-[var(--muted)]">Preferred schedule</dt>
+                    <dd className="mt-1 text-sm text-[var(--foreground)]">
+                      {values.preferredPickupDate ? formatDate(values.preferredPickupDate) : "Not selected"}
+                      {values.preferredPickupTime ? `, ${values.preferredPickupTime}` : ""}
+                    </dd>
+                  </div>
+                </dl>
+              </section>
+
               <section className="rounded-xl border border-[var(--border)] bg-[var(--surface-muted)] p-4">
                 <div className="flex items-center justify-between gap-3">
-                  <h3 className="text-sm font-semibold text-[var(--foreground)]">Selected categories</h3>
+                  <div>
+                    <h3 className="text-sm font-semibold text-[var(--foreground)]">Selected waste categories</h3>
+                    <p className="mt-1 text-xs text-[var(--muted)]">Category image, name, quantity, unit, current unit price, and estimated line fee.</p>
+                  </div>
                   <button type="button" onClick={() => goToStep(1)} className="text-xs font-semibold text-[var(--primary)] hover:underline">
-                    Edit
+                    Edit categories
                   </button>
                 </div>
                 <ul className="mt-3 space-y-3">
@@ -1037,34 +1204,42 @@ export default function NewCollectionRequestPage() {
                         <img
                           src={item.imagePreviewUrl}
                           alt={`${category?.name ?? "Waste"} preview`}
-                          className="h-14 w-14 shrink-0 rounded-lg border border-[var(--border)] object-cover"
+                          className="h-16 w-16 shrink-0 rounded-lg border border-[var(--border)] object-cover"
                         />
                       ) : (
                         <SafeImage
                           src={category?.imageUrl ?? ""}
                           alt=""
-                          className="h-14 w-14 shrink-0 rounded-lg border border-[var(--border)] object-cover"
+                          className="h-16 w-16 shrink-0 rounded-lg border border-[var(--border)] object-cover"
                           fallback={
-                            <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-lg border border-[var(--border)] bg-[var(--surface-muted)] text-[var(--primary)]">
-                              <Icons.recycle size={16} />
+                            <span className="flex h-16 w-16 shrink-0 items-center justify-center rounded-lg border border-[var(--border)] bg-[var(--surface-muted)] text-[var(--primary)]">
+                              <Icons.recycle size={18} />
                             </span>
                           }
                         />
                       )}
                       <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-baseline justify-between gap-2">
-                          <p className="text-sm font-semibold text-[var(--foreground)]">{category?.name ?? "Category"}</p>
-                          <p className="text-sm font-semibold text-[var(--foreground)]">
-                            {lineTotal !== null ? formatAmount(lineTotal) : "Unavailable"}
-                          </p>
+                        <div className="flex flex-wrap items-start justify-between gap-2">
+                          <div>
+                            <p className="text-sm font-semibold text-[var(--foreground)]">{category?.name ?? "Category"}</p>
+                            <p className="mt-1 text-xs text-[var(--muted)]">
+                              Estimated quantity: {Number.isFinite(quantity) && quantity > 0 ? `${quantity} ${item.unit}` : "Not set"}
+                            </p>
+                          </div>
+                          <div className="text-right">
+                            <p className="text-xs text-[var(--muted)]">Estimated fee</p>
+                            <p className="text-sm font-semibold text-[var(--foreground)]">
+                              {lineTotal !== null ? formatAmount(lineTotal) : "Unavailable"}
+                            </p>
+                          </div>
                         </div>
-                        <p className="mt-1 text-xs text-[var(--muted)]">
-                          {Number.isFinite(quantity) && quantity > 0 ? `${quantity} ${item.unit}` : "Quantity not set"}
-                          {" · "}
-                          {price !== null ? `${formatAmount(price)} per ${item.unit}` : "Unit price not set"}
-                        </p>
+                        <dl className="mt-2 grid gap-2 text-xs text-[var(--muted)] sm:grid-cols-3">
+                          <div><dt className="font-medium text-gray-600">Unit</dt><dd className="mt-0.5">{item.unit}</dd></div>
+                          <div><dt className="font-medium text-gray-600">Current unit price</dt><dd className="mt-0.5">{price !== null ? formatAmount(price) : "Unavailable"}</dd></div>
+                          <div><dt className="font-medium text-gray-600">Line estimate</dt><dd className="mt-0.5">{lineTotal !== null ? formatAmount(lineTotal) : "Unavailable"}</dd></div>
+                        </dl>
                         {item.description.trim() && (
-                          <p className="mt-1 text-xs text-gray-700">Description: {item.description.trim()}</p>
+                          <p className="mt-2 text-xs text-gray-700">Description: {item.description.trim()}</p>
                         )}
                         {item.imageFile && (
                           <p className="mt-1 text-xs text-[var(--primary)]">Waste image attached ({item.imageFile.name})</p>
@@ -1073,65 +1248,110 @@ export default function NewCollectionRequestPage() {
                     </li>
                   ))}
                 </ul>
+                <div className="mt-4 flex justify-end">
+                  <button type="button" onClick={() => goToStep(2)} className="text-xs font-semibold text-[var(--primary)] hover:underline">
+                    Edit quantities
+                  </button>
+                </div>
               </section>
 
               <section className="rounded-xl border border-[var(--border)] bg-[var(--surface-muted)] p-4">
                 <div className="flex items-center justify-between gap-3">
                   <h3 className="text-sm font-semibold text-[var(--foreground)]">Pickup information</h3>
                   <button type="button" onClick={() => goToStep(3)} className="text-xs font-semibold text-[var(--primary)] hover:underline">
-                    Edit
+                    Edit pickup details
                   </button>
                 </div>
                 <dl className="mt-3 grid gap-4 sm:grid-cols-2">
                   <div>
-                    <dt className="text-xs font-semibold uppercase tracking-wide text-[var(--muted)]">City or area</dt>
-                    <dd className="mt-1 text-sm text-[var(--foreground)]">{serviceAreaName ?? "Not selected"}</dd>
-                  </div>
-                  <div>
-                    <dt className="text-xs font-semibold uppercase tracking-wide text-[var(--muted)]">Preferred pickup</dt>
-                    <dd className="mt-1 text-sm text-[var(--foreground)]">
-                      {values.preferredPickupDate ? formatDate(values.preferredPickupDate) : "Not selected"}
-                      {values.preferredPickupTime ? `, ${values.preferredPickupTime}` : ""}
-                    </dd>
-                  </div>
-                  <div className="sm:col-span-2">
                     <dt className="text-xs font-semibold uppercase tracking-wide text-[var(--muted)]">Pickup address</dt>
                     <dd className="mt-1 text-sm text-[var(--foreground)]">{values.pickupAddress || "Not provided"}</dd>
                   </div>
-                  {values.additionalNotes.trim() && (
-                    <div className="sm:col-span-2">
-                      <dt className="text-xs font-semibold uppercase tracking-wide text-[var(--muted)]">Additional instructions</dt>
-                      <dd className="mt-1 text-sm text-[var(--foreground)]">{values.additionalNotes.trim()}</dd>
-                    </div>
-                  )}
+                  <div>
+                    <dt className="text-xs font-semibold uppercase tracking-wide text-[var(--muted)]">City / service area</dt>
+                    <dd className="mt-1 text-sm text-[var(--foreground)]">{serviceAreaName ?? "Not selected"}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs font-semibold uppercase tracking-wide text-[var(--muted)]">Preferred collection date</dt>
+                    <dd className="mt-1 text-sm text-[var(--foreground)]">
+                      {values.preferredPickupDate ? formatDate(values.preferredPickupDate) : "Not selected"}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs font-semibold uppercase tracking-wide text-[var(--muted)]">Preferred collection time</dt>
+                    <dd className="mt-1 text-sm text-[var(--foreground)]">{values.preferredPickupTime || "Not selected"}</dd>
+                  </div>
+                  <div className="sm:col-span-2">
+                    <dt className="text-xs font-semibold uppercase tracking-wide text-[var(--muted)]">Additional instructions</dt>
+                    <dd className="mt-1 text-sm text-[var(--foreground)]">{values.additionalNotes.trim() || "No additional instructions provided."}</dd>
+                  </div>
                 </dl>
               </section>
 
               <section className="rounded-xl border border-[var(--border)] bg-white p-4">
                 <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div>
+                  <div className="max-w-2xl">
                     <h3 className="text-sm font-semibold text-[var(--foreground)]">Estimated collection fee</h3>
                     <p className="mt-1 text-xs text-[var(--muted)]">
-                      Based on current admin-defined prices and your estimated quantities. The server
-                      recalculates and stores a price snapshot when you submit. The final fee uses the
-                      actual weight recorded after collection.
+                      This estimate uses the current admin-defined category prices shown above. The backend revalidates
+                      categories/service area and recalculates the estimate from current prices when you submit. The
+                      stored request keeps a server-side price snapshot; final fee is confirmed after actual collected weight is recorded.
                     </p>
                   </div>
-                  <div className="text-right">
-                    <p className="text-xs font-semibold uppercase tracking-wide text-[var(--muted)]">Estimated total</p>
+                  <div className="min-w-[180px] rounded-xl bg-[var(--surface-muted)] px-4 py-3 text-right">
+                    <p className="text-xs font-semibold uppercase tracking-wide text-[var(--muted)]">Total estimated fee</p>
                     <p className="mt-1 text-2xl font-bold text-[var(--foreground)]">
-                      {estimate.complete ? formatAmount(estimate.total) : "Unavailable"}
+                      {estimate.complete ? `${formatAmount(estimate.total)} ${estimate.currency}` : "Unavailable"}
+                    </p>
+                    <p className="mt-1 text-xs text-[var(--muted)]">
+                      {estimate.lines.length} {estimate.lines.length === 1 ? "category" : "categories"} • Total quantity: {estimate.quantitySummary}
                     </p>
                   </div>
                 </div>
+                <div className="mt-4 overflow-x-auto">
+                  <table className="min-w-full text-left text-sm">
+                    <thead>
+                      <tr className="border-b border-[var(--border)] text-xs uppercase tracking-wide text-[var(--muted)]">
+                        <th className="py-2 pr-3 font-semibold">Category</th>
+                        <th className="py-2 pr-3 font-semibold">Qty</th>
+                        <th className="py-2 pr-3 font-semibold">Unit price</th>
+                        <th className="py-2 text-right font-semibold">Estimated fee</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {estimate.lines.map(({ item, category, price, quantity, lineTotal }, index) => (
+                        <tr key={`fee-${item.wasteCategory}-${index}`} className="border-b border-gray-100 last:border-0">
+                          <td className="py-2 pr-3 text-[var(--foreground)]">{category?.name ?? "Category"}</td>
+                          <td className="py-2 pr-3 text-gray-700">{Number.isFinite(quantity) && quantity > 0 ? `${quantity} ${item.unit}` : "-"}</td>
+                          <td className="py-2 pr-3 text-gray-700">{price !== null ? formatAmount(price) : "Unavailable"}</td>
+                          <td className="py-2 text-right font-medium text-[var(--foreground)]">{lineTotal !== null ? formatAmount(lineTotal) : "Unavailable"}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
               </section>
 
-              <p className="text-xs text-gray-500">
-                By submitting you confirm the details are correct. Your request will be set to{" "}
-                <span className="font-medium">requested</span> with payment status{" "}
-                <span className="font-medium">unpaid</span>. EcoCycle staff review and assign an operator;
-                customers cannot assign operators or approve requests.
-              </p>
+              <section className="rounded-xl border border-[var(--primary)]/20 bg-[var(--primary-soft)] p-4">
+                <label className="flex cursor-pointer items-start gap-3">
+                  <input
+                    type="checkbox"
+                    checked={reviewConfirmed}
+                    onChange={(event) => {
+                      setReviewConfirmed(event.target.checked);
+                      if (event.target.checked) setError("");
+                    }}
+                    className="mt-1 h-4 w-4 shrink-0 accent-[var(--primary)]"
+                  />
+                  <span className="text-sm text-[var(--foreground)]">
+                    <span className="font-semibold">I confirm these request details are correct.</span>{" "}
+                    <span className="text-gray-700">
+                      I understand the estimated fee is calculated from current admin-defined prices and the final fee is
+                      confirmed after actual collected weight is recorded.
+                    </span>
+                  </span>
+                </label>
+              </section>
             </div>
           )}
 
@@ -1143,23 +1363,26 @@ export default function NewCollectionRequestPage() {
 
           {/* Navigation / submit */}
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--border)] pt-5">
-            {step > 1 ? (
-              <button
-                type="button"
-                onClick={goBack}
-                disabled={submitting}
-                className="rounded-lg border border-[var(--border)] bg-white px-5 py-2.5 text-sm font-semibold text-gray-700 hover:bg-[var(--surface-muted)] disabled:cursor-not-allowed disabled:opacity-60"
-              >
-                Back
-              </button>
-            ) : (
+            <div className="flex flex-wrap items-center gap-3">
+              {step > 1 ? (
+                <button
+                  type="button"
+                  onClick={goBack}
+                  disabled={submitting}
+                  className="rounded-lg border border-[var(--border)] bg-white px-5 py-2.5 text-sm font-semibold text-gray-700 hover:bg-[var(--surface-muted)] disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  {step === 4 ? "Edit request" : "Back"}
+                </button>
+              ) : null}
               <Link
                 href="/dashboard/requests"
-                className="rounded-lg border border-[var(--border)] bg-white px-5 py-2.5 text-sm font-semibold text-gray-700 hover:bg-[var(--surface-muted)]"
+                className={step > 1
+                  ? "rounded-lg px-2 py-2.5 text-sm font-semibold text-[var(--muted)] hover:text-[var(--foreground)]"
+                  : "rounded-lg border border-[var(--border)] bg-white px-5 py-2.5 text-sm font-semibold text-gray-700 hover:bg-[var(--surface-muted)]"}
               >
                 Cancel
               </Link>
-            )}
+            </div>
 
             {step < 4 ? (
               <button
@@ -1167,17 +1390,22 @@ export default function NewCollectionRequestPage() {
                 onClick={goNext}
                 className="inline-flex items-center gap-2 rounded-lg bg-[var(--primary)] px-6 py-2.5 text-sm font-semibold text-white hover:bg-[var(--primary-hover)]"
               >
-                Continue
+                {step === 3 ? "Review request" : "Continue"}
                 <Icons.arrowRight size={16} />
               </button>
             ) : (
-              <button
-                type="submit"
-                disabled={submitting}
-                className="inline-flex items-center gap-2 rounded-lg bg-[var(--primary)] px-6 py-2.5 text-sm font-semibold text-white hover:bg-[var(--primary-hover)] disabled:cursor-not-allowed disabled:opacity-60"
-              >
-                {submitting ? "Submitting request..." : "Submit request"}
-              </button>
+              <div className="flex flex-col items-stretch gap-2 sm:items-end">
+                <button
+                  type="submit"
+                  disabled={submitting || !reviewConfirmed}
+                  className="inline-flex items-center justify-center gap-2 rounded-lg bg-[var(--primary)] px-6 py-2.5 text-sm font-semibold text-white hover:bg-[var(--primary-hover)] disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  {submitting ? "Submitting request..." : "Confirm & submit request"}
+                </button>
+                {!reviewConfirmed && !submitting && (
+                  <p className="text-xs text-[var(--muted)]">Confirm the details above to enable submission.</p>
+                )}
+              </div>
             )}
           </div>
         </form>

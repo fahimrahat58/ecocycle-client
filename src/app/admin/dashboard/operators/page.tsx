@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import Link from "next/link";
 import { useCallback, useState } from "react";
@@ -13,6 +13,7 @@ import { useAdminApi } from "@/hooks/use-admin-api";
 import { useCustomerResource } from "@/hooks/use-customer-resource";
 import { useConfirm } from "@/components/ui/confirm-dialog";
 import { getApiFieldErrors, getApiMessage } from "@/lib/api";
+import { syncAfterAdminMasterDataMutation, syncAfterAdminRequestMutation } from "@/lib/resource-sync";
 import {
   createAdminOperator,
   deleteAdminOperator,
@@ -202,6 +203,7 @@ export default function AdminOperatorsPage() {
       setPage(1);
       setMessage("Operator created successfully.");
       toast.success("Operator created successfully.");
+      syncAfterAdminMasterDataMutation("operator");
       await refetch();
     } catch (err) {
       const fieldErrors = getApiFieldErrors(err);
@@ -234,6 +236,8 @@ export default function AdminOperatorsPage() {
       setEditingId(null);
       setMessage("Operator updated successfully.");
       toast.success("Operator updated successfully.");
+      syncAfterAdminMasterDataMutation("operator");
+      syncAfterAdminRequestMutation();
       await refetch();
       await refreshOpenDetails(updatedId);
     } catch (err) {
@@ -258,6 +262,8 @@ export default function AdminOperatorsPage() {
       const msg = nextActive ? "Operator activated successfully." : "Operator deactivated successfully.";
       setMessage(msg);
       toast.success(msg);
+      syncAfterAdminMasterDataMutation("operator");
+      syncAfterAdminRequestMutation();
       await refetch();
       await refreshOpenDetails(op.id);
     } catch (err) {
